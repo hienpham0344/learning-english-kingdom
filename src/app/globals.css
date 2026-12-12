@@ -9,8 +9,14 @@
 @layer base {
   body {
     font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-    background-color: #0f1526;
-    color: #f1f5f9;
+    background-color: #0f172a;
+    background-image:
+      radial-gradient(circle at 18% 12%, rgba(251, 191, 36, 0.12), transparent 34%),
+      radial-gradient(circle at 82% 18%, rgba(129, 140, 248, 0.16), transparent 38%),
+      radial-gradient(circle at 50% 88%, rgba(16, 185, 129, 0.08), transparent 42%),
+      linear-gradient(180deg, #0f172a 0%, #151934 48%, #1e1b4b 100%);
+    background-attachment: fixed;
+    color: #f8fafc;
   }
 
   h1,
@@ -21,7 +27,279 @@
   }
 }
 
+/* Crisp 16-bit pixel rendering */
 .pixel-art {
   image-rendering: pixelated;
   image-rendering: crisp-edges;
+}
+
+/* Subtle 16-bit starlight grid overlay */
+.kingdom-starfield {
+  background-image:
+    radial-gradient(rgba(253, 224, 71, 0.22) 1px, transparent 1px),
+    radial-gradient(rgba(199, 210, 254, 0.16) 1px, transparent 1px);
+  background-size: 48px 48px, 32px 32px;
+  background-position: 0 0, 16px 20px;
+}
+
+/* Stepped 16-bit RPG frames */
+.pixel-frame-royal {
+  background: linear-gradient(180deg, #17203a 0%, #11172c 100%);
+  border: 3px solid #4f5d95;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.12),
+    inset 0 -3px 0 rgba(8, 11, 22, 0.75),
+    0 0 0 3px #090d1a,
+    0 8px 0 0 rgba(6, 9, 19, 0.85);
+}
+
+.pixel-frame-wood {
+  background: linear-gradient(180deg, #3b2618 0%, #2a1a10 100%);
+  border: 3px solid #d97706;
+  box-shadow:
+    inset 0 2px 0 rgba(253, 230, 138, 0.25),
+    inset 0 -3px 0 rgba(24, 13, 7, 0.85),
+    0 0 0 3px #140c06,
+    0 8px 0 0 rgba(10, 6, 3, 0.85);
+}
+
+.pixel-frame-gold {
+  background: linear-gradient(180deg, #272042 0%, #19152e 100%);
+  border: 3px solid #fbbf24;
+  box-shadow:
+    inset 0 2px 0 rgba(254, 243, 199, 0.3),
+    inset 0 -3px 0 rgba(15, 11, 30, 0.85),
+    0 0 0 3px #0d0a1a,
+    0 0 24px rgba(251, 191, 36, 0.22),
+    0 8px 0 0 rgba(8, 6, 16, 0.9);
+}
+
+.pixel-frame-emerald {
+  background: linear-gradient(180deg, #10322b 0%, #0b231e 100%);
+  border: 3px solid #34d399;
+  box-shadow:
+    inset 0 2px 0 rgba(167, 243, 208, 0.25),
+    inset 0 -3px 0 rgba(4, 18, 15, 0.85),
+    0 0 0 3px #051310,
+    0 8px 0 0 rgba(4, 12, 10, 0.9);
+}
+
+.pixel-frame-crimson {
+  background: linear-gradient(180deg, #3b1522 0%, #270d16 100%);
+  border: 3px solid #fb7185;
+  box-shadow:
+    inset 0 2px 0 rgba(254, 205, 211, 0.22),
+    inset 0 -3px 0 rgba(23, 6, 12, 0.85),
+    0 0 0 3px #14050a,
+    0 8px 0 0 rgba(12, 4, 8, 0.9);
+}
+
+/* Tactile 16-bit arcade button */
+.pixel-arcade-btn {
+  position: relative;
+  transition: transform 90ms ease, filter 120ms ease, box-shadow 90ms ease;
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.28),
+    0 4px 0 0 rgba(5, 8, 18, 0.92);
+}
+
+.pixel-arcade-btn:hover:not(:disabled) {
+  filter: brightness(1.07);
+}
+
+.pixel-arcade-btn:active:not(:disabled) {
+  transform: translateY(4px);
+  box-shadow:
+    inset 0 2px 0 rgba(255, 255, 255, 0.18),
+    0 1px 0 0 rgba(5, 8, 18, 0.92);
+}
+
+/* RPG Battle & Sprite Animations */
+@keyframes rpgFloat {
+  0%,
+  100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-6px);
+  }
+}
+
+@keyframes rpgMonsterHit {
+  0% {
+    transform: translateX(0) scale(1);
+    filter: brightness(1);
+  }
+  18% {
+    transform: translateX(12px) scale(0.95);
+    filter: brightness(2.4) saturate(0.3);
+  }
+  36% {
+    transform: translateX(-11px) scale(1.03);
+    filter: brightness(1.8) drop-shadow(0 0 14px rgba(248, 113, 113, 0.9));
+  }
+  56% {
+    transform: translateX(8px);
+  }
+  76% {
+    transform: translateX(-5px);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+    filter: brightness(1);
+  }
+}
+
+@keyframes rpgMonsterAttack {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  30% {
+    transform: translateX(-26px) scale(1.08);
+  }
+  65% {
+    transform: translateX(8px) scale(0.98);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes rpgKnightAttack {
+  0% {
+    transform: translateX(0) scale(1);
+  }
+  32% {
+    transform: translateX(24px) scale(1.08);
+  }
+  70% {
+    transform: translateX(-4px) scale(0.99);
+  }
+  100% {
+    transform: translateX(0) scale(1);
+  }
+}
+
+@keyframes rpgHurtShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-10px);
+  }
+  40% {
+    transform: translateX(10px);
+  }
+  60% {
+    transform: translateX(-7px);
+  }
+  80% {
+    transform: translateX(7px);
+  }
+}
+
+@keyframes rpgSlashBeam {
+  0% {
+    opacity: 0;
+    transform: rotate(-36deg) scaleX(0.2) translateY(10px);
+  }
+  28% {
+    opacity: 1;
+    transform: rotate(-36deg) scaleX(1.15) translateY(0px);
+  }
+  100% {
+    opacity: 0;
+    transform: rotate(-36deg) scaleX(1.35) translateY(-8px);
+  }
+}
+
+@keyframes rpgDamagePopup {
+  0% {
+    opacity: 0;
+    transform: translate(-50%, 8px) scale(0.75);
+  }
+  22% {
+    opacity: 1;
+    transform: translate(-50%, -10px) scale(1.12);
+  }
+  80% {
+    opacity: 1;
+    transform: translate(-50%, -32px) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -44px) scale(0.92);
+  }
+}
+
+@keyframes rpgBossGlow {
+  0%,
+  100% {
+    box-shadow:
+      inset 0 2px 0 rgba(254, 243, 199, 0.35),
+      0 0 0 3px #0d0a1a,
+      0 0 18px rgba(251, 191, 36, 0.25),
+      0 8px 0 0 rgba(8, 6, 16, 0.9);
+  }
+  50% {
+    box-shadow:
+      inset 0 2px 0 rgba(254, 243, 199, 0.5),
+      0 0 0 3px #0d0a1a,
+      0 0 32px rgba(251, 191, 36, 0.52),
+      0 8px 0 0 rgba(8, 6, 16, 0.9);
+  }
+}
+
+.animate-rpg-float {
+  animation: rpgFloat 2.8s ease-in-out infinite;
+}
+
+.animate-monster-hit {
+  animation: rpgMonsterHit 0.52s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+.animate-monster-attack {
+  animation: rpgMonsterAttack 0.48s ease-out both;
+}
+
+.animate-knight-attack {
+  animation: rpgKnightAttack 0.45s ease-out both;
+}
+
+.animate-hurt-shake {
+  animation: rpgHurtShake 0.46s ease-in-out both;
+}
+
+.animate-slash-beam {
+  animation: rpgSlashBeam 0.46s ease-out forwards;
+}
+
+.animate-damage-popup {
+  animation: rpgDamagePopup 0.92s ease-out forwards;
+}
+
+.animate-boss-glow {
+  animation: rpgBossGlow 2.6s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-rpg-float,
+  .animate-boss-glow {
+    animation: none !important;
+  }
+
+  .animate-monster-hit,
+  .animate-monster-attack,
+  .animate-knight-attack,
+  .animate-hurt-shake,
+  .animate-slash-beam,
+  .animate-damage-popup {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+  }
+
+  .pixel-arcade-btn:active:not(:disabled) {
+    transform: none;
+  }
 }
