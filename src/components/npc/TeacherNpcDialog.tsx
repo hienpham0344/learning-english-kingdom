@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   DEFAULT_NPC_NAME,
   NPC_TEACHER_SPRITE,
@@ -128,7 +129,7 @@ export function TeacherNpcDialog({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
 
-  if (!open) {
+  if (!open || typeof document === 'undefined') {
     return null;
   }
 
@@ -171,16 +172,16 @@ export function TeacherNpcDialog({
     onClose();
   };
 
-  return (
+  return createPortal(
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="npc-tutorial-title"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/80 p-3 backdrop-blur-sm sm:p-6"
     >
       <PixelFrame
         variant="wood"
-        className="w-full max-w-2xl p-5 sm:p-7"
+        className="max-h-[90dvh] w-full max-w-2xl overflow-y-auto p-5 sm:p-7"
       >
         {/* Header with NPC Portrait */}
         <div className="flex flex-col items-center gap-4 sm:flex-row sm:items-start">
@@ -308,6 +309,7 @@ export function TeacherNpcDialog({
           </div>
         </div>
       </PixelFrame>
-    </div>
+    </div>,
+    document.body,
   );
 }

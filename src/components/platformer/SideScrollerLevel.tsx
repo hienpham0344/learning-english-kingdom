@@ -28,7 +28,7 @@ import {
   playVictoryFanfare,
   toggleSoundMuted,
 } from '@/lib/sound-8bit';
-import { isTtsSupported, speakEnglish, stopSpeaking } from '@/lib/tts';
+import { stopSpeaking } from '@/lib/tts';
 import type {
   AiExplainResponse,
   BattleAnswerSubmission,
@@ -143,7 +143,6 @@ export function SideScrollerLevel({
 
   // Sound Mute state synced with TopHudBar & sound-8bit
   const [muted, setMuted] = useState(false);
-  const [ttsReady, setTtsReady] = useState(false);
 
   const viewportRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -226,7 +225,6 @@ export function SideScrollerLevel({
 
   useEffect(() => {
     setMuted(isSoundMuted());
-    setTtsReady(isTtsSupported());
 
     const onMuteEvent = (ev: Event) => {
       const custom = ev as CustomEvent<boolean>;
@@ -536,12 +534,18 @@ export function SideScrollerLevel({
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       viewW = Math.max(320, viewport.clientWidth || 960);
       viewH = Math.max(220, viewport.clientHeight || 480);
-      canvas.width = Math.floor(viewW * dpr);
-      canvas.height = Math.floor(viewH * dpr);
+      const width = Math.floor(viewW * dpr);
+      const height = Math.floor(viewH * dpr);
+      if (canvas.width !== width) canvas.width = width;
+      if (canvas.height !== height) canvas.height = height;
       const ctx = canvas.getContext('2d');
       if (ctx) {
         ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
         ctx.imageSmoothingEnabled = false;
+        // Resizing clears the buffer, so repaint before the next animation frame.
+        if (worldRef.current) {
+          renderStageWorld(ctx, worldRef.current, viewW, viewH);
+        }
       }
     };
 
@@ -972,15 +976,6 @@ export function SideScrollerLevel({
     if (nextMuted) {
       stopSpeaking();
     }
-  };
-
-  const handleSpeakQuestion = () => {
-    if (!currentQuestion) return;
-    playClick();
-    const textToRead = (
-      currentQuestion.ttsText || currentQuestion.prompt
-    ).replace(/_{2,}/g, ' blank ');
-    speakEnglish(textToRead);
   };
 
   const handleLeftChange = useCallback((pressed: boolean) => {
@@ -1440,7 +1435,7 @@ export function SideScrollerLevel({
           </PixelFrame>
 
           {/* 16-Bit Combat Attack Deck (Docked directly below the live 2D Canvas during Monster Encounter!) */}
-          {inCombat && engagedMonster && currentQuestion && runStatus === 'playing' && (
+          {engagedMonster && currentQuestion && runStatus === 'playing' && combatPhase !== 'defeat_anim' && (
             <PixelFrame
               variant={
                 combatPhase === 'celebrating_hit'
@@ -1449,44 +1444,11 @@ export function SideScrollerLevel({
                     ? 'crimson'
                     : 'royal'
               }
-              className="mt-3 p-3.5 sm:p-5"
+              className="mt-2 p-2 sm:px-3"
             >
-              {/* Question Prompt & Audio Speak Header */}
-              <div className="flex flex-wrap items-start justify-between gap-2.5 border-b border-indigo-400/30 pb-3">
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className="rounded-md border border-amber-300/75 bg-amber-400/15 px-2 py-0.5 font-pixel text-sm tracking-wider text-amber-200 uppercase">
-                      {currentQuestion.questionType === 'multiple_choice'
-                        ? '⚡ ĐÒN KIẾM TRẮC NGHIỆM'
-                        : currentQuestion.questionType === 'fill_blank'
-                          ? '🔤 ẤN CHÚ GHÉP KÝ TỰ'
-                          : '📜 THẦN CHÚ SẮP XẾP CÂU'}
-                    </span>
-                    <span className="rounded bg-indigo-500/25 px-2 py-0.5 text-xs font-extrabold text-indigo-200">
-                      💥 Sát thương: -{currentQuestion.points} HP
-                    </span>
-                  </div>
-
-                  <h3 className="mt-2 text-lg font-extrabold text-white sm:text-xl">
-                    {currentQuestion.prompt}
-                  </h3>
-                </div>
-
-                {ttsReady && (
-                  <PixelButton
-                    variant="royal"
-                    size="sm"
-                    onClick={handleSpeakQuestion}
-                    className="shrink-0"
-                  >
-                    🔊 Nghe đọc
-                  </PixelButton>
-                )}
-              </div>
-
               {/* Hit Celebration Banner */}
               {combatPhase === 'celebrating_hit' && (
-                <div className="mt-4 rounded-xl border-2 border-emerald-300 bg-emerald-950/85 px-4 py-4 text-center">
+                <div className="rounded-xl border-2 border-emerald-300 bg-emerald-950/85 px-4 py-4 text-center">
                   <p className="font-pixel text-2xl tracking-wider text-emerald-200 uppercase">
                     ⚔️ TUYỆT CHIÊU CHÍNH XÁC! -{currentQuestion.points} HP!
                   </p>
@@ -1499,38 +1461,35 @@ export function SideScrollerLevel({
               )}
 
               {/* Active Question Input Cards */}
-              {combatPhase === 'question' && (
-                <div className="mt-3.5">
-                  {currentQuestion.questionType === 'multiple_choice' ? (
-                    <MultipleChoiceCard
-                      key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                      question={currentQuestion}
-                      locked={isModalOpen}
-                      onSubmitAnswer={(raw, idx) =>
-                        handleAnswerSubmit(raw, idx)
-                      }
-                    />
-                  ) : currentQuestion.questionType === 'fill_blank' ? (
-                    <LetterTilesCard
-                      key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                      question={currentQuestion}
-                      locked={isModalOpen}
-                      onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
-                    />
-                  ) : (
-                    <WordOrderCard
-                      key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                      question={currentQuestion}
-                      locked={isModalOpen}
-                      onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
-                    />
-                  )}
-                </div>
-              )}
+              {combatPhase === 'question' &&
+                (currentQuestion.questionType === 'multiple_choice' ? (
+                  <MultipleChoiceCard
+                    key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
+                    question={currentQuestion}
+                    locked={isModalOpen}
+                    onSubmitAnswer={(raw, idx) =>
+                      handleAnswerSubmit(raw, idx)
+                    }
+                  />
+                ) : currentQuestion.questionType === 'fill_blank' ? (
+                  <LetterTilesCard
+                    key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
+                    question={currentQuestion}
+                    locked={isModalOpen}
+                    onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
+                  />
+                ) : (
+                  <WordOrderCard
+                    key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
+                    question={currentQuestion}
+                    locked={isModalOpen}
+                    onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
+                  />
+                ))}
 
               {/* Wrong Answer Coaching Panel from NPC Cô Giáo + AI Explain + Breakthrough Continue */}
               {combatPhase === 'feedback_wrong' && (
-                <div className="mt-3.5 space-y-3">
+                <div className="space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border-2 border-rose-400/70 bg-rose-950/70 px-3.5 py-2.5">
                     <span className="text-sm font-extrabold text-rose-200">
                       💔 Quái phản đòn (-1 Tim)! Câu trả lời của em:{' '}
