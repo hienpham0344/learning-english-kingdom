@@ -1,7 +1,8 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Crown, Play } from 'lucide-react';
+import { Crown, Shield, Swords } from 'lucide-react';
+import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 import {
   AVATAR_OPTIONS,
   DEFAULT_NPC_NAME,
@@ -71,6 +72,7 @@ function ActorTokenSprite({
     <img
       src={src}
       alt={alt}
+      draggable={false}
       onError={() => {
         if (!failed) setFailed(true);
       }}
@@ -91,13 +93,16 @@ interface KingdomGateProps {
 
 export function KingdomGate({
   npcName = DEFAULT_NPC_NAME,
+  npcGreeting,
   npcAvatarUrl = NPC_TEACHER_SPRITE,
   existingToken = null,
   previousPlayer = null,
   onCancelSwitch,
   onJoined,
 }: KingdomGateProps) {
-  const [displayName, setDisplayName] = useState('');
+  const [displayName, setDisplayName] = useState(
+    previousPlayer?.displayName ?? '',
+  );
   const [selectedAvatarId, setSelectedAvatarId] = useState<string>(
     previousPlayer?.avatarId ?? AVATAR_OPTIONS[0].id,
   );
@@ -181,7 +186,7 @@ export function KingdomGate({
     e.preventDefault();
     const trimmed = displayName.trim();
     if (trimmed.length < 2) {
-      setErrorMsg('Vui lòng nhập tên của em (ít nhất 2 ký tự).');
+      setErrorMsg('Vui lòng nhập tên Hiệp Sĩ của em (ít nhất 2 ký tự).');
       return;
     }
 
@@ -231,55 +236,102 @@ export function KingdomGate({
     ? '/world/actors/teacher.png'
     : npcAvatarUrl || NPC_TEACHER_SPRITE;
 
+  const selectedAvatar =
+    AVATAR_OPTIONS.find((item) => item.id === selectedAvatarId) ??
+    AVATAR_OPTIONS[0];
+
   return (
     <section
       ref={containerRef}
-      className="relative flex h-dvh w-screen items-center justify-center overflow-hidden bg-gradient-to-b from-[#7cc7f7] via-[#d6f1ff] to-[#dcfce7] px-3 pt-14 pb-3 sm:px-6 sm:pt-16 sm:pb-6"
+      className="relative flex h-dvh w-screen items-center justify-center overflow-hidden bg-[#5fa8e8] px-3 pt-14 pb-3 sm:px-6 sm:pt-16 sm:pb-5"
     >
-      {/* Calm flat-pastel Mario canvas background */}
+      {/* Live 16-bit Pixel Demo World Canvas Background */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="pixel-art pointer-events-none absolute inset-0 h-full w-full"
       />
 
-      {/* Clean, compact white/cream card */}
-      <div className="animate-scroll-rise relative z-10 max-h-full w-full max-w-md overflow-y-auto rounded-2xl border-2 border-sky-200 bg-white/95 p-5 shadow-[0_8px_0_rgba(14,165,233,0.18)] sm:p-6">
-        <div className="text-center">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-0.5 text-xs font-extrabold text-sky-700">
-            <Crown className="h-3.5 w-3.5 text-amber-500" strokeWidth={2.4} />
-            <span>THCS Phước Tân</span>
-          </span>
-          <h1 className="mt-1.5 text-xl leading-tight font-extrabold text-slate-900 sm:text-2xl">
+      {/* 16-bit RPG Hero Guild Gate Window */}
+      <div className="rpg-parchment animate-scroll-rise relative z-10 max-h-full w-full max-w-lg overflow-y-auto p-3.5 sm:p-5">
+        <BrassCornerPins />
+
+        {/* Carved Dark-Wood Royal Crest Header */}
+        <div className="rpg-wood-slim relative px-3.5 py-2.5 text-center">
+          <div className="inline-flex items-center gap-1.5 rounded-[2px] border border-[#1b120c] bg-[#fbbf24] px-2.5 py-0.5 font-heading text-[11px] font-extrabold tracking-wider text-[#1b120c] uppercase shadow-[inset_1px_1px_0_#fef08a]">
+            <Crown className="h-3.5 w-3.5 text-[#78350f]" strokeWidth={2.5} />
+            <span>Cổng Hội Hiệp Sĩ · THCS Phước Tân</span>
+          </div>
+          <h1 className="mt-1.5 font-heading text-lg leading-tight font-extrabold text-[#fff8e7] sm:text-xl">
             {KINGDOM_TITLE}
           </h1>
         </div>
 
-        {/* 1 short welcoming line with Cô Giáo avatar */}
-        <div className="mt-3.5 flex items-center gap-3 rounded-xl border-2 border-sky-100 bg-[#fffdf8] px-3 py-2.5">
-          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-amber-200 bg-amber-50 p-1">
-            <img
-              src={teacherSrc}
-              onError={() => {
-                if (!teacherActorFailed) setTeacherActorFailed(true);
-              }}
-              alt={npcName}
-              className="pixel-art h-full w-full object-contain"
-            />
+        {/* Guild Greeting + Live Stepped-Pixel Hero Pedestal */}
+        <div className="mt-3 grid grid-cols-1 gap-2.5 sm:grid-cols-[1fr_148px]">
+          {/* Teacher NPC Scroll Greeting */}
+          <div className="flex items-center gap-2.5 rounded-[2px] border-2 border-[#1b120c] bg-[#fffdf5] p-2.5 shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#e2cca8]">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border-2 border-[#1b120c] bg-[#fef3c7] p-1 shadow-[inset_1px_1px_0_#ffffff]">
+              <img
+                src={teacherSrc}
+                onError={() => {
+                  if (!teacherActorFailed) setTeacherActorFailed(true);
+                }}
+                alt={npcName}
+                draggable={false}
+                className="pixel-art h-full w-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
+              <p className="font-heading text-xs font-extrabold text-[#92400e]">
+                {npcName}
+              </p>
+              <p className="mt-0.5 text-xs leading-snug font-bold text-[#2c1810]">
+                {npcGreeting ||
+                  'Chào Hiệp Sĩ nhí! Ghi danh và chọn chiến binh để chinh phục Tiếng Anh 6 nhé!'}
+              </p>
+            </div>
           </div>
-          <p className="text-xs leading-snug font-bold text-slate-700 sm:text-sm">
-            Chào em! Nhập tên và chọn nhân vật để nhảy húc khối đáp án Tiếng Anh 6 nhé!
-          </p>
+
+          {/* Live Selected Knight Pedestal Preview */}
+          <div className="rpg-wood-slim flex items-center justify-between gap-2 px-3 py-2 sm:flex-col sm:justify-center sm:py-2.5">
+            <span className="inline-flex items-center gap-1 rounded-[2px] border border-[#1b120c] bg-[#10b981] px-2 py-0.5 font-pixel text-sm leading-none tracking-wider text-white uppercase">
+              ★ ĐANG CHỌN
+            </span>
+            <div className="relative flex flex-col items-center">
+              <ActorTokenSprite
+                actorId={selectedAvatar.id}
+                fallbackUrl={selectedAvatar.spriteUrl}
+                alt={selectedAvatar.nameVi}
+                className="pixel-art animate-pixel-bob h-12 w-12 object-contain sm:h-14 sm:w-14"
+              />
+              {/* 16-bit Pixel Stone Plinth */}
+              <div
+                aria-hidden="true"
+                className="-mt-1 h-2 w-12 rounded-[1px] border border-[#1b120c] bg-[#94a3b8] shadow-[inset_0_1px_0_#e2e8f0]"
+              />
+            </div>
+            <span className="truncate font-heading text-xs font-extrabold text-[#fef08a]">
+              {cleanClassName(selectedAvatar.nameVi)}
+            </span>
+          </div>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+        <form onSubmit={handleSubmit} className="mt-3.5 space-y-3">
+          {/* Carved Pixel Nameplate Input */}
           <div>
-            <label
-              htmlFor="student-display-name"
-              className="block text-xs font-extrabold text-slate-700 sm:text-sm"
-            >
-              Tên của em
-            </label>
+            <div className="flex items-center justify-between">
+              <label
+                htmlFor="student-display-name"
+                className="flex items-center gap-1.5 font-heading text-xs font-extrabold text-[#2c1810] uppercase sm:text-sm"
+              >
+                <Shield className="h-3.5 w-3.5 text-[#b45309]" strokeWidth={2.5} />
+                <span>Bảng Tên Hiệp Sĩ</span>
+              </label>
+              <span className="font-pixel text-base leading-none text-[#78472a]">
+                {displayName.trim().length}/32
+              </span>
+            </div>
             <input
               id="student-display-name"
               type="text"
@@ -291,15 +343,22 @@ export function KingdomGate({
                 setDisplayName(e.target.value);
                 if (errorMsg) setErrorMsg(null);
               }}
-              className="mt-1.5 h-11 w-full rounded-xl border-2 border-slate-200 bg-[#fffdf8] px-3.5 text-sm font-bold text-slate-900 placeholder:font-semibold placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-200 focus:outline-none"
+              className="pixel-carved-well mt-1.5 h-11 w-full px-3.5 font-sans text-sm font-extrabold text-[#1b120c] placeholder:font-semibold placeholder:text-[#8c6b48] focus:bg-[#fffdf7] focus:outline-3 focus:outline-offset-1 focus:outline-[#f59e0b]"
             />
           </div>
 
+          {/* 6 Knight Avatar Cards with Stepped Pixel Frames & Gold Cursor */}
           <div>
-            <p className="text-xs font-extrabold text-slate-700 sm:text-sm">
-              Chọn nhân vật
-            </p>
-            <div className="mt-2 grid grid-cols-3 gap-2">
+            <div className="flex items-center justify-between">
+              <p className="font-heading text-xs font-extrabold text-[#2c1810] uppercase sm:text-sm">
+                Chọn Chiến Binh Hoàng Gia
+              </p>
+              <span className="font-pixel text-base leading-none text-[#92400e]">
+                6 HIỆP SĨ
+              </span>
+            </div>
+
+            <div className="mt-1.5 grid grid-cols-3 gap-2">
               {AVATAR_OPTIONS.map((avatar) => {
                 const isSelected = selectedAvatarId === avatar.id;
                 return (
@@ -311,23 +370,33 @@ export function KingdomGate({
                       setSelectedAvatarId(avatar.id);
                     }}
                     aria-pressed={isSelected}
-                    className={`group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 py-2 text-center transition select-none ${
+                    className={`group relative flex cursor-pointer flex-col items-center justify-center rounded-[2px] border-2 border-[#1b120c] px-2 pt-3 pb-2 text-center select-none focus-visible:outline-3 focus-visible:outline-offset-1 focus-visible:outline-[#f59e0b] ${
                       isSelected
-                        ? '-translate-y-0.5 border-emerald-500 bg-emerald-50 shadow-[0_3px_0_#059669]'
-                        : 'border-slate-200 bg-white shadow-[0_3px_0_#cbd5e1] hover:border-sky-300 hover:bg-sky-50/50'
+                        ? '-translate-y-[2px] bg-[#fffbeb] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#d97706,0_4px_0_#1b120c]'
+                        : 'bg-[#f4e5c9] shadow-[inset_2px_2px_0_#fffdf7,inset_-2px_-2px_0_#cbb084,0_3px_0_#1b120c] hover:bg-[#fff8e7]'
                     }`}
                   >
+                    {/* Crisp Gold Selection Cursor / Badge */}
+                    {isSelected && (
+                      <span className="absolute -top-2 right-1 inline-flex items-center gap-0.5 rounded-[2px] border border-[#1b120c] bg-[#fbbf24] px-1.5 py-0.5 font-pixel text-xs leading-none font-bold text-[#1b120c] shadow-[0_2px_0_#1b120c]">
+                        <span aria-hidden="true" className="animate-pixel-cursor inline-block">
+                          ▶
+                        </span>
+                        <span>CHỌN</span>
+                      </span>
+                    )}
+
                     <ActorTokenSprite
                       actorId={avatar.id}
                       fallbackUrl={avatar.spriteUrl}
                       alt={avatar.nameVi}
-                      className={`pixel-art h-11 w-11 object-contain transition-transform ${
-                        isSelected ? 'scale-110' : 'group-hover:scale-105'
+                      className={`pixel-art h-11 w-11 object-contain sm:h-12 sm:w-12 ${
+                        isSelected ? 'animate-pixel-bob' : ''
                       }`}
                     />
                     <span
-                      className={`mt-1 text-[11px] leading-tight font-extrabold sm:text-xs ${
-                        isSelected ? 'text-emerald-800' : 'text-slate-700'
+                      className={`mt-1.5 font-heading text-[11px] leading-tight font-extrabold sm:text-xs ${
+                        isSelected ? 'text-[#92400e]' : 'text-[#2c1810]'
                       }`}
                     >
                       {cleanClassName(avatar.nameVi)}
@@ -341,20 +410,21 @@ export function KingdomGate({
           {errorMsg && (
             <p
               role="alert"
-              className="rounded-xl border-2 border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700"
+              className="pixel-frame-crimson px-3 py-2 text-xs font-extrabold text-[#881337]"
             >
               {errorMsg}
             </p>
           )}
 
+          {/* Juicy 3D Arcade CTA Button */}
           <button
             type="submit"
             disabled={submitting}
-            className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 bg-emerald-500 text-base font-extrabold text-white shadow-[0_4px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[3px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-60"
+            className="rpg-btn-gold pixel-arcade-btn flex h-12 w-full cursor-pointer items-center justify-center gap-2 font-heading text-base font-extrabold tracking-wide uppercase disabled:cursor-not-allowed disabled:opacity-60"
           >
-            <Play className="h-5 w-5 shrink-0 fill-current" strokeWidth={2.3} />
+            <Swords className="h-5 w-5 shrink-0 text-[#78350f]" strokeWidth={2.5} />
             <span>
-              {submitting ? 'Đang mở bản đồ...' : 'Vào bản đồ chọn ải'}
+              {submitting ? 'Đang Mở Cổng Vương Quốc...' : 'Bước Vào Vương Quốc'}
             </span>
           </button>
 
@@ -365,9 +435,9 @@ export function KingdomGate({
                 playClick();
                 onCancelSwitch();
               }}
-              className="flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-slate-50 active:translate-y-[2px] active:shadow-none"
+              className="rpg-btn-tile pixel-arcade-btn flex h-10 w-full cursor-pointer items-center justify-center font-heading text-xs font-extrabold"
             >
-              Giữ nguyên {previousPlayer.displayName}
+              Giữ nguyên Hiệp Sĩ {previousPlayer.displayName}
             </button>
           )}
         </form>
