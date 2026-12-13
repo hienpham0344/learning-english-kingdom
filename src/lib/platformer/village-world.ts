@@ -79,12 +79,13 @@ export function stepVillageWorld(
   syncPortals(world);
   const coinsCollectedDelta = stepPhysics(world, input, timestep(dtSec));
   const nearby = proximity(world);
-  const triggeredStage = input.interactJustPressed ? nearby.nearbyPortalStage : null;
-  const triggeredTeacherNpc = input.interactJustPressed && !triggeredStage && nearby.nearTeacherNpc;
+  const interact = Boolean(input.interactJustPressed);
+  const triggeredStage = interact ? nearby.nearbyPortalStage : null;
+  const triggeredTeacherNpc = interact && !triggeredStage && nearby.nearTeacherNpc;
   if (triggeredStage) playPortalSfx();
   return {
     ...nearby, coinsCollectedDelta, triggeredStage, triggeredTeacherNpc,
-    triggeredLeaderboard: input.interactJustPressed && !triggeredStage &&
+    triggeredLeaderboard: interact && !triggeredStage &&
       !triggeredTeacherNpc && nearby.nearLeaderboardMonument,
   };
 }

@@ -1,19 +1,16 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
-import { Swords } from 'lucide-react';
+import { Crown, Play } from 'lucide-react';
 import {
   AVATAR_OPTIONS,
-  DEFAULT_NPC_GREETING,
   DEFAULT_NPC_NAME,
   KINGDOM_TITLE,
   NPC_TEACHER_SPRITE,
-  SCHOOL_NAME,
 } from '@/lib/constants';
 import { renderTitleBackgroundPreview } from '@/lib/platformer';
 import { playClick, playComboUp } from '@/lib/sound-8bit';
 import type { PlayerProfile } from '@/types/kingdom';
-import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 
 export const PLAYER_TOKEN_STORAGE_KEY = 'pt_player_token';
 export const PLAYER_ID_STORAGE_KEY = 'pt_player_id';
@@ -94,7 +91,6 @@ interface KingdomGateProps {
 
 export function KingdomGate({
   npcName = DEFAULT_NPC_NAME,
-  npcGreeting = DEFAULT_NPC_GREETING,
   npcAvatarUrl = NPC_TEACHER_SPRITE,
   existingToken = null,
   previousPlayer = null,
@@ -103,7 +99,7 @@ export function KingdomGate({
 }: KingdomGateProps) {
   const [displayName, setDisplayName] = useState('');
   const [selectedAvatarId, setSelectedAvatarId] = useState<string>(
-    AVATAR_OPTIONS[0].id,
+    previousPlayer?.avatarId ?? AVATAR_OPTIONS[0].id,
   );
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -185,7 +181,7 @@ export function KingdomGate({
     e.preventDefault();
     const trimmed = displayName.trim();
     if (trimmed.length < 2) {
-      setErrorMsg('Vui lòng nhập tên hiệp sĩ của em (ít nhất 2 ký tự).');
+      setErrorMsg('Vui lòng nhập tên của em (ít nhất 2 ký tự).');
       return;
     }
 
@@ -238,165 +234,143 @@ export function KingdomGate({
   return (
     <section
       ref={containerRef}
-      className="relative flex h-dvh w-screen items-center justify-center overflow-hidden px-3 pt-14 pb-3 sm:px-6 sm:pt-16 sm:pb-6"
+      className="relative flex h-dvh w-screen items-center justify-center overflow-hidden bg-gradient-to-b from-[#7cc7f7] via-[#d6f1ff] to-[#dcfce7] px-3 pt-14 pb-3 sm:px-6 sm:pt-16 sm:pb-6"
     >
-      {/* Full-bleed 100vw x 100dvh 5-layer living parallax pixel world */}
+      {/* Calm flat-pastel Mario canvas background */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="pixel-art pointer-events-none absolute inset-0 h-full w-full"
       />
 
-      {/* Light sunlit edge vignette so castle & sky stay bright and vivid */}
-      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(28,15,6,0.03)_0%,rgba(28,15,6,0.28)_100%)]" />
-
-      {/* Center floating Carved Wood & Warm Parchment Royal Invitation Scroll */}
-      <div className="animate-scroll-rise relative z-10 flex max-h-full w-full max-w-lg flex-col">
-        {/* Embossed Carved Walnut-Oak Ribbon Banner at Top */}
-        <div className="rpg-wood relative z-20 mx-auto -mb-3.5 w-[92%] shrink-0 rounded-2xl px-4 py-2.5 text-center">
-          <BrassCornerPins />
-          <p className="text-[11px] font-extrabold tracking-wider text-[#fcd34d] uppercase">
-            {SCHOOL_NAME}
-          </p>
-          <h1 className="mt-0.5 text-lg leading-tight font-extrabold text-[#fffbeb] sm:text-2xl">
+      {/* Clean, compact white/cream card */}
+      <div className="animate-scroll-rise relative z-10 max-h-full w-full max-w-md overflow-y-auto rounded-2xl border-2 border-sky-200 bg-white/95 p-5 shadow-[0_8px_0_rgba(14,165,233,0.18)] sm:p-6">
+        <div className="text-center">
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-sky-200 bg-sky-50 px-3 py-0.5 text-xs font-extrabold text-sky-700">
+            <Crown className="h-3.5 w-3.5 text-amber-500" strokeWidth={2.4} />
+            <span>THCS Phước Tân</span>
+          </span>
+          <h1 className="mt-1.5 text-xl leading-tight font-extrabold text-slate-900 sm:text-2xl">
             {KINGDOM_TITLE}
           </h1>
         </div>
 
-        {/* Warm Cream Adventure Parchment Scroll */}
-        <div className="rpg-parchment overflow-y-auto rounded-2xl px-4 pt-6 pb-4 sm:px-6 sm:pt-7 sm:pb-5">
-          <BrassCornerPins />
+        {/* 1 short welcoming line with Cô Giáo avatar */}
+        <div className="mt-3.5 flex items-center gap-3 rounded-xl border-2 border-sky-100 bg-[#fffdf8] px-3 py-2.5">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-amber-200 bg-amber-50 p-1">
+            <img
+              src={teacherSrc}
+              onError={() => {
+                if (!teacherActorFailed) setTeacherActorFailed(true);
+              }}
+              alt={npcName}
+              className="pixel-art h-full w-full object-contain"
+            />
+          </div>
+          <p className="text-xs leading-snug font-bold text-slate-700 sm:text-sm">
+            Chào em! Nhập tên và chọn nhân vật để nhảy húc khối đáp án Tiếng Anh 6 nhé!
+          </p>
+        </div>
 
-          {/* Warm Cô Giáo Portrait Medallion + Speech Ribbon */}
-          <div className="flex items-center gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-2.5 shadow-[inset_0_1px_0_#ffffff]">
-            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#854d0e] bg-gradient-to-b from-[#fef3c7] to-[#fde68a] p-1 shadow-[0_3px_0_#713f12]">
-              <img
-                src={teacherSrc}
-                onError={() => {
-                  if (!teacherActorFailed) setTeacherActorFailed(true);
-                }}
-                alt={npcName}
-                className="pixel-art h-full w-full object-contain"
-              />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="text-xs font-extrabold text-[#9a3412]">{npcName}</p>
-              <p className="mt-0.5 line-clamp-2 text-xs leading-snug font-semibold text-[#4a2e16] sm:text-[13px]">
-                {npcGreeting}
-              </p>
+        <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+          <div>
+            <label
+              htmlFor="student-display-name"
+              className="block text-xs font-extrabold text-slate-700 sm:text-sm"
+            >
+              Tên của em
+            </label>
+            <input
+              id="student-display-name"
+              type="text"
+              value={displayName}
+              maxLength={32}
+              autoComplete="off"
+              placeholder="Ví dụ: Minh Khôi 6A1"
+              onChange={(e) => {
+                setDisplayName(e.target.value);
+                if (errorMsg) setErrorMsg(null);
+              }}
+              className="mt-1.5 h-11 w-full rounded-xl border-2 border-slate-200 bg-[#fffdf8] px-3.5 text-sm font-bold text-slate-900 placeholder:font-semibold placeholder:text-slate-400 focus:border-sky-400 focus:bg-white focus:ring-2 focus:ring-sky-200 focus:outline-none"
+            />
+          </div>
+
+          <div>
+            <p className="text-xs font-extrabold text-slate-700 sm:text-sm">
+              Chọn nhân vật
+            </p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              {AVATAR_OPTIONS.map((avatar) => {
+                const isSelected = selectedAvatarId === avatar.id;
+                return (
+                  <button
+                    key={avatar.id}
+                    type="button"
+                    onClick={() => {
+                      playClick();
+                      setSelectedAvatarId(avatar.id);
+                    }}
+                    aria-pressed={isSelected}
+                    className={`group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 py-2 text-center transition select-none ${
+                      isSelected
+                        ? '-translate-y-0.5 border-emerald-500 bg-emerald-50 shadow-[0_3px_0_#059669]'
+                        : 'border-slate-200 bg-white shadow-[0_3px_0_#cbd5e1] hover:border-sky-300 hover:bg-sky-50/50'
+                    }`}
+                  >
+                    <ActorTokenSprite
+                      actorId={avatar.id}
+                      fallbackUrl={avatar.spriteUrl}
+                      alt={avatar.nameVi}
+                      className={`pixel-art h-11 w-11 object-contain transition-transform ${
+                        isSelected ? 'scale-110' : 'group-hover:scale-105'
+                      }`}
+                    />
+                    <span
+                      className={`mt-1 text-[11px] leading-tight font-extrabold sm:text-xs ${
+                        isSelected ? 'text-emerald-800' : 'text-slate-700'
+                      }`}
+                    >
+                      {cleanClassName(avatar.nameVi)}
+                    </span>
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
-            <div>
-              <label
-                htmlFor="student-display-name"
-                className="block text-xs font-extrabold text-[#2d190b] sm:text-sm"
-              >
-                Tên hiệp sĩ của em
-              </label>
-              <input
-                id="student-display-name"
-                type="text"
-                value={displayName}
-                maxLength={32}
-                autoComplete="off"
-                placeholder="Ví dụ: Minh Khôi 6A1"
-                onChange={(e) => {
-                  setDisplayName(e.target.value);
-                  if (errorMsg) setErrorMsg(null);
-                }}
-                className="mt-1.5 h-11 w-full rounded-xl border-2 border-[#cbb084] bg-[#fffaf0] px-3.5 text-sm font-bold text-[#2d190b] shadow-[inset_0_2px_4px_rgba(74,42,18,0.14)] placeholder:font-semibold placeholder:text-[#9c7c52] focus:border-[#d97706] focus:ring-2 focus:ring-[#f59e0b]/35 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <p className="text-xs font-extrabold text-[#2d190b] sm:text-sm">
-                Chọn hiệp sĩ đồng hành
-              </p>
-              <div className="mt-2 grid grid-cols-3 gap-2.5">
-                {AVATAR_OPTIONS.map((avatar) => {
-                  const isSelected = selectedAvatarId === avatar.id;
-                  return (
-                    <button
-                      key={avatar.id}
-                      type="button"
-                      onClick={() => {
-                        playClick();
-                        setSelectedAvatarId(avatar.id);
-                      }}
-                      aria-pressed={isSelected}
-                      className={`group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 py-2 text-center transition-all select-none ${
-                        isSelected
-                          ? '-translate-y-0.5 border-[#d97706] bg-gradient-to-b from-[#fffbeb] via-[#fef3c7] to-[#fde68a] ring-2 ring-[#fbbf24]/70 shadow-[0_5px_0_#b45309,0_10px_18px_rgba(180,83,9,0.22)]'
-                          : 'border-[#cbb084] bg-[#fffdf7] shadow-[0_3px_0_#b59668] hover:-translate-y-0.5 hover:border-[#d97706] hover:bg-[#fffbeb]'
-                      }`}
-                    >
-                      <div className="relative flex flex-col items-center">
-                        <ActorTokenSprite
-                          actorId={avatar.id}
-                          fallbackUrl={avatar.spriteUrl}
-                          alt={avatar.nameVi}
-                          className={`pixel-art h-11 w-11 object-contain transition-transform ${
-                            isSelected
-                              ? 'scale-110'
-                              : 'group-hover:scale-105'
-                          }`}
-                        />
-                        {/* Mini grassy plinth under Knight's boots */}
-                        <span
-                          aria-hidden="true"
-                          className="-mt-1 h-2 w-11 rounded-full border border-[#14532d] bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#15803d] shadow-[0_1.5px_0_#3a200e]"
-                        />
-                      </div>
-
-                      <span
-                        className={`mt-1.5 text-[11px] leading-tight font-extrabold sm:text-xs ${
-                          isSelected ? 'text-[#78350f]' : 'text-[#3d2310]'
-                        }`}
-                      >
-                        {cleanClassName(avatar.nameVi)}
-                      </span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {errorMsg && (
-              <p
-                role="alert"
-                className="rounded-lg border border-[#be123c]/40 bg-[#fff1f2] px-3 py-1.5 text-xs font-bold text-[#9f1239]"
-              >
-                {errorMsg}
-              </p>
-            )}
-
-            <button
-              type="submit"
-              disabled={submitting}
-              className="rpg-btn-emerald mt-1 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-base font-extrabold tracking-wide disabled:cursor-not-allowed disabled:opacity-55"
+          {errorMsg && (
+            <p
+              role="alert"
+              className="rounded-xl border-2 border-rose-200 bg-rose-50 px-3 py-2 text-xs font-bold text-rose-700"
             >
-              <Swords className="h-5 w-5 shrink-0 text-[#fef08a]" strokeWidth={2.3} />
-              <span>
-                {submitting ? 'Đang tiến vào làng...' : 'Bắt đầu phiêu lưu'}
-              </span>
-            </button>
+              {errorMsg}
+            </p>
+          )}
 
-            {previousPlayer && onCancelSwitch && (
-              <button
-                type="button"
-                onClick={() => {
-                  playClick();
-                  onCancelSwitch();
-                }}
-                className="w-full cursor-pointer pt-0.5 text-center text-xs font-extrabold text-[#6b4c30] underline decoration-[#cbb084] underline-offset-4 transition-colors hover:text-[#2d190b]"
-              >
-                Tiếp tục với hiệp sĩ {previousPlayer.displayName}
-              </button>
-            )}
-          </form>
-        </div>
+          <button
+            type="submit"
+            disabled={submitting}
+            className="flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 bg-emerald-500 text-base font-extrabold text-white shadow-[0_4px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[3px] active:shadow-none disabled:cursor-not-allowed disabled:opacity-60"
+          >
+            <Play className="h-5 w-5 shrink-0 fill-current" strokeWidth={2.3} />
+            <span>
+              {submitting ? 'Đang mở bản đồ...' : 'Vào bản đồ chọn ải'}
+            </span>
+          </button>
+
+          {previousPlayer && onCancelSwitch && (
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                onCancelSwitch();
+              }}
+              className="flex h-10 w-full cursor-pointer items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-slate-50 active:translate-y-[2px] active:shadow-none"
+            >
+              Giữ nguyên {previousPlayer.displayName}
+            </button>
+          )}
+        </form>
       </div>
     </section>
   );

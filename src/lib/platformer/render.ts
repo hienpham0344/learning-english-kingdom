@@ -1,563 +1,1116 @@
 import { camera } from './camera';
 import { bottom, center, clamp } from './physics';
 import { knight, monster, monsterVisualHeight, type Pose } from './pixel-sprites';
-import { coin, prop, worldProp } from './props';
-import { banner, foregroundDepth, magic, rect, scenery, sparkle, terrain } from './scenery';
 import type { CanvasContext as Ctx } from './sprite-cache';
-import { stageTheme } from './stage-world';
-import type { BiomeThemeId, Box, CommonWorld, Monster, StageWorldState, VillageWorldState } from './types';
-import { proximity, syncPortals } from './village-world';
-import { getActorImage, getMonsterImage, preloadWorldAssets } from './world-assets';
+import type {
+  AnswerBlock,
+  BiomeThemeId,
+  Box,
+  Monster,
+  QuestionBay,
+  StageWorldState,
+  StarProjectile,
+  VillageWorldState,
+} from './types';
+import { preloadWorldAssets } from './world-assets';
 
-const ink = '#1a1008';
-const pillBg = 'rgba(26, 16, 9, 0.82)';
-const pillRim = 'rgba(218, 165, 75, 0.52)';
-const gold = '#fbbf24';
-const ivory = '#fff7e6';
-
-const SHORT_STAGE_LABELS: Record<string, string> = {
-  'unit-1-my-new-school': 'Unit 1',
-  'unit-2-my-house': 'Unit 2',
-  'unit-3-my-friends': 'Unit 3',
-  'boss-present-simple': 'Hiện Tại Đơn',
-  'boss-present-continuous': 'Tiếp Diễn',
-  'royal-arena-boss': 'Đấu Trường',
-};
-
-function shortPortalLabel(stage: VillageWorldState['portals'][number]['stage']): string {
-  const mapped = SHORT_STAGE_LABELS[stage.slug] ?? SHORT_STAGE_LABELS[stage.id];
-  if (mapped) return mapped;
-  if (stage.title.length <= 16) return stage.title;
-  const prefix = stage.title.split(/[:—–-]/)[0]?.trim();
-  if (prefix && prefix.length >= 2 && prefix.length <= 16) return prefix;
-  return stage.title.slice(0, 15).trimEnd() + '…';
+interface FlatBiomePalette {
+  skyTop: string;
+  skyBottom: string;
+  hillBack: string;
+  hillFront: string;
+  cloud: string;
+  isNight: boolean;
 }
 
-function plate(c: Ctx, x: number, y: number, text: string, max: number, color = ivory, size = 11) {
-  c.font = '600 ' + size + 'px system-ui, sans-serif';
-  c.textBaseline = 'middle';
-  c.textAlign = 'center';
-  const length = c.measureText?.(text)?.width ?? text.length * size * 0.62;
-  const width = Math.min(max, Math.ceil(length) + 14);
-  const height = size + 8;
-  const left = Math.round(x - width / 2);
-  const top = Math.round(y - height / 2);
-  rect(c, pillRim, left + 1, top - 1, width - 2, height + 2);
-  rect(c, pillBg, left + 2, top, width - 4, height);
-  rect(c, pillBg, left, top + 2, width, height - 4);
-  c.fillStyle = color;
-  c.fillText(text, Math.round(x), Math.round(y), width - 10);
-}
+const FONT_STACK = "'Nunito', system-ui, -apple-system, sans-serif";
 
-function oval(c: Ctx, x: number, y: number, rx: number, ry: number, color: string, unit = 3) {
-  if (rx <= 1 || ry <= 0.5) return;
-  for (let i = -ry; i < ry; i += unit) {
-    const half = Math.round((rx * Math.sqrt(Math.max(0, 1 - (i / ry) ** 2))) / 2) * 2;
-    if (half > 0) rect(c, color, x - half, y + i, half * 2, unit);
+function getBiomePalette(theme: BiomeThemeId): FlatBiomePalette {
+  switch (theme) {
+    case 'crystal_forest':
+    case 'haunted_castle':
+      return {
+        skyTop: '#92d5c6',
+        skyBottom: '#dff7f0',
+        hillBack: '#9fd984',
+        hillFront: '#7fc668',
+        cloud: 'rgba(255, 255, 255, 0.80)',
+        isNight: false,
+      };
+    case 'dragon_cavern':
+    case 'lightning_tower':
+      return {
+        skyTop: '#3b376b',
+        skyBottom: '#635c9e',
+        hillBack: '#554f8a',
+        hillFront: '#464175',
+        cloud: 'rgba(255, 255, 255, 0.16)',
+        isNight: true,
+      };
+    case 'royal_citadel':
+      return {
+        skyTop: '#f6b26b',
+        skyBottom: '#fde5b4',
+        hillBack: '#9fd984',
+        hillFront: '#7fc668',
+        cloud: 'rgba(255, 255, 255, 0.75)',
+        isNight: false,
+      };
+    case 'village':
+    case 'school_meadow':
+    default:
+      return {
+        skyTop: '#7cc7f7',
+        skyBottom: '#d6f1ff',
+        hillBack: '#9fd984',
+        hillFront: '#7fc668',
+        cloud: 'rgba(255, 255, 255, 0.82)',
+        isNight: false,
+      };
   }
+}
+
+function hasPathApi(ctx: Ctx): boolean {
+  const c = ctx as CanvasRenderingContext2D;
+  return typeof c.beginPath === 'function' && typeof c.fill === 'function';
+}
+
+function measureTextWidth(ctx: Ctx, text: string, fontSize: number): number {
+  const c = ctx as CanvasRenderingContext2D;
+  if (typeof c.measureText === 'function') {
+    const measured = c.measureText(text)?.width;
+    if (typeof measured === 'number' && Number.isFinite(measured)) {
+      return measured;
+    }
+  }
+  return text.length * fontSize * 0.56;
+}
+
+function traceRoundedRect(
+  c: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+): void {
+  const radius = Math.max(0, Math.min(r, w / 2, h / 2));
+  c.beginPath();
+  c.moveTo(x + radius, y);
+  c.lineTo(x + w - radius, y);
+  c.quadraticCurveTo(x + w, y, x + w, y + radius);
+  c.lineTo(x + w, y + h - radius);
+  c.quadraticCurveTo(x + w, y + h, x + w - radius, y + h);
+  c.lineTo(x + radius, y + h);
+  c.quadraticCurveTo(x, y + h, x, y + h - radius);
+  c.lineTo(x, y + radius);
+  c.quadraticCurveTo(x, y, x + radius, y);
+  c.closePath();
+}
+
+function fillRoundedRect(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  fill: string,
+): void {
+  if (w <= 0 || h <= 0) return;
+  if (hasPathApi(ctx)) {
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    return;
+  }
+  ctx.fillStyle = fill;
+  const inset = Math.min(4, Math.floor(r / 2));
+  ctx.fillRect(Math.round(x + inset), Math.round(y), Math.round(w - inset * 2), Math.round(h));
+  ctx.fillRect(Math.round(x), Math.round(y + inset), Math.round(w), Math.round(h - inset * 2));
+}
+
+function strokeRoundedRect(
+  ctx: Ctx,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+  stroke: string,
+  lineWidth = 2,
+): void {
+  if (w <= 0 || h <= 0) return;
+  if (hasPathApi(ctx) && typeof ctx.stroke === 'function') {
+    traceRoundedRect(ctx, x, y, w, h, r);
+    ctx.strokeStyle = stroke;
+    ctx.lineWidth = lineWidth;
+    ctx.stroke();
+    return;
+  }
+  ctx.fillStyle = stroke;
+  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), lineWidth);
+  ctx.fillRect(Math.round(x), Math.round(y + h - lineWidth), Math.round(w), lineWidth);
+  ctx.fillRect(Math.round(x), Math.round(y), lineWidth, Math.round(h));
+  ctx.fillRect(Math.round(x + w - lineWidth), Math.round(y), lineWidth, Math.round(h));
+}
+
+function fillFlatOval(
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  rx: number,
+  ry: number,
+  fill: string,
+): void {
+  if (rx <= 0 || ry <= 0) return;
+  if (hasPathApi(ctx) && typeof ctx.ellipse === 'function') {
+    ctx.beginPath();
+    ctx.ellipse(cx, cy, rx, ry, 0, 0, Math.PI * 2);
+    ctx.fillStyle = fill;
+    ctx.fill();
+    return;
+  }
+  ctx.fillStyle = fill;
+  ctx.fillRect(Math.round(cx - rx), Math.round(cy - ry), Math.round(rx * 2), Math.round(ry * 2));
+}
+
+function drawFootShadow(
+  ctx: Ctx,
+  cx: number,
+  groundY: number,
+  actorFootY: number,
+  baseRx: number,
+  baseRy = 6,
+): void {
+  const airHeight = Math.max(0, groundY - actorFootY);
+  if (airHeight > 260) return;
+  const scale = clamp(1 - airHeight / 250, 0.35, 1);
+  fillFlatOval(
+    ctx,
+    Math.round(cx),
+    Math.round(groundY + 2),
+    Math.round(baseRx * scale),
+    Math.max(2, Math.round(baseRy * scale)),
+    'rgba(15, 23, 42, 0.16)',
+  );
 }
 
 /**
- * Finds the nearest platform surface directly beneath `x` and renders a soft dark elliptical
- * contact drop-shadow that shrinks and fades naturally as the actor jumps into the air.
+ * 100% Zero-Texture Flat-Pastel Background:
+ * - Smooth 2-stop flat pastel sky (90% empty calm upper sky!)
+ * - Sparse simple flat-white rounded clouds high near top
+ * - Only 2 smooth low-contrast rounded hill curves (ZERO texture lines!)
+ * - Clean 10px #56c242 grass + 3px #3d992e edge over 100% solid #c78858 terracotta earth!
  */
-function contactShadow(c: Ctx, w: CommonWorld | null, x: number, actorFootY: number, baseRx: number, baseRy = 6) {
-  let surfaceY = w ? w.groundY : actorFootY;
-  if (w) {
-    let best = Number.POSITIVE_INFINITY;
-    for (const plat of w.platforms) {
-      if (x >= plat.x - 10 && x <= plat.x + plat.width + 10 && plat.y >= actorFootY - 5) {
-        if (plat.y < best) best = plat.y;
-      }
-    }
-    if (Number.isFinite(best)) surfaceY = best;
-  }
-  const airHeight = Math.max(0, surfaceY - actorFootY);
-  if (airHeight > 260) return;
-  const scale = clamp(1 - airHeight / 230, 0.30, 1);
-  const rx = Math.round(baseRx * scale);
-  const ry = Math.max(2, Math.round(baseRy * scale));
+function drawFlatPastelBackdrop(
+  ctx: Ctx,
+  theme: BiomeThemeId,
+  cameraX: number,
+  groundScreenY: number,
+  width: number,
+  height: number,
+): void {
+  const palette = getBiomePalette(theme);
+  const c = ctx as CanvasRenderingContext2D;
 
+  // 1. Smooth 2-stop flat pastel sky
+  const skyEnd = Math.max(1, groundScreenY);
+  if (typeof c.createLinearGradient === 'function') {
+    const grad = c.createLinearGradient(0, 0, 0, skyEnd);
+    grad.addColorStop(0, palette.skyTop);
+    grad.addColorStop(1, palette.skyBottom);
+    c.fillStyle = grad;
+    c.fillRect(0, 0, width, skyEnd + 4);
+  } else {
+    ctx.fillStyle = palette.skyTop;
+    ctx.fillRect(0, 0, width, Math.ceil(skyEnd * 0.5));
+    ctx.fillStyle = palette.skyBottom;
+    ctx.fillRect(0, Math.floor(skyEnd * 0.5), width, Math.ceil(skyEnd * 0.5) + 4);
+  }
+
+  // 2. Sparse simple flat-white rounded clouds high in upper sky
+  const cloudSpacing = 440;
+  const cloudScroll = cameraX * 0.12;
+  const firstCloudIdx = Math.floor(cloudScroll / cloudSpacing) - 1;
+  const lastCloudIdx = Math.ceil((cloudScroll + width) / cloudSpacing) + 1;
+
+  for (let idx = firstCloudIdx; idx <= lastCloudIdx; idx++) {
+    const cx = Math.round(idx * cloudSpacing - cloudScroll + ((idx * 97) % 120));
+    const cy = 36 + (Math.abs(idx * 37) % 44);
+    if (cy > groundScreenY - 190) continue;
+    const cw = 76 + (Math.abs(idx * 23) % 28);
+    fillRoundedRect(ctx, cx, cy + 8, cw, 20, 10, palette.cloud);
+    fillFlatOval(ctx, cx + cw * 0.34, cy + 8, 17, 13, palette.cloud);
+    fillFlatOval(ctx, cx + cw * 0.64, cy + 10, 14, 11, palette.cloud);
+  }
+
+  // 3. Only 2 super-clean, smooth, flat-color rounded hill curves near ground
+  drawSmoothHillRibbon(ctx, groundScreenY, width, cameraX * 0.18, 62, 520, 0.4, palette.hillBack);
+  drawSmoothHillRibbon(ctx, groundScreenY, width, cameraX * 0.3, 38, 390, 2.1, palette.hillFront);
+
+  // 4. Clean flat bright-green grass ribbon + 100% solid flat terracotta earth (ZERO texture lines!)
+  const gY = Math.round(groundScreenY);
+  if (gY < height) {
+    ctx.fillStyle = '#56c242';
+    ctx.fillRect(0, gY, width, 10);
+    ctx.fillStyle = '#3d992e';
+    ctx.fillRect(0, gY + 10, width, 3);
+    if (gY + 13 < height) {
+      ctx.fillStyle = '#c78858';
+      ctx.fillRect(0, gY + 13, width, height - (gY + 13));
+    }
+  }
+}
+
+function drawSmoothHillRibbon(
+  ctx: Ctx,
+  groundScreenY: number,
+  width: number,
+  scrollX: number,
+  amplitude: number,
+  wavelength: number,
+  phaseOffset: number,
+  color: string,
+): void {
+  const baseLift = amplitude * 0.65;
+  if (hasPathApi(ctx)) {
+    ctx.beginPath();
+    ctx.moveTo(0, groundScreenY + 2);
+    const step = 24;
+    for (let sx = 0; sx <= width + step; sx += step) {
+      const worldPhase = (sx + scrollX) / wavelength + phaseOffset;
+      const hillY =
+        groundScreenY -
+        baseLift -
+        Math.sin(worldPhase * Math.PI * 2) * (amplitude * 0.48) -
+        Math.cos(worldPhase * Math.PI) * (amplitude * 0.2);
+      ctx.lineTo(sx, Math.round(hillY));
+    }
+    ctx.lineTo(width + step, groundScreenY + 2);
+    ctx.closePath();
+    ctx.fillStyle = color;
+    ctx.fill();
+    return;
+  }
+
+  ctx.fillStyle = color;
+  ctx.fillRect(0, Math.round(groundScreenY - baseLift), width, Math.round(baseLift) + 2);
+}
+
+function drawFlatCoin(ctx: Ctx, x: number, y: number, timeSec: number): void {
+  const spin = Math.abs(Math.cos(timeSec * 3.8 + x * 0.02));
+  const rx = Math.max(3, Math.round(10 * (0.35 + spin * 0.65)));
+  const bob = Math.sin(timeSec * 3.4 + x * 0.03) * 3;
+  const cy = Math.round(y + bob);
+
+  fillFlatOval(ctx, Math.round(x), cy + 2, rx, 11, '#d97706');
+  fillFlatOval(ctx, Math.round(x), cy, rx, 11, '#fbbf24');
+  if (rx >= 6) {
+    fillRoundedRect(ctx, Math.round(x - 2), cy - 5, 4, 10, 2, '#fef08a');
+  }
+}
+
+function drawFlatStar(
+  ctx: Ctx,
+  cx: number,
+  cy: number,
+  outerR: number,
+  fill: string,
+  rotation = 0,
+): void {
+  if (hasPathApi(ctx)) {
+    const innerR = outerR * 0.46;
+    ctx.beginPath();
+    for (let i = 0; i < 10; i++) {
+      const r = i % 2 === 0 ? outerR : innerR;
+      const angle = rotation - Math.PI / 2 + (i * Math.PI) / 5;
+      const px = cx + Math.cos(angle) * r;
+      const py = cy + Math.sin(angle) * r;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath();
+    ctx.fillStyle = fill;
+    ctx.fill();
+    return;
+  }
+  ctx.fillStyle = fill;
+  ctx.fillRect(Math.round(cx - outerR), Math.round(cy - outerR), outerR * 2, outerR * 2);
+}
+
+function wrapTextLines(
+  ctx: Ctx,
+  text: string,
+  maxWidth: number,
+  fontSize: number,
+  maxLines: number,
+): string[] {
+  const words = text.trim().split(/\s+/).filter(Boolean);
+  if (words.length === 0) return [''];
+
+  const lines: string[] = [];
+  let current = words[0];
+
+  for (let i = 1; i < words.length; i++) {
+    const candidate = `${current} ${words[i]}`;
+    if (measureTextWidth(ctx, candidate, fontSize) <= maxWidth) {
+      current = candidate;
+    } else {
+      lines.push(current);
+      current = words[i];
+    }
+  }
+  lines.push(current);
+
+  if (lines.length <= maxLines) return lines;
+
+  const clamped = lines.slice(0, maxLines);
+  let last = clamped[maxLines - 1] + ' ' + lines.slice(maxLines).join(' ');
+  while (last.length > 4 && measureTextWidth(ctx, last + '…', fontSize) > maxWidth) {
+    last = last.slice(0, -1).trimEnd();
+  }
+  clamped[maxLines - 1] = last + '…';
+  return clamped;
+}
+
+function drawAnswerBlock(
+  ctx: Ctx,
+  block: AnswerBlock,
+  isAimed: boolean,
+  timeSec: number,
+): void {
+  const c = ctx as CanvasRenderingContext2D;
+  const bumpLift =
+    block.bumpTimer > 0 ? Math.round(Math.sin((block.bumpTimer / 0.22) * Math.PI) * 14) : 0;
+  const aimLift = isAimed && block.state === 'active' ? 4 : 0;
+  const bx = Math.round(block.x);
+  const by = Math.round(block.y - bumpLift - aimLift);
+  const bw = block.width;
+  const bh = block.height;
+  const r = 12;
+
+  // Aim Highlight ring + bouncing upward pointer beneath the block
+  if (isAimed && block.state === 'active') {
+    fillRoundedRect(ctx, bx - 5, by - 5, bw + 10, bh + 12, r + 4, 'rgba(16, 185, 129, 0.22)');
+    strokeRoundedRect(ctx, bx - 4, by - 4, bw + 8, bh + 10, r + 3, '#10b981', 3);
+
+    const bounce = Math.round(Math.sin(timeSec * 8) * 3.5);
+    const pillW = 98;
+    const pillH = 22;
+    const pillX = Math.round(bx + (bw - pillW) / 2);
+    const pillY = Math.round(by + bh + 11 + bounce);
+
+    fillRoundedRect(ctx, pillX, pillY + 2, pillW, pillH, 11, '#047857');
+    fillRoundedRect(ctx, pillX, pillY, pillW, pillH, 11, '#10b981');
+    c.font = `800 11px ${FONT_STACK}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = '#ffffff';
+    c.fillText('▲ NHẢY HÚC', Math.round(bx + bw / 2), Math.round(pillY + pillH / 2));
+  }
+
+  let bodyFill = '#fbbf24';
+  let borderStroke = '#d97706';
+  let bottomLip = '#b45309';
+  let topHighlight = '#fef3c7';
+  let textColor = '#1e293b';
+  let badgeBg = '#1e293b';
+  let badgeText = block.badge;
+  let badgeColor = '#fbbf24';
+
+  if (block.state === 'correct') {
+    bodyFill = '#10b981';
+    borderStroke = '#059669';
+    bottomLip = '#047857';
+    topHighlight = '#6ee7b7';
+    textColor = '#ffffff';
+    badgeBg = '#ffffff';
+    badgeText = block.lockedOrder && block.orderIndex !== undefined ? `✓${block.lockedOrder}` : '✓';
+    badgeColor = '#059669';
+  } else if (block.state === 'wrong') {
+    bodyFill = '#e2e8f0';
+    borderStroke = '#94a3b8';
+    bottomLip = '#cbd5e1';
+    topHighlight = '#f1f5f9';
+    textColor = '#64748b';
+    badgeBg = '#fee2e2';
+    badgeText = '✗';
+    badgeColor = '#ef4444';
+  } else if (block.wrongFlashTimer > 0) {
+    bodyFill = '#fee2e2';
+    borderStroke = '#ef4444';
+    bottomLip = '#b91c1c';
+    topHighlight = '#ffffff';
+    textColor = '#991b1b';
+    badgeBg = '#ef4444';
+    badgeText = '✗';
+    badgeColor = '#ffffff';
+  }
+
+  // Flat 0 4px 0 solid Mario bottom lip
+  fillRoundedRect(ctx, bx, by + 4, bw, bh, r, bottomLip);
+  // Main block body
+  fillRoundedRect(ctx, bx, by, bw, bh, r, bodyFill);
+  // Crisp inner top highlight ribbon
+  fillRoundedRect(ctx, bx + 4, by + 3, bw - 8, 5, 3, topHighlight);
+  // Crisp 3px border
+  strokeRoundedRect(ctx, bx, by, bw, bh, r, borderStroke, block.state === 'wrong' ? 2 : 3);
+
+  // Subtle Mario corner bolts on active gold block
+  if (block.state === 'active' && block.wrongFlashTimer <= 0) {
+    ctx.fillStyle = '#d97706';
+    ctx.fillRect(bx + 6, by + 6, 3, 3);
+    ctx.fillRect(bx + bw - 9, by + 6, 3, 3);
+    ctx.fillRect(bx + 6, by + bh - 9, 3, 3);
+    ctx.fillRect(bx + bw - 9, by + bh - 9, 3, 3);
+  }
+
+  // Compact badge pill on left of block
+  const badgeW = badgeText.length > 1 ? 26 : 22;
+  const badgeH = 22;
+  const badgeX = bx + 8;
+  const badgeY = Math.round(by + (bh - badgeH) / 2);
+  fillRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 7, badgeBg);
+
+  c.font = `800 12px ${FONT_STACK}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = badgeColor;
+  c.fillText(badgeText, Math.round(badgeX + badgeW / 2), Math.round(badgeY + badgeH / 2 + 0.5));
+
+  // Subtle '?' corner tag on active block
+  if (block.state === 'active' && block.wrongFlashTimer <= 0) {
+    c.font = `800 11px ${FONT_STACK}`;
+    c.textAlign = 'right';
+    c.fillStyle = 'rgba(146, 64, 14, 0.45)';
+    c.fillText('?', bx + bw - 7, by + 13);
+  }
+
+  // Auto-sized crisp answer text so it NEVER overflows the block!
+  const textAreaLeft = badgeX + badgeW + 6;
+  const textAreaWidth = Math.max(40, bx + bw - 8 - textAreaLeft);
+  const textCenterX = Math.round(textAreaLeft + textAreaWidth / 2);
+
+  let fontSize = 17;
+  c.font = `800 ${fontSize}px ${FONT_STACK}`;
+  if (measureTextWidth(ctx, block.label, fontSize) > textAreaWidth) {
+    fontSize = 15;
+    c.font = `800 ${fontSize}px ${FONT_STACK}`;
+  }
+
+  if (measureTextWidth(ctx, block.label, fontSize) <= textAreaWidth) {
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = textColor;
+    c.fillText(block.label, textCenterX, Math.round(by + bh / 2 + 1));
+  } else {
+    fontSize = 13;
+    c.font = `800 ${fontSize}px ${FONT_STACK}`;
+    const lines = wrapTextLines(ctx, block.label, textAreaWidth, fontSize, 2);
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = textColor;
+    if (lines.length === 1) {
+      c.fillText(lines[0], textCenterX, Math.round(by + bh / 2 + 1));
+    } else {
+      c.fillText(lines[0], textCenterX, Math.round(by + bh / 2 - 7));
+      c.fillText(lines[1], textCenterX, Math.round(by + bh / 2 + 8));
+    }
+  }
+}
+
+function drawBarrierGate(ctx: Ctx, bay: QuestionBay, groundY: number): void {
+  if (bay.gateOpenProgress >= 1) return;
+  const gateHeight = 186;
+  const slideOffset = Math.round(bay.gateOpenProgress * (gateHeight + 30));
+  const gateW = 20;
+  const gx = Math.round(bay.gateX - gateW / 2);
+  const gy = Math.round(groundY - gateHeight - slideOffset);
+
+  const c = ctx as CanvasRenderingContext2D;
   c.save();
-  c.globalAlpha = 0.24 * scale;
-  oval(c, x, surfaceY, rx + 5, ry + 2, 'rgba(12, 8, 4, 1)', 2);
-  c.globalAlpha = 0.45 * scale;
-  oval(c, x, surfaceY, rx, ry, 'rgba(12, 8, 4, 1)', 2);
+  if (bay.gateOpenProgress > 0) {
+    c.globalAlpha = clamp(1 - bay.gateOpenProgress * 0.85, 0.1, 1);
+  }
+
+  // Gate base plinth on ground
+  if (!bay.completed) {
+    fillRoundedRect(ctx, gx - 5, groundY - 10, gateW + 10, 10, 4, '#475569');
+  }
+
+  // Clean vertical striped castle barrier post
+  fillRoundedRect(ctx, gx, gy, gateW, gateHeight, 6, '#ffffff');
+  const stripeH = 16;
+  const stripeColor = bay.completed ? '#10b981' : '#ef4444';
+  for (let sy = gy + 8; sy < gy + gateHeight - 8; sy += stripeH * 2) {
+    ctx.fillStyle = stripeColor;
+    ctx.fillRect(gx + 2, sy, gateW - 4, Math.min(stripeH, gy + gateHeight - 4 - sy));
+  }
+  strokeRoundedRect(ctx, gx, gy, gateW, gateHeight, 6, '#334155', 2);
+
+  // Top castle finial cap
+  fillRoundedRect(ctx, gx - 4, gy - 8, gateW + 8, 12, 5, '#fbbf24');
+  strokeRoundedRect(ctx, gx - 4, gy - 8, gateW + 8, 12, 5, '#b45309', 2);
+
   c.restore();
 }
 
-/**
- * Layered fiery golden-crimson crescent sword-slash arcs + flying hit sparks.
- */
-function slash(c: Ctx, x: number, y: number, _avatar: string, progress: number, facing: number) {
-  const arcColors = ['#dc2626', '#f97316', '#facc15', '#fff9db'];
-  const fade = Math.min(1, (1 - progress) * 3.1);
-  c.save();
-  c.translate(Math.round(x), Math.round(y));
-  c.scale(facing, 1);
+function drawBossCrown(ctx: Ctx, cx: number, cy: number): void {
+  if (hasPathApi(ctx)) {
+    ctx.beginPath();
+    ctx.moveTo(cx - 14, cy + 7);
+    ctx.lineTo(cx - 16, cy - 6);
+    ctx.lineTo(cx - 6, cy + 1);
+    ctx.lineTo(cx, cy - 9);
+    ctx.lineTo(cx + 6, cy + 1);
+    ctx.lineTo(cx + 16, cy - 6);
+    ctx.lineTo(cx + 14, cy + 7);
+    ctx.closePath();
+    ctx.fillStyle = '#fbbf24';
+    ctx.fill();
+    if (typeof ctx.stroke === 'function') {
+      ctx.strokeStyle = '#b45309';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+    return;
+  }
+  fillRoundedRect(ctx, cx - 12, cy - 6, 24, 12, 3, '#fbbf24');
+}
 
-  for (let layer = 0; layer < 4; layer++) {
-    c.globalAlpha = (layer === 0 ? 0.52 : layer === 3 ? 0.95 : 0.85) * fade;
-    for (let i = 0; i < 42; i++) {
-      const a = i / 41;
-      const angle = -1.45 + a * 2.75 + (progress - 0.5) * 1.65;
-      const r = 56 + layer * 5;
-      const thickness = 3 + Math.round(Math.sin(a * Math.PI) * (15 - layer * 3.4));
-      rect(
-        c,
-        arcColors[layer],
-        12 + Math.cos(angle) * r,
-        Math.sin(angle) * r * 0.78,
-        thickness,
-        thickness,
+function drawBayMonster(ctx: Ctx, world: StageWorldState, m: Monster): void {
+  if (m.defeated && m.hurtTimer <= 0) return;
+
+  const strike = m.counterAttackTimer > 0 ? Math.sin((m.counterAttackTimer / 0.36) * Math.PI) * 34 : 0;
+  const shake = m.hurtTimer > 0 ? Math.sin(m.hurtTimer * 95) * 9 : 0;
+  const mx = Math.round(center(m) + shake - strike);
+  const footY = Math.round(bottom(m));
+
+  const c = ctx as CanvasRenderingContext2D;
+  c.save();
+  if (m.defeated && m.hurtTimer > 0) {
+    c.globalAlpha = clamp(m.hurtTimer / 0.34, 0, 1);
+  }
+
+  drawFootShadow(ctx, mx, world.groundY, footY, m.isBoss ? 40 : 28, m.isBoss ? 7 : 5);
+  monster(
+    ctx,
+    m.spriteId,
+    mx,
+    footY,
+    m.width,
+    world.timeSec,
+    m.hurtTimer > 0 && Math.ceil(m.hurtTimer * 24) % 2 === 0,
+  );
+
+  if (!m.defeated) {
+    const visH = monsterVisualHeight(m.width);
+    const labelY = footY - visH - 16;
+    const labelText = m.isBoss ? `BOSS · ${m.name}` : m.name;
+    c.font = `800 11px ${FONT_STACK}`;
+    const pillW = Math.min(186, Math.ceil(measureTextWidth(ctx, labelText, 11)) + 20);
+    const pillH = 22;
+    const pillX = Math.round(mx - pillW / 2);
+    const pillY = Math.round(labelY - pillH / 2);
+
+    fillRoundedRect(
+      ctx,
+      pillX,
+      pillY,
+      pillW,
+      pillH,
+      11,
+      m.isBoss ? '#fef3c7' : 'rgba(255, 255, 255, 0.92)',
+    );
+    strokeRoundedRect(
+      ctx,
+      pillX,
+      pillY,
+      pillW,
+      pillH,
+      11,
+      m.isBoss ? '#f59e0b' : '#cbd5e1',
+      2,
+    );
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = m.isBoss ? '#92400e' : '#334155';
+    c.fillText(labelText, mx, Math.round(pillY + pillH / 2 + 0.5));
+
+    if (m.isBoss) {
+      drawBossCrown(ctx, mx, pillY - 11 + Math.sin(world.timeSec * 4) * 2);
+    }
+  }
+
+  c.restore();
+}
+
+function drawGoalFlagpole(ctx: Ctx, flag: Box, slideProgress: number, reached: boolean, timeSec: number): void {
+  const poleX = Math.round(flag.x);
+  const topY = Math.round(flag.y);
+  const groundY = Math.round(bottom(flag));
+  const c = ctx as CanvasRenderingContext2D;
+
+  // Flat clean Mario finish arch / mini castle block behind flagpole
+  const castleX = poleX + 54;
+  fillRoundedRect(ctx, castleX, groundY - 84, 78, 84, 8, '#f8fafc');
+  strokeRoundedRect(ctx, castleX, groundY - 84, 78, 84, 8, '#cbd5e1', 2);
+  fillRoundedRect(ctx, castleX - 4, groundY - 94, 86, 16, 5, '#ef4444');
+  fillRoundedRect(ctx, castleX + 24, groundY - 44, 30, 44, 14, '#475569');
+
+  // Pedestal block
+  fillRoundedRect(ctx, poleX - 16, groundY - 16, 32, 16, 5, '#e2e8f0');
+  strokeRoundedRect(ctx, poleX - 16, groundY - 16, 32, 16, 5, '#94a3b8', 2);
+
+  // Flagpole shaft
+  fillRoundedRect(ctx, poleX - 3, topY, 6, flag.height - 14, 3, '#ffffff');
+  strokeRoundedRect(ctx, poleX - 3, topY, 6, flag.height - 14, 3, '#94a3b8', 1.5);
+
+  // Golden finial ball at top
+  fillFlatOval(ctx, poleX, topY - 4, 9, 9, '#fbbf24');
+  if (hasPathApi(ctx) && typeof ctx.stroke === 'function') {
+    ctx.strokeStyle = '#b45309';
+    ctx.lineWidth = 2;
+    ctx.stroke();
+  }
+
+  // Classic Mario Pennant Flag (slides smoothly down when reachedGoalFlag!)
+  const travelRange = flag.height - 68;
+  const flagTopY = Math.round(topY + 8 + clamp(slideProgress, 0, 1) * travelRange);
+  const flagW = 54;
+  const flagH = 34;
+
+  if (hasPathApi(ctx)) {
+    const wave = Math.sin(timeSec * 5) * 2.5;
+    ctx.beginPath();
+    ctx.moveTo(poleX + 3, flagTopY);
+    ctx.lineTo(poleX + 3 + flagW, flagTopY + flagH / 2 + wave);
+    ctx.lineTo(poleX + 3, flagTopY + flagH);
+    ctx.closePath();
+    ctx.fillStyle = reached ? '#10b981' : '#ef4444';
+    ctx.fill();
+    if (typeof ctx.stroke === 'function') {
+      ctx.strokeStyle = reached ? '#047857' : '#b91c1c';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
+  } else {
+    fillRoundedRect(ctx, poleX + 3, flagTopY, flagW, flagH, 4, reached ? '#10b981' : '#ef4444');
+  }
+
+  drawFlatStar(ctx, poleX + 20, flagTopY + flagH / 2, 7, '#fef08a');
+
+  if (reached) {
+    c.font = `800 12px ${FONT_STACK}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    fillRoundedRect(ctx, poleX - 44, topY - 36, 88, 22, 11, '#10b981');
+    c.fillStyle = '#ffffff';
+    c.fillText('VỀ ĐÍCH!', poleX, topY - 25);
+  }
+}
+
+function drawHero(ctx: Ctx, world: StageWorldState): void {
+  const p = world.player;
+  const px = Math.round(center(p));
+  const footY = Math.round(bottom(p));
+
+  const pose: Pose = p.hurtTimer > 0
+    ? 'hurt'
+    : p.attackTimer > 0
+      ? 'attack'
+      : !p.grounded
+        ? p.vy < 0
+          ? 'jump'
+          : 'fall'
+        : Math.abs(p.vx) > 15
+          ? 'run'
+          : 'idle';
+
+  drawFootShadow(ctx, px, world.groundY, footY, 22, 5);
+  knight(
+    ctx,
+    world.playerAvatarId,
+    px,
+    footY,
+    world.timeSec,
+    pose,
+    p.facing,
+    p.hurtTimer > 0 && Math.ceil(p.hurtTimer * 22) % 2 === 0,
+  );
+}
+
+function drawProjectilesAndEffects(ctx: Ctx, world: StageWorldState): void {
+  const c = ctx as CanvasRenderingContext2D;
+
+  for (const proj of world.projectiles) {
+    if (!proj.active) continue;
+    drawFlatStar(ctx, proj.x - 10, proj.y + 3, 7, 'rgba(251, 191, 36, 0.45)', world.timeSec * 6);
+    drawFlatStar(ctx, proj.x, proj.y, 14, '#fbbf24', world.timeSec * 12);
+    drawFlatStar(ctx, proj.x, proj.y, 7, '#fef9c3', world.timeSec * 12);
+  }
+
+  for (const pt of world.particles) {
+    c.save();
+    c.globalAlpha = clamp(pt.life * 2, 0, 1);
+    if (pt.kind === 'star') {
+      drawFlatStar(ctx, pt.x, pt.y, 6, pt.color, pt.life * 8);
+    } else {
+      fillFlatOval(ctx, Math.round(pt.x), Math.round(pt.y), 4, 4, pt.color);
+    }
+    c.restore();
+  }
+
+  for (const ft of world.floatingTexts) {
+    c.save();
+    c.globalAlpha = clamp(ft.life * 1.6, 0, 1);
+    c.font = `800 14px ${FONT_STACK}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    const tw = Math.ceil(measureTextWidth(ctx, ft.text, 14)) + 16;
+    fillRoundedRect(ctx, Math.round(ft.x - tw / 2), Math.round(ft.y - 12), tw, 24, 12, '#ffffff');
+    strokeRoundedRect(ctx, Math.round(ft.x - tw / 2), Math.round(ft.y - 12), tw, 24, 12, ft.color, 2);
+    c.fillStyle = ft.color;
+    c.fillText(ft.text, Math.round(ft.x), Math.round(ft.y + 0.5));
+    c.restore();
+  }
+}
+
+/**
+ * Crystal-Clear Sky Question Sign floating in the calm upper sky above the active bay!
+ * Clamped cleanly inside screen bounds so it never clips off the edges or touches `[?]` blocks.
+ */
+function drawSkyQuestionSign(
+  ctx: Ctx,
+  bay: QuestionBay,
+  totalBays: number,
+  cameraX: number,
+  cameraY: number,
+  viewWidth: number,
+  viewHeight: number,
+): void {
+  if (viewHeight < 230) return;
+  const c = ctx as CanvasRenderingContext2D;
+  const isWordOrder = bay.question.questionType === 'word_order';
+  const compactMobile = viewWidth < 520;
+
+  const signW = clamp(viewWidth - 32, 280, 740);
+  const promptFontSize = compactMobile ? 16 : 20;
+  const maxPromptLines = compactMobile ? 3 : 2;
+  c.font = `800 ${promptFontSize}px ${FONT_STACK}`;
+  const promptLines = wrapTextLines(
+    ctx,
+    bay.question.prompt,
+    signW - 36,
+    promptFontSize,
+    maxPromptLines,
+  );
+
+  const lineHeight = compactMobile ? 21 : 25;
+  const headerH = 30;
+  const progressStripH = isWordOrder ? 32 : 0;
+  const signH = 16 + headerH + promptLines.length * lineHeight + (isWordOrder ? progressStripH + 8 : 6);
+
+  // Center horizontally above active bay's [?] blocks, clamped cleanly within viewport
+  const bayBlocksCenterScreenX =
+    bay.blocks.length > 0
+      ? (bay.blocks[0].x + bay.blocks[bay.blocks.length - 1].x + bay.blocks[0].width) / 2 - cameraX
+      : (bay.startX + bay.endX) / 2 - cameraX;
+
+  const signX = Math.round(
+    clamp(bayBlocksCenterScreenX - signW / 2, 16, Math.max(16, viewWidth - signW - 16)),
+  );
+
+  // Float high in calm upper sky (y ~ 66..158), guaranteed >= 24px above [?] blocks!
+  const blockScreenY = (bay.blocks[0]?.y ?? 248) - cameraY;
+  const maxSignTop = Math.max(12, blockScreenY - signH - 22);
+  const signY = Math.round(Math.min(66, maxSignTop));
+
+  // Subtle 4px flat shadow + crisp rounded white card
+  fillRoundedRect(ctx, signX, signY + 4, signW, signH, 16, 'rgba(15, 23, 42, 0.08)');
+  fillRoundedRect(ctx, signX, signY, signW, signH, 16, '#ffffff');
+  strokeRoundedRect(ctx, signX, signY, signW, signH, 16, '#cbd5e1', 2);
+
+  // Top caption row: Câu {i+1}/{N} + mode hint + TRÙM CUỐI badge on final bay
+  const qBadgeText = `Câu ${bay.index + 1}/${totalBays}`;
+  c.font = `800 12px ${FONT_STACK}`;
+  const qBadgeW = Math.ceil(measureTextWidth(ctx, qBadgeText, 12)) + 18;
+  fillRoundedRect(ctx, signX + 14, signY + 10, qBadgeW, 22, 11, '#e0f2fe');
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#0369a1';
+  c.fillText(qBadgeText, Math.round(signX + 14 + qBadgeW / 2), signY + 21);
+
+  const modeCaption =
+    bay.question.questionType === 'word_order'
+      ? `Nhảy húc theo thứ tự câu (1 → ${bay.wordOrderChunks.length})`
+      : bay.question.questionType === 'fill_blank'
+        ? 'Nhảy húc khối [?] đúng từ vựng'
+        : 'Nhảy húc khối [?] mang đáp án đúng';
+  if (!compactMobile) {
+    c.font = `700 12px ${FONT_STACK}`;
+    c.textAlign = 'left';
+    c.fillStyle = '#64748b';
+    c.fillText(modeCaption, signX + 22 + qBadgeW, signY + 21);
+  }
+
+  if (bay.monster.isBoss) {
+    const bossText = 'TRÙM CUỐI';
+    c.font = `800 11px ${FONT_STACK}`;
+    const bossW = Math.ceil(measureTextWidth(ctx, bossText, 11)) + 18;
+    const bossX = signX + signW - bossW - 14;
+    fillRoundedRect(ctx, bossX, signY + 10, bossW, 22, 11, '#fef3c7');
+    strokeRoundedRect(ctx, bossX, signY + 10, bossW, 22, 11, '#f59e0b', 1.5);
+    c.textAlign = 'center';
+    c.fillStyle = '#b45309';
+    c.fillText(bossText, Math.round(bossX + bossW / 2), signY + 21);
+  }
+
+  // Main Question Prompt in crisp dark-navy 20px bold Nunito
+  c.font = `800 ${promptFontSize}px ${FONT_STACK}`;
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = '#0f172a';
+  const promptStartY = signY + 12 + headerH + lineHeight / 2;
+  for (let i = 0; i < promptLines.length; i++) {
+    c.fillText(promptLines[i], Math.round(signX + signW / 2), Math.round(promptStartY + i * lineHeight));
+  }
+
+  // Word-order live sentence assembly progress strip
+  if (isWordOrder) {
+    const stripY = signY + signH - progressStripH - 8;
+    const stripX = signX + 14;
+    const stripW = signW - 28;
+    fillRoundedRect(ctx, stripX, stripY, stripW, 26, 8, '#f1f5f9');
+    strokeRoundedRect(ctx, stripX, stripY, stripW, 26, 8, '#e2e8f0', 1);
+
+    const builtParts = bay.wordOrderChunks.map((chunk, idx) =>
+      idx < bay.wordOrderStep ? chunk : '___',
+    );
+    const progressLine = `Đã ghép: ${builtParts.join(' ')}`;
+    c.font = `800 13px ${FONT_STACK}`;
+    c.textAlign = 'center';
+    c.textBaseline = 'middle';
+    c.fillStyle = bay.wordOrderStep > 0 ? '#059669' : '#475569';
+    c.fillText(progressLine, Math.round(signX + signW / 2), Math.round(stripY + 13.5));
+  }
+}
+
+function findAimedActiveBlock(world: StageWorldState, activeBay: QuestionBay | undefined): AnswerBlock | null {
+  if (!activeBay || activeBay.completed) return null;
+  const playerCenterX = center(world.player);
+  let best: AnswerBlock | null = null;
+  let bestDist = Number.POSITIVE_INFINITY;
+
+  for (const block of activeBay.blocks) {
+    if (block.state !== 'active') continue;
+    const dist = Math.abs(playerCenterX - center(block));
+    if (dist <= block.width * 0.52 && dist < bestDist) {
+      bestDist = dist;
+      best = block;
+    }
+  }
+  return best;
+}
+
+export function renderStageWorld(
+  ctx: CanvasRenderingContext2D,
+  world: StageWorldState,
+  width: number,
+  height: number,
+): void {
+  ctx.imageSmoothingEnabled = false;
+  if (width <= 0 || height <= 0) return;
+  preloadWorldAssets();
+
+  const view = camera(world, width, height);
+  const groundScreenY = world.groundY - view.y;
+
+  // 1. Screen-space zero-texture flat-pastel sky, sparse clouds, 2 soft rounded hills & solid grass/earth
+  drawFlatPastelBackdrop(ctx, world.theme, view.x, groundScreenY, width, height);
+
+  const visible = (worldX: number, pad = 180) =>
+    worldX >= view.x - pad && worldX <= view.x + width + pad;
+
+  const activeBay = world.bays[clamp(world.activeBayIndex, 0, Math.max(0, world.bays.length - 1))];
+  const aimedBlock = findAimedActiveBlock(world, activeBay);
+
+  // 2. World-space gameplay layer
+  ctx.save();
+  ctx.translate(-view.x, -view.y);
+
+  for (const coinItem of world.coins) {
+    if (!coinItem.collected && visible(coinItem.x, 40)) {
+      drawFlatCoin(ctx, coinItem.x, coinItem.y, world.timeSec);
+    }
+  }
+
+  for (const bay of world.bays) {
+    if (bay.endX < view.x - 220 || bay.startX > view.x + width + 220) continue;
+
+    for (const block of bay.blocks) {
+      if (visible(block.x + block.width / 2, 120)) {
+        drawAnswerBlock(ctx, block, aimedBlock?.id === block.id, world.timeSec);
+      }
+    }
+
+    if (visible(bay.gateX, 80)) {
+      drawBarrierGate(ctx, bay, world.groundY);
+    }
+
+    if (visible(center(bay.monster), 160)) {
+      drawBayMonster(ctx, world, bay.monster);
+    }
+  }
+
+  if (visible(world.goalFlag.x, 180)) {
+    drawGoalFlagpole(
+      ctx,
+      world.goalFlag,
+      world.flagSlideProgress,
+      world.reachedGoalFlag,
+      world.timeSec,
+    );
+  }
+
+  drawHero(ctx, world);
+  drawProjectilesAndEffects(ctx, world);
+  ctx.restore();
+
+  // 3. Screen-space Crystal-Clear Sky Question Sign for the active bay
+  if (activeBay && !world.reachedGoalFlag && !activeBay.completed) {
+    drawSkyQuestionSign(ctx, activeBay, world.bays.length, view.x, view.y, width, height);
+  }
+}
+
+/**
+ * Clean flat-pastel Mario demo preview for the Start Screen (`KingdomGate`).
+ * Zero oak-tree/cottage texture clutter — shows a joyful Knight running & bonking [?] Answer Blocks!
+ */
+export function renderTitleBackgroundPreview(
+  ctx: CanvasRenderingContext2D,
+  timeSec: number,
+  selectedAvatarId: string,
+  width: number,
+  height: number,
+): void {
+  ctx.imageSmoothingEnabled = false;
+  if (width <= 0 || height <= 0) return;
+  preloadWorldAssets();
+
+  const t = Math.max(0, timeSec);
+  const groundScreenY = Math.round(height * 0.8);
+  const scrollX = t * 135;
+
+  drawFlatPastelBackdrop(ctx, 'school_meadow', scrollX, groundScreenY, width, height);
+
+  ctx.save();
+  const period = 680;
+  const phase = scrollX % period;
+  const heroX = Math.round(width * 0.22);
+
+  // Jump cycle aligned cleanly with passing under Block B every `period`
+  const cycleT = phase / 135;
+  const jumpWindow = cycleT >= 1.15 && cycleT <= 1.75;
+  const jumpNorm = jumpWindow ? (cycleT - 1.15) / 0.6 : 0;
+  const jumpHeight = jumpWindow ? Math.sin(jumpNorm * Math.PI) * 96 : 0;
+  const bonkedNow = jumpWindow && jumpNorm >= 0.45;
+
+  for (let i = -1; i <= Math.ceil(width / period) + 1; i++) {
+    const groupX = Math.round(heroX + i * period - phase);
+    const blockY = groundScreenY - 166;
+    const demoLabels = ['am', 'goes', 'are'];
+
+    for (let b = 0; b < 3; b++) {
+      const isTargetB = i === 0 && b === 1;
+      const demoBlock: AnswerBlock = {
+        id: `demo-${i}-${b}`,
+        bayIndex: 0,
+        optionIndex: b,
+        badge: ['A', 'B', 'C'][b],
+        label: demoLabels[b],
+        value: demoLabels[b],
+        isCorrect: b === 1,
+        lockedOrder: isTargetB && bonkedNow ? 1 : null,
+        state: isTargetB && bonkedNow ? 'correct' : 'active',
+        wrongTried: false,
+        wrongTriedAtStep: -1,
+        wrongFlashTimer: 0,
+        bumpTimer: isTargetB && jumpWindow && jumpNorm >= 0.42 && jumpNorm <= 0.68 ? 0.11 : 0,
+        x: groupX + 40 + b * 144,
+        y: blockY,
+        width: 120,
+        height: 50,
+      };
+      if (demoBlock.x + demoBlock.width >= -40 && demoBlock.x <= width + 40) {
+        drawAnswerBlock(ctx, demoBlock, false, t);
+      }
+    }
+
+    for (let cIdx = 0; cIdx < 3; cIdx++) {
+      const cx = groupX - 96 + cIdx * 34;
+      if (cx >= -20 && cx <= width + 20) {
+        drawFlatCoin(ctx, cx, groundScreenY - 36, t + cIdx);
+      }
+    }
+
+    const mobX = groupX + 510;
+    if (mobX >= -80 && mobX <= width + 80) {
+      drawFootShadow(ctx, mobX, groundScreenY, groundScreenY, 26, 5);
+      monster(
+        ctx,
+        Math.abs(i) % 2 === 0 ? 'friendly-slime' : 'present-simple-dragon',
+        mobX,
+        groundScreenY,
+        76,
+        t,
+      );
+    }
+
+    if (i === 0 && bonkedNow) {
+      const boltProg = clamp((jumpNorm - 0.45) / 0.55, 0, 1);
+      const sx = groupX + 40 + 144 + 60;
+      const sy = blockY + 20;
+      const tx = mobX;
+      const ty = groundScreenY - 40;
+      drawFlatStar(
+        ctx,
+        sx + (tx - sx) * boltProg,
+        sy + (ty - sy) * boltProg - Math.sin(boltProg * Math.PI) * 24,
+        13,
+        '#fbbf24',
+        t * 10,
       );
     }
   }
 
-  // Flying golden-crimson hit sparks bursting from the crescent edge
-  c.globalAlpha = fade;
-  for (let s = 0; s < 6; s++) {
-    const sparkAngle = -0.9 + s * 0.36 + progress * 0.7;
-    const dist = 66 + progress * 34 + (s % 2) * 10;
-    const sx = 14 + Math.cos(sparkAngle) * dist;
-    const sy = Math.sin(sparkAngle) * dist * 0.76;
-    sparkle(c, sx, sy, s % 2 ? '#fff4b8' : '#ff6b35', 2);
-  }
-  c.restore();
+  const pose: Pose = jumpHeight > 2 ? (jumpNorm < 0.5 ? 'jump' : 'fall') : 'run';
+  drawFootShadow(ctx, heroX, groundScreenY, groundScreenY - jumpHeight, 22, 5);
+  knight(ctx, selectedAvatarId, heroX, Math.round(groundScreenY - jumpHeight), t, pose, 1);
+  ctx.restore();
 }
 
-function hero(c: Ctx, w: CommonWorld, showName = true) {
-  const p = w.player;
-  const pose: Pose = p.attackTimer ? 'attack' : p.hurtTimer ? 'hurt' :
-    !p.grounded ? (p.vy < 0 ? 'jump' : 'fall') : Math.abs(p.vx) > 5 ? 'run' : 'idle';
-  const progress = 1 - p.attackTimer / 0.32;
-  const x = center(p) + p.facing * (Math.sin(progress * Math.PI) * 32 - p.hurtTimer * 24);
-  const foot = bottom(p);
-
-  contactShadow(c, w, x, foot, 26, 6);
-  knight(
-    c,
-    w.playerAvatarId,
-    x,
-    foot,
-    w.timeSec,
-    pose,
-    p.facing,
-    Math.ceil(p.hurtTimer * 20) % 2 === 0 && !!p.hurtTimer,
-  );
-  if (p.attackTimer) slash(c, x, foot - 42, w.playerAvatarId, progress, p.facing);
-
-  const hasPng = !!getActorImage(w.playerAvatarId, false);
-  const nameOffset = hasPng ? 96 : 76;
-  if (showName && w.playerName && !p.hurtTimer) {
-    plate(c, center(p), foot - nameOffset, w.playerName, 122, ivory, 11);
-  }
-}
-
-function effects(c: Ctx, w: CommonWorld, top: number) {
-  for (const s of w.particles) {
-    c.globalAlpha = Math.min(1, s.life * 5);
-    if (s.kind === 'coin') coin(c, s.x, s.y, w.timeSec, 16);
-    else if (s.kind === 'star') prop(c, 'star', s.x, s.y, 24);
-    else if (s.kind === 'wing') {
-      for (let i = 0; i < 3; i++) rect(c, s.color, s.x + i * Math.sign(s.vx) * 3, s.y - i * 3, 4, 8 - i);
-    } else sparkle(c, s.x, s.y, s.color, s.life > 0.3 ? 2 : 1);
-  }
-  for (const f of w.floatingTexts) {
-    c.globalAlpha = Math.min(1, f.life * 4);
-    plate(c, f.x, Math.max(top + 17, f.y), f.text, 156, f.color, 13);
-  }
-  c.globalAlpha = 1;
-}
-
-function environment(c: Ctx, w: CommonWorld, theme: BiomeThemeId, width: number, height: number, foe?: Monster) {
-  preloadWorldAssets();
-  const view = camera(w, width, height, foe);
-  const left = view.x;
-  const right = left + width / view.zoom;
-  const floor = view.y + height / view.zoom;
-  const visible = (x: number, margin = 48) => x > left - margin && x < right + margin;
-
-  c.save();
-  c.scale(view.zoom, view.zoom);
-  scenery(c, theme, w.timeSec, left, w.groundY - view.y, width / view.zoom, height / view.zoom);
-  c.translate(-left, -view.y);
-
-  // Foreground-plane (1.00x) scenic oak trees tucked behind platforms & actors
-  if (theme === 'school_meadow' || theme === 'crystal_forest') {
-    for (let tx = 360; tx < w.worldWidth - 240; tx += 620) {
-      if (visible(tx, 160)) {
-        contactShadow(c, null, tx, w.groundY + 2, 54, 9);
-        worldProp(c, 'oak-tree', tx, w.groundY + 4, 240, (tx / 620) % 2 === 1);
-      }
-    }
-  }
-
-  for (const tile of w.platforms) {
-    if (tile.x + tile.width >= left && tile.x <= right) terrain(c, theme, tile, left, right, floor);
-  }
-  for (const m of w.mushrooms) {
-    if (!visible(m.x)) continue;
-    contactShadow(c, w, center(m), bottom(m), 18, 4);
-    c.save();
-    c.translate(Math.round(center(m)), bottom(m));
-    c.scale(1 + m.bounceTimer, 1 - m.bounceTimer * 1.6);
-    prop(c, 'mushroom', 0, 0, 40);
-    c.restore();
-  }
-  for (const item of w.coins) {
-    if (!item.collected && visible(item.x)) {
-      coin(c, item.x, item.y + 3 * Math.sin(w.timeSec * 4 + item.x), w.timeSec + item.x);
-    }
-  }
-  return { visible, top: view.y, cameraX: left };
-}
-
-function drawMagicGroundPool(c: Ctx, x: number, groundY: number, color: string, rx: number, alpha: number) {
-  if (typeof c.createRadialGradient === 'function') {
-    c.save();
-    c.translate(Math.round(x), Math.round(groundY));
-    c.scale(1, 0.24);
-    const grad = c.createRadialGradient(0, 0, 6, 0, 0, rx);
-    grad.addColorStop(0, color);
-    grad.addColorStop(0.55, 'rgba(255, 226, 130, 0.35)');
-    grad.addColorStop(1, 'rgba(106, 234, 255, 0)');
-    c.globalAlpha = alpha;
-    c.fillStyle = grad;
-    c.fillRect(-rx, -rx, rx * 2, rx * 2);
-    c.restore();
-  } else {
-    c.save();
-    c.globalAlpha = alpha * 0.45;
-    oval(c, x, groundY, rx * 0.75, 7, color, 2);
-    c.restore();
-  }
-}
-
-function portal(c: Ctx, b: VillageWorldState['portals'][number], time: number, near: boolean) {
-  const { stage } = b;
-  const x = center(b);
-  const foot = bottom(b);
-  const y = foot - 58;
-  const color = magic(stageTheme(stage));
-  const pulse = 0.55 + 0.2 * Math.sin(time * 3.8);
-
-  // Soft radial cyan-gold magic light pool on the grass beneath the portal arch
-  drawMagicGroundPool(c, x, foot + 1, stage.isRoyalArena ? '#ffd744' : '#6aeaff', near ? 86 : 70, near ? 0.65 : 0.45);
-  contactShadow(c, null, x, foot + 2, 54, 7);
-
-  const drewArch = worldProp(c, 'portal-arch', x, foot + 3, 152);
-  if (!drewArch) {
-    c.globalAlpha = 0.3 + 0.08 * Math.sin(time * 4);
-    oval(c, x, foot - 48, 45, 54, color);
-    c.globalAlpha = 1;
-    oval(c, x, foot - 48, 37, 49, '#fff9c9');
-    oval(c, x, foot - 48, 33, 45, color);
-    oval(c, x, foot - 48, 27, 41, '#261e47');
-  }
-
-  // Swirling magic rune motes & sparkles around the portal vortex
-  c.save();
-  for (let i = 0; i < 24; i++) {
-    const phase = (i / 24 + time * 0.38) % 1;
-    const angle = phase * Math.PI * 4.5 - time * 2.4;
-    const rx = (drewArch ? 28 : 25) * (0.35 + phase * 0.75);
-    const ry = (drewArch ? 42 : 37) * (0.35 + phase * 0.75);
-    c.globalAlpha = (1 - phase * 0.55) * pulse;
-    rect(
-      c,
-      i % 3 === 0 ? '#fff9d6' : i % 2 === 0 ? gold : color,
-      x + Math.cos(angle) * rx - 1,
-      y + Math.sin(angle) * ry,
-      3,
-      3,
-    );
-  }
-  c.globalAlpha = 1;
-  for (let i = 0; i < 4; i++) {
-    const a = time * 1.7 + (i * Math.PI) / 2;
-    sparkle(c, x + Math.cos(a) * 44, y + Math.sin(a) * 52, i % 2 ? '#fff7d1' : color);
-  }
-  c.restore();
-
-  const dy = Math.round(Math.sin(time * 2 + x) * 2);
-  const stars = clamp(Math.floor(stage.stars) || 0, 0, 3);
-
-  // Stage label & 3 star gems above portal arch (kept within exact tap hit-box bounds)
-  plate(c, x, b.y - 62 + dy, shortPortalLabel(stage), 136, stage.isRoyalArena ? gold : ivory, 11);
-  for (let i = 0; i < 3; i++) {
-    const dotX = Math.round(x - 10 + i * 8);
-    const dotY = Math.round(b.y - 46 + dy);
-    rect(c, pillBg, dotX - 1, dotY - 1, 6, 6);
-    rect(c, i < stars ? gold : 'rgba(180, 166, 142, 0.35)', dotX, dotY, 4, 4);
-  }
-
-  if (near) plate(c, x, foot + 18, '⬆️ / E: VÀO ẢI', 124, gold, 11);
-}
-
-function lamp(c: Ctx, x: number, ground: number, time: number) {
-  contactShadow(c, null, x, ground, 14, 4);
-  rect(c, '#4a2920', x - 4, ground - 96, 8, 96);
-  rect(c, '#b87a4b', x - 2, ground - 92, 2, 92);
-  rect(c, '#4a2920', x - 6, ground - 98, 34, 6);
-  c.globalAlpha = 0.28 + 0.06 * Math.sin(time * 4);
-  oval(c, x + 19, ground - 73, 28, 28, '#ffe885');
-  c.globalAlpha = 1;
-  prop(c, 'lantern', x + 19, ground - 56, 48);
-}
-
-function monument(c: Ctx, b: Box, time: number) {
-  const x = center(b);
-  const y = bottom(b);
-  drawMagicGroundPool(c, x, y + 1, '#ffd744', 64, 0.42);
-  contactShadow(c, null, x, y + 2, 46, 6);
-
-  const drewStatue = worldProp(c, 'throne-statue', x, y + 3, 128);
-  if (!drewStatue) {
-    rect(c, ink, x - 34, y - 64, 68, 64);
-    rect(c, '#8684a3', x - 29, y - 60, 58, 56);
-    rect(c, '#bdbdd3', x - 24, y - 54, 48, 44);
-    for (const i of [-1, 1]) rect(c, gold, x + i * 28 - 2, y - 60, 4, 60);
-    for (const j of [0, 55]) {
-      rect(c, ink, x - 41, y - 13 - j, 82, 13);
-      rect(c, gold, x - 38, y - 11 - j, 76, 4);
-      rect(c, '#9283a5', x - 38, y - 7 - j, 76, 4);
-    }
-    prop(c, 'crest', x, y - 17, 66);
-    prop(c, 'crown', x, y - 62, 47);
-  } else {
-    // Warm flickering glow on the statue's twin hanging lanterns
-    c.save();
-    c.globalAlpha = 0.24 + 0.07 * Math.sin(time * 5);
-    oval(c, x - 42, y - 54, 16, 16, '#ffd978');
-    oval(c, x + 42, y - 54, 16, 16, '#ffd978');
-    c.restore();
-  }
-
-  sparkle(c, x + Math.sin(time * 3) * 22, y - 112, '#fff8d6');
-  plate(c, x, y - 134, '🏆 BẢNG PHONG THẦN', 156, gold, 11);
-}
-
+/**
+ * Lightweight flat-pastel legacy village renderer kept for backward compatibility.
+ */
 export function renderVillageWorld(
-  ctx: CanvasRenderingContext2D, world: VillageWorldState, width: number, height: number,
+  ctx: CanvasRenderingContext2D,
+  world: VillageWorldState,
+  width: number,
+  height: number,
 ): void {
   ctx.imageSmoothingEnabled = false;
   if (width <= 0 || height <= 0) return;
-  syncPortals(world);
-  const { visible, top, cameraX } = environment(ctx, world, 'village', width, height);
-  const near = proximity(world);
-  const t = world.timeSec;
-  const y = world.groundY;
+  const view = camera(world, width, height);
+  const groundScreenY = world.groundY - view.y;
+  drawFlatPastelBackdrop(ctx, 'village', view.x, groundScreenY, width, height);
 
-  // Plane 4 (1.00x) scenic village oak trees framing the spawn courtyard & portal boulevard
-  const oakSpots = [124, 600];
-  for (let i = 1; i < world.portals.length; i += 2) {
-    oakSpots.push(center(world.portals[i]) + 116);
-  }
-  for (const ox of oakSpots) {
-    if (visible(ox, 150)) {
-      contactShadow(ctx, null, ox, y + 2, 56, 8);
-      worldProp(ctx, 'oak-tree', ox, y + 4, 246, ox % 2 === 1);
-    }
-  }
-
-  lamp(ctx, 182, y, t);
-  lamp(ctx, 576, y, t);
-  contactShadow(ctx, null, 55, y, 16, 4);
-  prop(ctx, 'sign', 55, y, 66);
-
-  // Cô Giáo NPC (turns warmly toward the student knight + wand starlight)
-  const npcX = center(world.teacherNpc);
-  contactShadow(ctx, world, npcX, y, 22, 5);
-  const hasTeacherPng = !!getActorImage('teacher', true);
-  // teacher.png faces left when facing=1; procedural fallback faces right when facing=1
-  const playerToRight = center(world.player) > npcX + 12;
-  const npcFacing = hasTeacherPng ? (playerToRight ? -1 : 1) : (playerToRight ? 1 : -1);
-  knight(ctx, 'teacher', npcX, y, t, 'idle', npcFacing, false, true);
-  sparkle(
-    ctx,
-    npcX + (playerToRight ? 26 : -26),
-    y - 68 + Math.sin(t * 3.5) * 3,
-    '#ffe885',
-    1,
-  );
-  plate(ctx, npcX, y - (hasTeacherPng ? 96 : 78), '👩‍🏫 ' + world.npcName, 128, ivory, 11);
-
-  monument(ctx, world.leaderboardMonument, t);
-  for (const b of world.portals) {
-    if (visible(center(b), 124)) portal(ctx, b, t, near.nearbyPortalStage === b.stage);
-  }
-  hero(ctx, world, !near.nearTeacherNpc && !near.nearLeaderboardMonument && !near.nearbyPortalStage);
-  effects(ctx, world, top);
-  ctx.restore();
-
-  // Plane 5 (1.32x): Foreground silhouetted foliage, drifting pollen motes & warm vignette
-  foregroundDepth(ctx, 'village', t, cameraX, width, height);
-}
-
-function barrier(c: Ctx, m: Monster, time: number, top: number, theme: BiomeThemeId) {
-  const x = m.gateX;
-  const color = magic(theme);
-  const y = bottom(m);
-  const alpha = m.defeated ? m.hurtTimer / 0.32 : 1;
-  c.globalAlpha = alpha * (0.24 + Math.sin(time * 6) * 0.06);
-  rect(c, color, x - 9, top, 21, y - top);
-  c.globalAlpha = alpha;
-  rect(c, color, x, top, 3, y - top);
-  for (let i = 0; i < y - top; i += 8) {
-    const offset = Math.round(Math.sin(i * 0.06 + time * 5) * 6);
-    rect(c, '#fff', x + offset, y - i - 8, 3, 8);
-    if (i % 48 === 0) sparkle(c, x - offset, y - i - ((time * 38) % 48), color);
-  }
-  c.globalAlpha = 1;
-}
-
-function enemy(c: Ctx, w: StageWorldState, m: Monster, t: number) {
-  const strike = Math.sin((m.counterAttackTimer / 0.36) * Math.PI);
-  const x = center(m) + Math.sin(m.hurtTimer * 110) * m.hurtTimer * 17 - strike * 68;
-  const y = bottom(m);
-  const boss = m.isBoss;
-  const size = m.width;
-
-  if (boss) {
-    drawMagicGroundPool(c, x, y + 1, '#f59e0b', 78, 0.50);
-    c.globalAlpha = 0.20 + Math.sin(t * 5) * 0.06;
-    oval(c, x, y - 58, 66, 54, '#f59e0b');
-    c.globalAlpha = 1;
-  }
-
-  const hoverShadowOffset = m.spriteId === 'present-continuous-wizard' ? 10 : 0;
-  contactShadow(c, w, x, y - hoverShadowOffset, boss ? 46 : 32, boss ? 8 : 6);
-  monster(
-    c,
-    m.spriteId,
-    x,
-    y,
-    size,
-    t,
-    m.hurtTimer > 0 && Math.ceil(m.hurtTimer * 25) % 2 === 0,
-  );
-  if (m.defeated) return;
-
-  const mid = center(m);
-  const bar = boss ? 98 : 66;
-  const hasPng = !!getMonsterImage(m.spriteId);
-  const visHeight = hasPng ? monsterVisualHeight(size) : size;
-  const barTop = y - visHeight - 10;
-
-  rect(c, ink, mid - bar / 2 - 2, barTop - 2, bar + 4, 9);
-  rect(c, '#3b2618', mid - bar / 2, barTop, bar, 5);
-  rect(c, boss ? '#fb7185' : '#34d399', mid - bar / 2, barTop, (bar * m.currentHp) / m.maxHp, 5);
-  if (m.maxHp <= 10) {
-    for (let j = 1; j < m.maxHp; j++) rect(c, ink, mid - bar / 2 + (j * bar) / m.maxHp, barTop, 2, 5);
-  }
-  plate(c, mid, barTop - 14, m.name, boss ? 182 : 144, boss ? gold : ivory, 11);
-  if (boss) prop(c, 'crown', mid, barTop - 25 + Math.sin(t * 4) * 2, 32);
-}
-
-function finish(c: Ctx, flag: Box, time: number, reached: boolean) {
-  const { x, y } = flag;
-  const ground = bottom(flag);
-  drawMagicGroundPool(c, x + 36, ground + 1, '#ffd744', 72, 0.45);
-  contactShadow(c, null, x, ground, 18, 4);
-  contactShadow(c, null, x + 57, ground, 28, 5);
-  worldProp(c, 'throne-statue', x + 104, ground + 2, 134);
-  rect(c, ink, x - 5, y, 10, flag.height);
-  rect(c, gold, x - 2, y, 4, flag.height);
-  banner(c, x + 5, y + 8, time, 6);
-  prop(c, 'crown', x, y + 6, 39);
-  prop(c, 'chest', x + 57, ground, 67);
-  sparkle(c, x + 54 + Math.sin(time * 3) * 22, ground - 47, '#fff');
-  if (reached) plate(c, x + 56, ground - 84, 'Hoàn thành', 132, gold, 12);
-}
-
-export function renderStageWorld(
-  ctx: CanvasRenderingContext2D, world: StageWorldState, width: number, height: number,
-): void {
-  ctx.imageSmoothingEnabled = false;
-  if (width <= 0 || height <= 0) return;
-  const foe = world.monsters.find(m => m.id === world.engagedMonsterId && !m.defeated);
-  const { visible, top, cameraX } = environment(ctx, world, world.theme, width, height, foe);
-  for (const m of world.monsters) {
-    if (m.defeated && !m.hurtTimer) continue;
-    if (visible(m.gateX)) barrier(ctx, m, world.timeSec, top, world.theme);
-    if (visible(m.x, 190)) enemy(ctx, world, m, world.timeSec);
-  }
-  if (visible(world.goalFlag.x, 150)) finish(ctx, world.goalFlag, world.timeSec, world.reachedGoalFlag);
-  hero(ctx, world);
-  effects(ctx, world, top);
-  ctx.restore();
-
-  // Plane 5 (1.32x): Foreground silhouetted foliage, drifting biome motes & warm vignette
-  foregroundDepth(ctx, world.theme, world.timeSec, cameraX, width, height);
-}
-
-export function renderTitleBackgroundPreview(
-  ctx: CanvasRenderingContext2D, timeSec: number, selectedAvatarId: string, width: number, height: number,
-): void {
-  ctx.imageSmoothingEnabled = false;
-  if (width <= 0 || height <= 0) return;
-  preloadWorldAssets();
   ctx.save();
-  const t = Math.max(0, timeSec);
-  const ground = Math.round(height * 0.82);
-  const x = width * 0.24 + Math.sin(t * 0.8) * width * 0.05;
-  const travel = t * 156;
-  const period = 580;
-  const phase = travel % period;
-
-  scenery(ctx, 'village', t, travel, ground, width, height);
-  ctx.save();
-  ctx.translate(-Math.round(travel), 0);
-  terrain(ctx, 'village', { x: 0, y: ground, width: travel + width + 48, height, oneWay: false },
-    travel, travel + width, height);
+  ctx.translate(-view.x, -view.y);
+  const p = world.player;
+  const pose: Pose = !p.grounded ? (p.vy < 0 ? 'jump' : 'fall') : Math.abs(p.vx) > 10 ? 'run' : 'idle';
+  drawFootShadow(ctx, center(p), world.groundY, bottom(p), 22, 5);
+  knight(ctx, world.playerAvatarId, center(p), bottom(p), world.timeSec, pose, p.facing);
   ctx.restore();
-
-  const heightScale = Math.min(1, height / 270);
-  function lift(seconds: number) {
-    if (seconds < 0 || seconds >= 1.35) return 0;
-    if (seconds < 0.45) return (395 * seconds - 500 * seconds * seconds) * heightScale;
-    const air = seconds - 0.45;
-    return (76.5 + 365 * air - 500 * air * air) * heightScale;
-  }
-  const elapsed = phase / 156;
-  const offset = lift(elapsed);
-
-  for (let i = -1; i <= Math.ceil(width / period) + 1; i++) {
-    const start = x + i * period - phase;
-    contactShadow(ctx, null, start - 36, ground + 2, 52, 8);
-    worldProp(ctx, 'oak-tree', start - 36, ground + 4, 232, i % 2 === 0);
-    contactShadow(ctx, null, start + 58, ground, 18, 4);
-    prop(ctx, 'mushroom', start + 58, ground, 46);
-    lamp(ctx, start + 440, ground, t);
-    for (let j = 1; j <= 6; j++) {
-      const seconds = j * 0.19;
-      coin(ctx, start + seconds * 156, ground - lift(seconds) - 28, t + j);
-    }
-    const mobX = start + 345 + Math.sin(t * 3) * 15;
-    contactShadow(ctx, null, mobX, ground, 28, 5);
-    monster(
-      ctx,
-      i % 2 ? 'present-simple-dragon' : 'friendly-slime',
-      mobX,
-      ground,
-      52,
-      t,
-    );
-  }
-
-  const attack = (elapsed - 1.47) / 0.34;
-  const attacking = attack >= 0 && attack < 1;
-  const pose: Pose = offset ? (lift(elapsed + 0.01) > offset ? 'jump' : 'fall') : attacking ? 'attack' : 'run';
-  if (offset) {
-    for (let j = 1; j < 8; j++) {
-      sparkle(ctx, x - j * 7, ground - lift(elapsed - 0.04 * j), j % 2 ? '#fff' : gold, j < 4 ? 2 : 1);
-    }
-  }
-  contactShadow(ctx, null, x, ground - offset, 26, 6);
-  knight(ctx, selectedAvatarId, x, ground - offset, t, pose, 1);
-  if (attacking) slash(ctx, x, ground - 40, selectedAvatarId, attack, 1);
-  ctx.restore();
-
-  foregroundDepth(ctx, 'village', t, travel, width, height);
 }

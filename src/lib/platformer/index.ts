@@ -1,11 +1,44 @@
 export type {
-  PlatformerInput, BiomeThemeId, StageMonsterNode, VillageStepEvents, StageStepEvents,
-  VillageWorldState, StageWorldState,
+  AnswerBlock,
+  BiomeThemeId,
+  PlatformerInput,
+  QuestionBay,
+  StageMonsterNode,
+  StageStepEvents,
+  StageWorldState,
+  StarProjectile,
+  StepAnswerEvent,
+  VillageStepEvents,
+  VillageWorldState,
 } from './types';
-export { createVillageWorld, stepVillageWorld, handleVillageCanvasTap } from './village-world';
+
 export {
-  createStageWorld, stepStageWorld, triggerPlayerAttackOnMonster, triggerMonsterCounterAttack,
+  createStageWorld,
+  extractOrderedWordChunks,
+  stepStageWorld,
+  tapStageCanvasBlock,
+  triggerMonsterCounterAttack,
+  triggerPlayerAttackOnMonster,
 } from './stage-world';
-export { renderStageWorld, renderVillageWorld, renderTitleBackgroundPreview } from './render';
-export { playJumpSfx, playDoubleJumpSfx, playCoinSfx, playPortalSfx, playGateOpenSfx } from './sfx';
+
+export {
+  renderStageWorld,
+  renderTitleBackgroundPreview,
+  renderVillageWorld,
+} from './render';
+
+export {
+  createVillageWorld,
+  handleVillageCanvasTap,
+  stepVillageWorld,
+} from './village-world';
+
+export {
+  playCoinSfx,
+  playDoubleJumpSfx,
+  playGateOpenSfx,
+  playJumpSfx,
+  playPortalSfx,
+} from './sfx';
+
 export { preloadWorldAssets } from './world-assets';

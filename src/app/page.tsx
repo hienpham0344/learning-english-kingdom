@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { RotateCcw } from 'lucide-react';
 import {
   DEFAULT_NPC_GREETING,
@@ -15,7 +15,6 @@ import type {
   PlayerProfile,
   StageSummary,
 } from '@/types/kingdom';
-import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 import { TopHudBar } from '@/components/game/TopHudBar';
 import {
   KingdomGate,
@@ -23,7 +22,7 @@ import {
   clearStoredPlayer,
   persistPlayerLocally,
 } from '@/components/game/KingdomGate';
-import { KingdomVillageCanvas } from '@/components/platformer/KingdomVillageCanvas';
+import { StageSelectMap } from '@/components/platformer/StageSelectMap';
 import { SideScrollerLevel } from '@/components/platformer/SideScrollerLevel';
 import {
   TeacherNpcDialog,
@@ -177,6 +176,30 @@ export default function HomePage() {
     fetchKingdomState();
   }, [fetchKingdomState]);
 
+  const orderedStages = useMemo(() => {
+    const all = kingdomState?.stages ?? [];
+    const pub = all.filter((s) => s.isPublished !== false);
+    const list = pub.length > 0 ? pub : all;
+    return [...list].sort((a, b) => a.sortOrder - b.sortOrder);
+  }, [kingdomState?.stages]);
+
+  const nextStage = useMemo(() => {
+    if (!activeStage) return null;
+    const idx = orderedStages.findIndex((s) => s.id === activeStage.id);
+    if (idx >= 0 && idx + 1 < orderedStages.length) {
+      return orderedStages[idx + 1];
+    }
+    return null;
+  }, [activeStage, orderedStages]);
+
+  const handleContinueNextStage = useCallback(() => {
+    if (nextStage) {
+      setActiveStage(nextStage);
+    } else {
+      handleReturnToMap();
+    }
+  }, [nextStage, handleReturnToMap]);
+
   const handleSwitchKnight = () => {
     setActiveStage(null);
     setSwitchingKnight(true);
@@ -189,7 +212,7 @@ export default function HomePage() {
   const npcAvatarUrl = kingdomState?.npcAvatarUrl || NPC_TEACHER_SPRITE;
 
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#2b1a0e]">
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#e0f2fe]">
       <TopHudBar
         sessionName={sessionName}
         player={switchingKnight ? null : currentPlayer}
@@ -201,9 +224,8 @@ export default function HomePage() {
 
       <main className="relative h-full w-full overflow-hidden">
         {bootLoading ? (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#6ab7f2] via-[#b7e2fa] to-[#63a355] px-4">
-            <div className="rpg-parchment flex items-center gap-3.5 rounded-2xl px-6 py-4">
-              <BrassCornerPins />
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#bae6fd] via-[#e0f2fe] to-[#dcfce7] px-4">
+            <div className="flex items-center gap-3.5 rounded-2xl border-2 border-sky-200 bg-white px-6 py-4 shadow-[0_4px_0_#bae6fd]">
               <img
                 src="/world/actors/teacher.png"
                 onError={(e) => {
@@ -216,23 +238,22 @@ export default function HomePage() {
                 className="pixel-art h-11 w-11 shrink-0 object-contain"
               />
               <div>
-                <p className="text-xs font-extrabold tracking-wide text-[#9a3412] uppercase">
+                <p className="text-xs font-extrabold tracking-wide text-sky-600 uppercase">
                   Tiểu Vương Quốc Phước Tân
                 </p>
-                <p className="text-sm font-extrabold text-[#2d190b]">
-                  Đang mở cổng vương quốc...
+                <p className="text-sm font-extrabold text-slate-900">
+                  Đang tải bản đồ vương quốc...
                 </p>
               </div>
             </div>
           </div>
         ) : bootError && !kingdomState ? (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#6ab7f2] via-[#b7e2fa] to-[#63a355] px-4">
-            <div className="rpg-parchment w-full max-w-md rounded-2xl p-6 text-center">
-              <BrassCornerPins />
-              <h2 className="text-lg font-extrabold text-[#2d190b]">
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#bae6fd] via-[#e0f2fe] to-[#dcfce7] px-4">
+            <div className="w-full max-w-md rounded-2xl border-2 border-sky-200 bg-white p-6 text-center shadow-[0_4px_0_#cbd5e1]">
+              <h2 className="text-lg font-extrabold text-slate-900">
                 Không thể kết nối máy chủ
               </h2>
-              <p className="mt-1.5 text-sm font-semibold text-[#6b4c30]">
+              <p className="mt-1.5 text-sm font-semibold text-slate-600">
                 {bootError}
               </p>
               <button
@@ -241,9 +262,9 @@ export default function HomePage() {
                   setBootLoading(true);
                   fetchKingdomState();
                 }}
-                className="rpg-btn-gold mt-5 inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold"
+                className="mt-5 inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 bg-emerald-500 px-5 text-sm font-extrabold text-white shadow-[0_4px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[3px] active:shadow-none"
               >
-                <RotateCcw className="h-4 w-4" strokeWidth={2.2} />
+                <RotateCcw className="h-4 w-4" strokeWidth={2.3} />
                 <span>Thử lại</span>
               </button>
             </div>
@@ -262,18 +283,21 @@ export default function HomePage() {
           />
         ) : activeStage ? (
           <SideScrollerLevel
+            key={activeStage.id}
             stage={activeStage}
             player={currentPlayer}
             npcName={npcName}
             npcAvatarUrl={npcAvatarUrl}
             isModalOpen={tutorialOpen}
+            nextStageTitle={nextStage?.title ?? null}
+            onNextStage={handleContinueNextStage}
             onExitToMap={handleReturnToMap}
             onBattleSynced={(stageId, result) =>
               handleBattleSynced(stageId, result, currentPlayer.id)
             }
           />
         ) : (
-          <KingdomVillageCanvas
+          <StageSelectMap
             player={currentPlayer}
             stages={kingdomState?.stages ?? []}
             sessionName={sessionName}

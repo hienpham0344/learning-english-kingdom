@@ -3,12 +3,11 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  ArrowLeft,
   Crown,
   GraduationCap,
   HelpCircle,
+  RotateCcw,
   Trophy,
-  Users,
   Volume2,
   VolumeX,
 } from 'lucide-react';
@@ -38,7 +37,6 @@ export function TopHudBar({
   sessionName = DEFAULT_SESSION_NAME,
   player,
   inBattle = false,
-  onReturnMap,
   onOpenRules,
   onSwitchKnight,
 }: TopHudBarProps) {
@@ -59,6 +57,11 @@ export function TopHudBar({
     return () => window.removeEventListener(SOUND_MUTE_EVENT, onMuteChange);
   }, []);
 
+  // SideScrollerLevel renders its own dedicated minimal battle HUD at top-0
+  if (inBattle) {
+    return null;
+  }
+
   const handleSoundToggle = () => {
     const nextMuted = toggleSoundMuted();
     setMuted(nextMuted);
@@ -73,26 +76,12 @@ export function TopHudBar({
       : fallbackAvatarSrc;
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-start justify-between gap-2 p-2.5 sm:p-3.5">
-      {/* Top-Left: Tactile Back Button (in stage) + Warm Carved Wood Hero / Kingdom Plaque */}
+    <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-center justify-between gap-2 px-3 py-2.5 sm:px-5 sm:py-3">
+      {/* Left: Player avatar + Name + Rank + Total Score + Đổi tên */}
       <div className="pointer-events-auto flex min-w-0 items-center gap-2">
-        {inBattle && onReturnMap && (
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              onReturnMap();
-            }}
-            className="rpg-btn-wood inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0 text-[#fcd34d]" strokeWidth={2.4} />
-            <span>Về làng</span>
-          </button>
-        )}
-
         {player ? (
-          <div className="rpg-wood-slim flex min-w-0 items-center gap-2.5 rounded-2xl px-2.5 py-1.5 sm:px-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#eab308] bg-gradient-to-b from-[#432510] to-[#231005] p-0.5 shadow-inner">
+          <div className="flex min-w-0 items-center gap-2 rounded-2xl border-2 border-sky-200 bg-white/95 px-2.5 py-1.5 shadow-[0_3px_0_#bae6fd]">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-sky-100 bg-sky-50 p-0.5">
               <img
                 src={heroAvatarSrc}
                 onError={() => {
@@ -104,36 +93,49 @@ export function TopHudBar({
             </div>
 
             <div className="min-w-0">
-              <p className="max-w-[92px] truncate text-xs leading-tight font-extrabold text-[#fdf3df] sm:max-w-[144px] sm:text-sm">
+              <p className="max-w-[96px] truncate text-xs leading-tight font-extrabold text-slate-900 sm:max-w-[150px] sm:text-sm">
                 {player.displayName}
               </p>
-              <p className="truncate text-[11px] leading-tight font-bold text-[#fcd34d]">
+              <p className="truncate text-[11px] leading-tight font-bold text-sky-700">
                 {player.rank.titleVi}
               </p>
             </div>
 
-            <span className="inline-flex shrink-0 items-center rounded-xl border-2 border-[#78350f] bg-gradient-to-b from-[#fef08a] via-[#fbbf24] to-[#d97706] px-2.5 py-1 text-xs font-extrabold text-[#2d1604] shadow-[inset_0_1px_0_rgba(255,255,255,0.75),0_2px_0_#3a1904] tabular-nums [text-shadow:none]">
+            <span className="inline-flex shrink-0 items-center rounded-xl border-2 border-amber-300 bg-amber-100 px-2.5 py-1 text-xs font-extrabold text-amber-950 tabular-nums">
               {player.totalScore.toLocaleString('vi-VN')} đ
             </span>
+
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                onSwitchKnight();
+              }}
+              title="Đổi tên hoặc nhân vật"
+              className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1 rounded-xl border-2 border-slate-200 bg-slate-50 px-2 text-xs font-extrabold text-slate-700 transition hover:border-sky-300 hover:bg-sky-50 active:translate-y-[1px]"
+            >
+              <RotateCcw className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+              <span className="hidden md:inline">Đổi tên</span>
+            </button>
           </div>
         ) : (
-          <div className="rpg-wood-slim flex min-w-0 items-center gap-2 rounded-2xl px-3.5 py-2">
-            <Crown className="h-4 w-4 shrink-0 text-[#fcd34d]" strokeWidth={2.3} />
-            <span className="truncate text-xs font-extrabold text-[#fdf3df] sm:text-sm">
+          <div className="flex min-w-0 items-center gap-2 rounded-2xl border-2 border-sky-200 bg-white/95 px-3.5 py-2 shadow-[0_3px_0_#bae6fd]">
+            <Crown className="h-4 w-4 shrink-0 text-amber-500" strokeWidth={2.4} />
+            <span className="truncate text-xs font-extrabold text-slate-900 sm:text-sm">
               {KINGDOM_TITLE}
             </span>
             <span
-              className="hidden h-1 w-1 shrink-0 rounded-full bg-[#d69e6e] md:inline-block"
+              className="hidden h-1 w-1 shrink-0 rounded-full bg-slate-300 md:inline-block"
               aria-hidden="true"
             />
-            <span className="hidden max-w-[180px] truncate text-xs font-semibold text-[#f5dec0] md:inline">
+            <span className="hidden max-w-[180px] truncate text-xs font-bold text-sky-700 md:inline">
               {sessionName}
             </span>
           </div>
         )}
       </div>
 
-      {/* Top-Right: Compact cluster of tactile 3D wooden & golden-brass game buttons */}
+      {/* Right: Bảng xếp hạng, Giáo viên, Cách chơi, Âm thanh */}
       <nav
         aria-label="Điều hướng"
         className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2"
@@ -141,40 +143,22 @@ export function TopHudBar({
         <Link
           href="/leaderboard"
           onClick={() => playClick()}
-          title="Bảng vàng"
-          className="rpg-btn-gold inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold sm:h-10 sm:px-3"
+          title="Bảng xếp hạng"
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl border-2 border-amber-500 bg-amber-400 px-2.5 text-xs font-extrabold text-slate-900 shadow-[0_3px_0_#d97706] transition hover:bg-amber-300 active:translate-y-[2px] active:shadow-none sm:px-3 sm:text-sm"
         >
           <Trophy className="h-4 w-4 shrink-0" strokeWidth={2.3} />
-          <span className="hidden sm:inline">Bảng vàng</span>
+          <span className="hidden sm:inline">Bảng xếp hạng</span>
         </Link>
 
-        {!inBattle && (
-          <Link
-            href="/teacher"
-            onClick={() => playClick()}
-            title="Giáo viên"
-            className="rpg-btn-wood inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold sm:h-10 sm:px-3"
-          >
-            <GraduationCap className="h-4 w-4 shrink-0 text-[#fcd34d]" strokeWidth={2.2} />
-            <span className="hidden lg:inline">Giáo viên</span>
-          </Link>
-        )}
-
-        {!inBattle && player && (
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              onSwitchKnight();
-            }}
-            title="Đổi nhân vật"
-            aria-label="Đổi nhân vật"
-            className="rpg-btn-wood inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold sm:h-10 sm:px-3"
-          >
-            <Users className="h-4 w-4 shrink-0 text-[#fcd34d]" strokeWidth={2.2} />
-            <span className="hidden xl:inline">Đổi nhân vật</span>
-          </button>
-        )}
+        <Link
+          href="/teacher"
+          onClick={() => playClick()}
+          title="Giáo viên"
+          className="inline-flex h-10 items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-sky-50 active:translate-y-[2px] active:shadow-none sm:px-3 sm:text-sm"
+        >
+          <GraduationCap className="h-4 w-4 shrink-0 text-sky-600" strokeWidth={2.2} />
+          <span className="hidden lg:inline">Giáo viên</span>
+        </Link>
 
         <button
           type="button"
@@ -182,11 +166,12 @@ export function TopHudBar({
             playClick();
             onOpenRules();
           }}
-          aria-label="Hướng dẫn"
-          title="Hướng dẫn"
-          className="rpg-btn-wood inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl sm:h-10 sm:w-10"
+          aria-label="Cách chơi"
+          title="Cách chơi"
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-sky-50 active:translate-y-[2px] active:shadow-none sm:px-3 sm:text-sm"
         >
-          <HelpCircle className="h-4 w-4 text-[#fdf3df]" strokeWidth={2.2} />
+          <HelpCircle className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.3} />
+          <span className="hidden md:inline">Cách chơi</span>
         </button>
 
         <button
@@ -194,13 +179,14 @@ export function TopHudBar({
           onClick={handleSoundToggle}
           aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
           title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-          className="rpg-btn-wood inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-xl sm:h-10 sm:w-10"
+          className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-sky-50 active:translate-y-[2px] active:shadow-none sm:px-3 sm:text-sm"
         >
           {muted ? (
-            <VolumeX className="h-4 w-4 text-[#fda4af]" strokeWidth={2.2} />
+            <VolumeX className="h-4 w-4 shrink-0 text-rose-500" strokeWidth={2.3} />
           ) : (
-            <Volume2 className="h-4 w-4 text-[#fcd34d]" strokeWidth={2.2} />
+            <Volume2 className="h-4 w-4 shrink-0 text-sky-600" strokeWidth={2.3} />
           )}
+          <span className="hidden xl:inline">Âm thanh</span>
         </button>
       </nav>
     </header>

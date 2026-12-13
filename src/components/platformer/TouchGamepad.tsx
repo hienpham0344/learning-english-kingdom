@@ -1,19 +1,14 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
+import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface TouchGamepadProps {
   onLeftChange: (pressed: boolean) => void;
   onRightChange: (pressed: boolean) => void;
   onJumpPress: () => void;
   onJumpRelease: () => void;
-  onInteract?: () => void;
-  interactLabel?: string | null;
-  interactVariant?: 'portal' | 'npc' | 'monument';
   disabled?: boolean;
-  compact?: boolean;
-  keyboardHint?: string;
   forceVisible?: boolean;
 }
 
@@ -22,8 +17,6 @@ export function TouchGamepad({
   onRightChange,
   onJumpPress,
   onJumpRelease,
-  onInteract,
-  interactLabel = null,
   disabled = false,
   forceVisible = false,
 }: TouchGamepadProps) {
@@ -68,92 +61,75 @@ export function TouchGamepad({
     <div
       className={`${
         forceVisible ? 'flex' : 'flex md:hidden'
-      } pointer-events-none w-full items-center justify-between gap-2 px-3 py-2.5 select-none`}
+      } pointer-events-none fixed inset-x-0 bottom-3 z-30 items-end justify-between px-4 select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Left: Tactile Carved-Oak Left/Right D-pad */}
-      <div className="pointer-events-auto flex items-center gap-2.5">
+      {/* Bottom-Left: Clean translucent flat circular ◀ and ▶ buttons */}
+      <div className="pointer-events-auto flex items-center gap-3">
         <button
           type="button"
           disabled={disabled}
-          aria-label="Sang trái"
+          aria-label="Chạy sang trái"
           style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
           onPointerDown={(e) => {
             e.preventDefault();
+            e.currentTarget.setPointerCapture?.(e.pointerId);
             setLeft(true);
           }}
           onPointerUp={() => setLeft(false)}
           onPointerCancel={() => setLeft(false)}
-          onPointerLeave={() => {
-            if (leftActive) setLeft(false);
-          }}
-          className={`flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl select-none ${
-            leftActive ? 'rpg-btn-gold translate-y-0.5' : 'rpg-btn-wood'
-          } disabled:opacity-40`}
+          className={`flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border-2 backdrop-blur-xs transition select-none disabled:opacity-40 ${
+            leftActive
+              ? 'translate-y-[3px] border-sky-400 bg-sky-100/95 text-sky-900 shadow-none'
+              : 'border-slate-300 bg-white/85 text-slate-800 shadow-[0_4px_0_rgba(148,163,184,0.75)]'
+          }`}
         >
-          <ChevronLeft className="h-6 w-6" strokeWidth={2.5} />
+          <ChevronLeft className="h-7 w-7" strokeWidth={2.6} />
         </button>
 
         <button
           type="button"
           disabled={disabled}
-          aria-label="Sang phải"
+          aria-label="Chạy sang phải"
           style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
           onPointerDown={(e) => {
             e.preventDefault();
+            e.currentTarget.setPointerCapture?.(e.pointerId);
             setRight(true);
           }}
           onPointerUp={() => setRight(false)}
           onPointerCancel={() => setRight(false)}
-          onPointerLeave={() => {
-            if (rightActive) setRight(false);
-          }}
-          className={`flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl select-none ${
-            rightActive ? 'rpg-btn-gold translate-y-0.5' : 'rpg-btn-wood'
-          } disabled:opacity-40`}
+          className={`flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border-2 backdrop-blur-xs transition select-none disabled:opacity-40 ${
+            rightActive
+              ? 'translate-y-[3px] border-sky-400 bg-sky-100/95 text-sky-900 shadow-none'
+              : 'border-slate-300 bg-white/85 text-slate-800 shadow-[0_4px_0_rgba(148,163,184,0.75)]'
+          }`}
         >
-          <ChevronRight className="h-6 w-6" strokeWidth={2.5} />
+          <ChevronRight className="h-7 w-7" strokeWidth={2.6} />
         </button>
       </div>
 
-      {/* Right: Optional Emerald Interact + Carved-Oak Jump */}
-      <div className="pointer-events-auto flex items-center gap-2.5">
-        {interactLabel && onInteract && (
-          <button
-            type="button"
-            disabled={disabled}
-            style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
-            onPointerDown={(e) => {
-              e.preventDefault();
-              if (!disabled) onInteract();
-            }}
-            className="rpg-btn-emerald flex h-11 cursor-pointer items-center justify-center rounded-xl px-3.5 text-xs font-extrabold select-none disabled:opacity-40"
-          >
-            <span>
-              {interactLabel.replace(/[^\p{L}\p{N}\s[\]/:-]+/gu, '').trim()}
-            </span>
-          </button>
-        )}
-
+      {/* Bottom-Right: Big green circular NHẢY button */}
+      <div className="pointer-events-auto">
         <button
           type="button"
           disabled={disabled}
-          aria-label="Nhảy"
+          aria-label="Nhảy húc đáp án"
           style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
           onPointerDown={(e) => {
             e.preventDefault();
+            e.currentTarget.setPointerCapture?.(e.pointerId);
             setJump(true);
           }}
           onPointerUp={() => setJump(false)}
           onPointerCancel={() => setJump(false)}
-          onPointerLeave={() => {
-            if (jumpActive) setJump(false);
-          }}
-          className={`flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl select-none ${
-            jumpActive ? 'rpg-btn-gold translate-y-0.5' : 'rpg-btn-wood'
-          } disabled:opacity-40`}
+          className={`flex h-16 w-16 cursor-pointer items-center justify-center rounded-full border-2 text-xs font-extrabold tracking-wide text-white backdrop-blur-xs transition select-none disabled:opacity-40 ${
+            jumpActive
+              ? 'translate-y-[3px] border-emerald-700 bg-emerald-600/95 shadow-none'
+              : 'border-emerald-600 bg-emerald-500/90 shadow-[0_4px_0_#059669]'
+          }`}
         >
-          <ChevronUp className="h-6 w-6" strokeWidth={2.5} />
+          NHẢY
         </button>
       </div>
     </div>

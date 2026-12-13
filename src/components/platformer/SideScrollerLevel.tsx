@@ -1,15 +1,19 @@
 'use client';
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
 import {
-  Check,
+  ArrowLeft,
   Crown,
-  Flame,
+  Heart,
+  Play,
   RotateCcw,
   Sparkles,
-  Swords,
+  Star,
   Trophy,
+  Volume2,
+  VolumeX,
+  X,
 } from 'lucide-react';
 import {
   DEFAULT_NPC_NAME,
@@ -17,12 +21,11 @@ import {
   resolveRoyalRank,
 } from '@/lib/constants';
 import {
-  type StageMonsterNode,
   createStageWorld,
   renderStageWorld,
   stepStageWorld,
-  triggerMonsterCounterAttack,
-  triggerPlayerAttackOnMonster,
+  tapStageCanvasBlock,
+  type StageWorldState,
 } from '@/lib/platformer';
 import {
   SOUND_MUTE_EVENT,
@@ -35,7 +38,7 @@ import {
   playVictoryFanfare,
   toggleSoundMuted,
 } from '@/lib/sound-8bit';
-import { stopSpeaking } from '@/lib/tts';
+import { speakEnglish, stopSpeaking } from '@/lib/tts';
 import type {
   AiExplainResponse,
   BattleAnswerSubmission,
@@ -44,16 +47,6 @@ import type {
   QuestionItem,
   StageSummary,
 } from '@/types/kingdom';
-import {
-  BrassCornerPins,
-  PixelHearts,
-  PixelStars,
-  RoyalRankBadge,
-} from '@/components/pixel/PixelFrame';
-import { MultipleChoiceCard } from '@/components/battle/MultipleChoiceCard';
-import { LetterTilesCard } from '@/components/battle/LetterTilesCard';
-import { WordOrderCard } from '@/components/battle/WordOrderCard';
-import { evaluateStudentAnswer } from '@/components/battle/answer-utils';
 import { TouchGamepad } from '@/components/platformer/TouchGamepad';
 
 export interface SideScrollerLevelProps {
@@ -62,6 +55,8 @@ export interface SideScrollerLevelProps {
   npcName?: string;
   npcAvatarUrl?: string;
   isModalOpen?: boolean;
+  nextStageTitle?: string | null;
+  onNextStage?: () => void;
   onExitToMap: () => void;
   onBattleSynced: (stageId: string, result: BattleCompleteResponse) => void;
 }
@@ -74,12 +69,13 @@ type RunStatus =
   | 'victory'
   | 'defeat';
 
-type CombatPhase =
-  | 'none'
-  | 'question'
-  | 'celebrating_hit'
-  | 'feedback_wrong'
-  | 'defeat_anim';
+interface HintBubbleState {
+  questionId: string;
+  wrongAnswer: string;
+  tipText: string;
+  isAi: boolean;
+  loadingAi: boolean;
+}
 
 const MAX_HEARTS = 5;
 
@@ -100,216 +96,163 @@ export function SideScrollerLevel({
   npcName = DEFAULT_NPC_NAME,
   npcAvatarUrl = NPC_TEACHER_SPRITE,
   isModalOpen = false,
+  nextStageTitle = null,
+  onNextStage,
   onExitToMap,
   onBattleSynced,
 }: SideScrollerLevelProps) {
-  const router = useRouter();
-
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
   const [runStatus, setRunStatus] = useState<RunStatus>('loading');
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [questions, setQuestions] = useState<QuestionItem[]>([]);
 
-  const [heartsLeft, setHeartsLeft] = useState(MAX_HEARTS);
-  const [heartsShaking, setHeartsShaking] = useState(false);
-  const [combo, setCombo] = useState(0);
-  const [maxCombo, setMaxCombo] = useState(0);
-  const [coinsCollected, setCoinsCollected] = useState(0);
-  const [combatPoints, setCombatPoints] = useState(0);
-  const [correctCountLocal, setCorrectCountLocal] = useState(0);
-  const [progressRatio, setProgressRatio] = useState(0);
-  const [defeatedMonsterIds, setDefeatedMonsterIds] = useState<string[]>([]);
+  const [hearts, setHearts] = useState<number>(MAX_HEARTS);
+  const [score, setScore] = useState<number>(0);
+  const [combo, setCombo] = useState<number>(0);
+  const [activeBayIndex, setActiveBayIndex] = useState<number>(0);
+  const [clearedBaysCount, setClearedBaysCount] = useState<number>(0);
+  const [muted, setMuted] = useState<boolean>(false);
+  const [teacherImgFailed, setTeacherImgFailed] = useState<boolean>(false);
 
-  const [engagedMonster, setEngagedMonster] = useState<StageMonsterNode | null>(
+  const [hintBubble, setHintBubble] = useState<HintBubbleState | null>(null);
+  const [finalResult, setFinalResult] = useState<BattleCompleteResponse | null>(
     null,
   );
-  const [combatPhase, setCombatPhase] = useState<CombatPhase>('none');
-  const [monsterCursors, setMonsterCursors] = useState<Record<string, number>>(
-    {},
-  );
-  const [gateOpenBanner, setGateOpenBanner] = useState<string | null>(null);
-
-  // Wrong-answer coaching + AI Explain state
-  const [lastWrongAnswer, setLastWrongAnswer] = useState<string>('');
-  const [aiLoading, setAiLoading] = useState(false);
-  const [aiReply, setAiReply] = useState<string | null>(null);
-  const [aiSourceLabel, setAiSourceLabel] = useState<string | null>(null);
-  const [aiError, setAiError] = useState<string | null>(null);
-
-  // Victory / Defeat final synced results
-  const [victoryResult, setVictoryResult] =
-    useState<BattleCompleteResponse | null>(null);
-  const [defeatResult, setDefeatResult] =
-    useState<BattleCompleteResponse | null>(null);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [pendingSyncParams, setPendingSyncParams] = useState<{
+  const [pendingSync, setPendingSync] = useState<{
     finalHearts: number;
     isVictory: boolean;
   } | null>(null);
 
-  // Sound Mute state synced with TopHudBar & sound-8bit
-  const [muted, setMuted] = useState(false);
-
-  const viewportRef = useRef<HTMLDivElement | null>(null);
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const worldRef = useRef<ReturnType<typeof createStageWorld> | null>(null);
+  const worldRef = useRef<StageWorldState | null>(null);
+  const mountedRef = useRef<boolean>(true);
 
-  const mountedRef = useRef(true);
-  const battleAbortRef = useRef<AbortController | null>(null);
-  const aiAbortRef = useRef<AbortController | null>(null);
-  const aiRequestSeqRef = useRef(0);
-
-  const answersMapRef = useRef<Map<string, BattleAnswerSubmission>>(new Map());
-  const goalTriggeredRef = useRef(false);
-  const timersRef = useRef<number[]>([]);
-  const progressRef = useRef(0);
-
-  // Live refs for 60fps loop access
-  const runStatusRef = useRef<RunStatus>(runStatus);
+  const runStatusRef = useRef<RunStatus>('loading');
   runStatusRef.current = runStatus;
-  const combatPhaseRef = useRef<CombatPhase>(combatPhase);
-  combatPhaseRef.current = combatPhase;
-  const engagedMonsterRef = useRef<StageMonsterNode | null>(engagedMonster);
-  engagedMonsterRef.current = engagedMonster;
-  const isModalOpenRef = useRef(isModalOpen);
+  const isModalOpenRef = useRef<boolean>(isModalOpen);
   isModalOpenRef.current = isModalOpen;
 
-  const heartsLeftRef = useRef(heartsLeft);
-  heartsLeftRef.current = heartsLeft;
-  const maxComboRef = useRef(maxCombo);
-  maxComboRef.current = maxCombo;
-  const combatPointsRef = useRef(combatPoints);
-  combatPointsRef.current = combatPoints;
-  const coinsCollectedRef = useRef(coinsCollected);
-  coinsCollectedRef.current = coinsCollected;
-  const correctCountRef = useRef(correctCountLocal);
-  correctCountRef.current = correctCountLocal;
+  const questionsRef = useRef<QuestionItem[]>([]);
+  questionsRef.current = questions;
+  const currentQuestionRef = useRef<QuestionItem | null>(null);
+  const activeBayIndexRef = useRef<number>(0);
+  const clearedBaysCountRef = useRef<number>(0);
 
-  const keysRef = useRef({
-    left: false,
-    right: false,
-    jumpHeld: false,
-    jumpQueued: false,
-    interactQueued: false,
-  });
-  const touchRef = useRef({
-    left: false,
-    right: false,
-    jumpHeld: false,
-    jumpQueued: false,
-    interactQueued: false,
-  });
+  const heartsRef = useRef<number>(MAX_HEARTS);
+  const scoreRef = useRef<number>(0);
+  const comboRef = useRef<number>(0);
+  const maxComboRef = useRef<number>(0);
+  const goalHandledRef = useRef<boolean>(false);
+  const answersMapRef = useRef<Map<string, BattleAnswerSubmission>>(new Map());
 
-  const clearAllTimers = useCallback(() => {
-    for (const id of timersRef.current) {
-      window.clearTimeout(id);
-    }
-    timersRef.current = [];
+  const hintBubbleRef = useRef<HintBubbleState | null>(null);
+  hintBubbleRef.current = hintBubble;
+
+  // Separate keyboard vs touch states so releasing one doesn't cancel the other
+  const keyLeftRef = useRef<boolean>(false);
+  const keyRightRef = useRef<boolean>(false);
+  const keyJumpHeldRef = useRef<boolean>(false);
+  const touchLeftRef = useRef<boolean>(false);
+  const touchRightRef = useRef<boolean>(false);
+  const touchJumpHeldRef = useRef<boolean>(false);
+  const jumpQueuedRef = useRef<boolean>(false);
+
+  const battleAbortRef = useRef<AbortController | null>(null);
+  const aiAbortRef = useRef<AbortController | null>(null);
+  const aiSeqRef = useRef<number>(0);
+
+  const clearMovementInputs = useCallback(() => {
+    keyLeftRef.current = false;
+    keyRightRef.current = false;
+    keyJumpHeldRef.current = false;
+    touchLeftRef.current = false;
+    touchRightRef.current = false;
+    touchJumpHeldRef.current = false;
+    jumpQueuedRef.current = false;
   }, []);
 
-  const scheduleTimer = useCallback((fn: () => void, delayMs: number) => {
-    const id = window.setTimeout(() => {
-      timersRef.current = timersRef.current.filter((t) => t !== id);
-      fn();
-    }, delayMs);
-    timersRef.current.push(id);
-    return id;
-  }, []);
-
-  const resetHeldInputs = useCallback(() => {
-    keysRef.current.left = false;
-    keysRef.current.right = false;
-    keysRef.current.jumpHeld = false;
-    keysRef.current.jumpQueued = false;
-    keysRef.current.interactQueued = false;
-    touchRef.current.left = false;
-    touchRef.current.right = false;
-    touchRef.current.jumpHeld = false;
-    touchRef.current.jumpQueued = false;
-    touchRef.current.interactQueued = false;
+  const dismissHintBubble = useCallback(() => {
+    aiAbortRef.current?.abort();
+    aiSeqRef.current += 1;
+    setHintBubble(null);
   }, []);
 
   useEffect(() => {
-    setMuted(isSoundMuted());
-
-    const onMuteEvent = (ev: Event) => {
-      const custom = ev as CustomEvent<boolean>;
-      if (typeof custom.detail === 'boolean') {
-        setMuted(custom.detail);
-      } else {
-        setMuted(isSoundMuted());
-      }
-    };
-
     mountedRef.current = true;
-    window.addEventListener(SOUND_MUTE_EVENT, onMuteEvent);
     return () => {
       mountedRef.current = false;
       battleAbortRef.current?.abort();
       aiAbortRef.current?.abort();
-      window.removeEventListener(SOUND_MUTE_EVENT, onMuteEvent);
       stopSpeaking();
-      clearAllTimers();
     };
-  }, [clearAllTimers]);
+  }, []);
+
+  useEffect(() => {
+    setTeacherImgFailed(false);
+  }, [npcAvatarUrl]);
+
+  useEffect(() => {
+    setMuted(isSoundMuted());
+    const onMuteChange = (event: Event) => {
+      const custom = event as CustomEvent<boolean>;
+      setMuted(Boolean(custom.detail));
+    };
+    window.addEventListener(SOUND_MUTE_EVENT, onMuteChange);
+    return () => window.removeEventListener(SOUND_MUTE_EVENT, onMuteChange);
+  }, []);
 
   const initRunWithQuestions = useCallback(
     (loadedQuestions: QuestionItem[]) => {
-      battleAbortRef.current?.abort();
-      aiAbortRef.current?.abort();
-      aiRequestSeqRef.current += 1;
-      clearAllTimers();
+      clearMovementInputs();
+      dismissHintBubble();
       stopSpeaking();
-      resetHeldInputs();
 
-      answersMapRef.current = new Map();
-      goalTriggeredRef.current = false;
-      progressRef.current = 0;
-
-      setHeartsLeft(MAX_HEARTS);
-      setHeartsShaking(false);
-      setCombo(0);
-      setMaxCombo(0);
-      setCoinsCollected(0);
-      setCombatPoints(0);
-      setCorrectCountLocal(0);
-      setProgressRatio(0);
-      setDefeatedMonsterIds([]);
-      setEngagedMonster(null);
-      setCombatPhase('none');
-      setMonsterCursors({});
-      setGateOpenBanner(null);
-      setLastWrongAnswer('');
-      setAiLoading(false);
-      setAiReply(null);
-      setAiSourceLabel(null);
-      setAiError(null);
-      setVictoryResult(null);
-      setDefeatResult(null);
-      setSyncError(null);
-      setPendingSyncParams(null);
-
-      worldRef.current = createStageWorld({
+      const world = createStageWorld({
         stage,
         questions: loadedQuestions,
         playerAvatarId: player.avatarId,
         playerName: player.displayName,
       });
 
+      worldRef.current = world;
+      questionsRef.current = loadedQuestions;
+      currentQuestionRef.current = loadedQuestions[0] ?? null;
+      activeBayIndexRef.current = 0;
+      clearedBaysCountRef.current = 0;
+
+      heartsRef.current = MAX_HEARTS;
+      scoreRef.current = 0;
+      comboRef.current = 0;
+      maxComboRef.current = 0;
+      goalHandledRef.current = false;
+      answersMapRef.current = new Map();
+
+      setHearts(MAX_HEARTS);
+      setScore(0);
+      setCombo(0);
+      setActiveBayIndex(0);
+      setClearedBaysCount(0);
+      setFinalResult(null);
+      setSyncError(null);
+      setPendingSync(null);
       setRunStatus('playing');
+      runStatusRef.current = 'playing';
     },
     [
-      clearAllTimers,
-      resetHeldInputs,
       stage,
       player.avatarId,
       player.displayName,
+      clearMovementInputs,
+      dismissHintBubble,
     ],
   );
 
-  // Fetch GET /api/stages/[stageId]/questions
   const loadStageQuestions = useCallback(async () => {
     setRunStatus('loading');
+    runStatusRef.current = 'loading';
     setLoadError(null);
+
     try {
       const qs = player.playerToken
         ? `?playerToken=${encodeURIComponent(player.playerToken)}`
@@ -322,20 +265,25 @@ export function SideScrollerLevel({
         questions?: QuestionItem[];
         error?: string;
       };
+
       if (!res.ok || !data.questions || data.questions.length === 0) {
         throw new Error(
-          data.error || 'Chưa tải được bộ câu hỏi của màn đi cảnh này.',
+          data.error || 'Chưa tải được bộ câu hỏi của ải này.',
         );
       }
+
+      if (!mountedRef.current) return;
       setQuestions(data.questions);
       initRunWithQuestions(data.questions);
     } catch (err) {
+      if (!mountedRef.current) return;
       setLoadError(
         err instanceof Error
           ? err.message
           : 'Không thể kết nối máy chủ Vương Quốc.',
       );
       setRunStatus('error');
+      runStatusRef.current = 'error';
     }
   }, [stage.id, player.playerToken, initRunWithQuestions]);
 
@@ -343,7 +291,6 @@ export function SideScrollerLevel({
     loadStageQuestions();
   }, [loadStageQuestions]);
 
-  // Submit Battle Result to POST /api/battle/complete (with abort safety & honest retry UI)
   const submitRunCompletion = useCallback(
     async (finalHearts: number, isVictory: boolean) => {
       battleAbortRef.current?.abort();
@@ -351,17 +298,19 @@ export function SideScrollerLevel({
       battleAbortRef.current = controller;
 
       setRunStatus('submitting_result');
+      runStatusRef.current = 'submitting_result';
       setSyncError(null);
+
       const answers = Array.from(answersMapRef.current.values());
       const finalMaxCombo = maxComboRef.current;
 
       const buildFallbackResult = (): BattleCompleteResponse => {
-        const totalQ = Math.max(1, questions.length);
-        const correctCnt = correctCountRef.current;
+        const totalQ = Math.max(1, questionsRef.current.length);
+        const correctCnt = answers.length;
         const didClear = isVictory && correctCnt > 0;
         const rawScore = didClear
-          ? combatPointsRef.current + finalHearts * 25
-          : combatPointsRef.current;
+          ? scoreRef.current + finalHearts * 25
+          : scoreRef.current;
         const best = Math.max(stage.bestScore || 0, rawScore);
         const ratio = correctCnt / totalQ;
         const stars = !didClear
@@ -373,6 +322,7 @@ export function SideScrollerLevel({
               : 1;
         const newTotal =
           player.totalScore + Math.max(0, best - (stage.bestScore || 0));
+
         return {
           cleared: didClear,
           runScore: rawScore,
@@ -408,17 +358,15 @@ export function SideScrollerLevel({
         const result = (await res.json()) as BattleCompleteResponse;
         if (!mountedRef.current || controller.signal.aborted) return;
 
-        setPendingSyncParams(null);
+        setPendingSync(null);
         setSyncError(null);
         onBattleSynced(stage.id, result);
+        setFinalResult(result);
 
-        if (isVictory && result.cleared) {
-          setVictoryResult(result);
-          setRunStatus('victory');
-        } else {
-          setDefeatResult(result);
-          setRunStatus('defeat');
-        }
+        const nextStatus: RunStatus =
+          isVictory && result.cleared ? 'victory' : 'defeat';
+        setRunStatus(nextStatus);
+        runStatusRef.current = nextStatus;
       } catch (err) {
         if (
           !mountedRef.current ||
@@ -427,22 +375,20 @@ export function SideScrollerLevel({
         ) {
           return;
         }
+
         const fallback = buildFallbackResult();
-        setPendingSyncParams({ finalHearts, isVictory });
+        setPendingSync({ finalHearts, isVictory });
         setSyncError(
-          'Mạng chập chờn — điểm vừa chơi chưa kịp lưu lên Bảng Phong Thần. Em bấm "Lưu lại điểm" nhé!',
+          'Mạng chập chờn — điểm vừa chơi chưa kịp lưu lên máy chủ. Em bấm "Lưu lại điểm" nhé!',
         );
-        if (isVictory && fallback.cleared) {
-          setVictoryResult(fallback);
-          setRunStatus('victory');
-        } else {
-          setDefeatResult(fallback);
-          setRunStatus('defeat');
-        }
+        setFinalResult(fallback);
+        const nextStatus: RunStatus =
+          isVictory && fallback.cleared ? 'victory' : 'defeat';
+        setRunStatus(nextStatus);
+        runStatusRef.current = nextStatus;
       }
     },
     [
-      questions.length,
       stage.bestScore,
       stage.id,
       player.totalScore,
@@ -455,501 +401,41 @@ export function SideScrollerLevel({
   const submitRunCompletionRef = useRef(submitRunCompletion);
   submitRunCompletionRef.current = submitRunCompletion;
 
-  // Physical Keyboard Controls (Active ONLY during Platforming Mode!)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const canControlPlatformer =
-        runStatusRef.current === 'playing' &&
-        combatPhaseRef.current === 'none' &&
-        !engagedMonsterRef.current &&
-        !isModalOpenRef.current;
-
-      if (!canControlPlatformer || isEditableElement(e.target)) return;
-
-      const code = e.code;
-      const key = e.key;
-      if (
-        code === 'ArrowDown' ||
-        key === 'ArrowDown'
-      ) {
-        e.preventDefault();
-      }
-
-      if (
-        code === 'ArrowLeft' ||
-        key === 'ArrowLeft' ||
-        code === 'KeyA' ||
-        key === 'a' ||
-        key === 'A'
-      ) {
-        e.preventDefault();
-        keysRef.current.left = true;
-      } else if (
-        code === 'ArrowRight' ||
-        key === 'ArrowRight' ||
-        code === 'KeyD' ||
-        key === 'd' ||
-        key === 'D'
-      ) {
-        e.preventDefault();
-        keysRef.current.right = true;
-      } else if (
-        code === 'ArrowUp' ||
-        key === 'ArrowUp' ||
-        code === 'KeyW' ||
-        key === 'w' ||
-        key === 'W' ||
-        code === 'Space' ||
-        key === ' '
-      ) {
-        if (
-          (code === 'Space' || key === ' ') &&
-          e.target instanceof HTMLElement &&
-          (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')
-        ) {
-          return;
-        }
-        e.preventDefault();
-        if (!e.repeat) {
-          keysRef.current.jumpQueued = true;
-        }
-        keysRef.current.jumpHeld = true;
-      } else if (
-        code === 'KeyE' ||
-        key === 'e' ||
-        key === 'E' ||
-        code === 'Enter' ||
-        key === 'Enter'
-      ) {
-        if (
-          (code === 'Enter' || key === 'Enter') &&
-          e.target instanceof HTMLElement &&
-          (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')
-        ) {
-          return;
-        }
-        e.preventDefault();
-        if (!e.repeat) {
-          keysRef.current.interactQueued = true;
-        }
-      }
-    };
-
-    const handleKeyUp = (e: KeyboardEvent) => {
-      const code = e.code;
-      const key = e.key;
-      if (
-        code === 'ArrowLeft' ||
-        key === 'ArrowLeft' ||
-        code === 'KeyA' ||
-        key === 'a' ||
-        key === 'A'
-      ) {
-        keysRef.current.left = false;
-      } else if (
-        code === 'ArrowRight' ||
-        key === 'ArrowRight' ||
-        code === 'KeyD' ||
-        key === 'd' ||
-        key === 'D'
-      ) {
-        keysRef.current.right = false;
-      } else if (
-        code === 'ArrowUp' ||
-        key === 'ArrowUp' ||
-        code === 'KeyW' ||
-        key === 'w' ||
-        key === 'W' ||
-        code === 'Space' ||
-        key === ' '
-      ) {
-        keysRef.current.jumpHeld = false;
-      }
-    };
-
-    window.addEventListener('keydown', handleKeyDown);
-    window.addEventListener('keyup', handleKeyUp);
-    window.addEventListener('blur', resetHeldInputs);
-
-    return () => {
-      window.removeEventListener('keydown', handleKeyDown);
-      window.removeEventListener('keyup', handleKeyUp);
-      window.removeEventListener('blur', resetHeldInputs);
-    };
-  }, [resetHeldInputs]);
-
-  // Live 60fps 2D Side-Scrolling Stage Loop (Runs across BOTH Platforming & Combat Modes!)
-  useEffect(() => {
-    if (runStatus === 'loading' || runStatus === 'error') return;
-
-    const canvas = canvasRef.current;
-    const viewport = viewportRef.current;
-    if (!canvas || !viewport) return;
-
-    let viewW = Math.max(320, viewport.clientWidth || 960);
-    let viewH = Math.max(220, viewport.clientHeight || 480);
-
-    const syncCanvasSize = () => {
-      if (!canvas || !viewport) return;
-      const dpr = Math.min(window.devicePixelRatio || 1, 2);
-      viewW = Math.max(320, viewport.clientWidth || 960);
-      viewH = Math.max(220, viewport.clientHeight || 480);
-      const width = Math.floor(viewW * dpr);
-      const height = Math.floor(viewH * dpr);
-      if (canvas.width !== width) canvas.width = width;
-      if (canvas.height !== height) canvas.height = height;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        ctx.imageSmoothingEnabled = false;
-        // Resizing clears the buffer, so repaint before the next animation frame.
-        if (worldRef.current) {
-          renderStageWorld(ctx, worldRef.current, viewW, viewH);
-        }
-      }
-    };
-
-    syncCanvasSize();
-
-    let resizeObserver: ResizeObserver | null = null;
-    if (typeof ResizeObserver !== 'undefined') {
-      resizeObserver = new ResizeObserver(() => syncCanvasSize());
-      resizeObserver.observe(viewport);
+  const handleRetryStage = useCallback(() => {
+    playClick();
+    if (questionsRef.current.length > 0) {
+      initRunWithQuestions(questionsRef.current);
     } else {
-      window.addEventListener('resize', syncCanvasSize);
+      loadStageQuestions();
     }
+  }, [initRunWithQuestions, loadStageQuestions]);
 
-    let rafId = 0;
-    let lastMs = performance.now();
+  const handleSpeakCurrentQuestion = useCallback(() => {
+    const q =
+      currentQuestionRef.current ??
+      questionsRef.current[activeBayIndexRef.current] ??
+      null;
+    if (!q) return;
+    playClick();
+    speakEnglish(q.ttsText || q.prompt);
+  }, []);
 
-    const loop = (nowMs: number) => {
-      const dtSec = Math.min(0.05, Math.max(0.001, (nowMs - lastMs) / 1000));
-      lastMs = nowMs;
-
-      if (
-        viewport.clientWidth > 0 &&
-        viewport.clientHeight > 0 &&
-        (Math.abs(viewport.clientWidth - viewW) > 1 ||
-          Math.abs(viewport.clientHeight - viewH) > 1)
-      ) {
-        syncCanvasSize();
-      }
-
-      const world = worldRef.current;
-      if (world) {
-        const allowMove =
-          runStatusRef.current === 'playing' &&
-          combatPhaseRef.current === 'none' &&
-          !engagedMonsterRef.current &&
-          !isModalOpenRef.current;
-
-        const jumpJustPressed =
-          allowMove &&
-          (keysRef.current.jumpQueued || touchRef.current.jumpQueued);
-        const interactJustPressed =
-          allowMove &&
-          (keysRef.current.interactQueued || touchRef.current.interactQueued);
-
-        keysRef.current.jumpQueued = false;
-        touchRef.current.jumpQueued = false;
-        keysRef.current.interactQueued = false;
-        touchRef.current.interactQueued = false;
-
-        const input = allowMove
-          ? {
-              left: keysRef.current.left || touchRef.current.left,
-              right: keysRef.current.right || touchRef.current.right,
-              jumpHeld: keysRef.current.jumpHeld || touchRef.current.jumpHeld,
-              jumpJustPressed,
-              interactJustPressed,
-            }
-          : {
-              left: false,
-              right: false,
-              jumpHeld: false,
-              jumpJustPressed: false,
-              interactJustPressed: false,
-            };
-
-        const events = stepStageWorld(world, input, dtSec);
-
-        if (events.coinsCollectedDelta > 0) {
-          setCoinsCollected((c) => c + events.coinsCollectedDelta);
-        }
-
-        if (Math.abs(events.progressRatio - progressRef.current) >= 0.008) {
-          progressRef.current = events.progressRatio;
-          setProgressRatio(events.progressRatio);
-        }
-
-        // Engage monster encounter when colliding with Patrol Monster or Final Boss!
-        if (
-          runStatusRef.current === 'playing' &&
-          combatPhaseRef.current === 'none' &&
-          !engagedMonsterRef.current &&
-          events.activeMonster &&
-          !events.activeMonster.defeated
-        ) {
-          resetHeldInputs();
-          const snapshot: StageMonsterNode = {
-            ...events.activeMonster,
-            questionIndices: [...events.activeMonster.questionIndices],
-          };
-          engagedMonsterRef.current = snapshot;
-          combatPhaseRef.current = 'question';
-          setEngagedMonster(snapshot);
-          setCombatPhase('question');
-          setAiReply(null);
-          setAiError(null);
-        }
-
-        // Touching the Final Royal Castle Flag after Boss defeated!
-        if (
-          runStatusRef.current === 'playing' &&
-          events.reachedGoalFlag &&
-          !goalTriggeredRef.current
-        ) {
-          goalTriggeredRef.current = true;
-          resetHeldInputs();
-          stopSpeaking();
-          playVictoryFanfare();
-          submitRunCompletionRef.current(heartsLeftRef.current, true);
-        }
-
-        const ctx = canvas.getContext('2d');
-        if (ctx) {
-          ctx.imageSmoothingEnabled = false;
-          renderStageWorld(ctx, world, viewW, viewH);
-        }
-      }
-
-      rafId = window.requestAnimationFrame(loop);
-    };
-
-    rafId = window.requestAnimationFrame(loop);
-
-    return () => {
-      window.cancelAnimationFrame(rafId);
-      if (resizeObserver) {
-        resizeObserver.disconnect();
-      } else {
-        window.removeEventListener('resize', syncCanvasSize);
-      }
-    };
-  }, [runStatus, resetHeldInputs]);
-
-  // Active Question Resolution for the Engaged Monster
-  const currentCursor = engagedMonster
-    ? (monsterCursors[engagedMonster.id] ?? 0)
-    : 0;
-
-  const currentQuestion: QuestionItem | null = useMemo(() => {
-    if (!engagedMonster || questions.length === 0) return null;
-    if (engagedMonster.questionIndices.length === 0) {
-      return questions[0] ?? null;
-    }
-    const clampedCursor = Math.min(
-      currentCursor,
-      engagedMonster.questionIndices.length - 1,
-    );
-    const qIdx = engagedMonster.questionIndices[clampedCursor] ?? 0;
-    return questions[qIdx] ?? questions[0] ?? null;
-  }, [engagedMonster, questions, currentCursor]);
-
-  // Advance or finish monster encounter cleanly (guarantees zero soft-lock!)
-  const completeQuestionSlotOnMonster = useCallback(
-    (
-      monster: StageMonsterNode,
-      alreadyAttackedResult?: { monsterDefeated: boolean },
-      toastVerb = 'Đã vượt qua',
-    ) => {
-      const nextCursor = (monsterCursors[monster.id] ?? 0) + 1;
-      const totalMonsterQs = Math.max(1, monster.questionIndices.length);
-      const outOfQuestions = nextCursor >= totalMonsterQs;
-
-      let defeatedNow = alreadyAttackedResult?.monsterDefeated ?? false;
-
-      // Guarantee world gate opens if this was the monster's final assigned question
-      if (outOfQuestions && !defeatedNow && worldRef.current) {
-        const maxSwings = Math.max(12, (monster.maxHp || 4) + 4);
-        for (let guard = 0; guard < maxSwings && !defeatedNow; guard += 1) {
-          const res = triggerPlayerAttackOnMonster(
-            worldRef.current,
-            monster.id,
-            'MỞ CỔNG!',
-          );
-          defeatedNow = res.monsterDefeated;
-        }
-      }
-
-      setMonsterCursors((prev) => ({
-        ...prev,
-        [monster.id]: nextCursor,
-      }));
-
-      aiAbortRef.current?.abort();
-      aiRequestSeqRef.current += 1;
-      setAiLoading(false);
-      setAiReply(null);
-      setAiSourceLabel(null);
-      setAiError(null);
-      setLastWrongAnswer('');
-
-      if (defeatedNow || outOfQuestions) {
-        setDefeatedMonsterIds((prev) =>
-          prev.includes(monster.id) ? prev : [...prev, monster.id],
-        );
-        const bannerText = `${toastVerb} ${monster.name} · Cổng chắn đã mở`;
-        setGateOpenBanner(bannerText);
-        scheduleTimer(() => {
-          setGateOpenBanner((curr) => (curr === bannerText ? null : curr));
-        }, 2800);
-
-        engagedMonsterRef.current = null;
-        combatPhaseRef.current = 'none';
-        setEngagedMonster(null);
-        setCombatPhase('none');
-      } else {
-        setEngagedMonster((prev: StageMonsterNode | null) =>
-          prev
-            ? {
-                ...prev,
-                currentHp: Math.max(1, totalMonsterQs - nextCursor),
-              }
-            : null,
-        );
-        combatPhaseRef.current = 'question';
-        setCombatPhase('question');
-      }
-    },
-    [monsterCursors, scheduleTimer],
-  );
-
-  // Handle Student Answer Submission in Combat Deck
-  const handleAnswerSubmit = useCallback(
-    (rawAnswer: string, chosenOptionIndex?: number) => {
-      if (
-        !engagedMonster ||
-        !currentQuestion ||
-        combatPhase !== 'question' ||
-        runStatus !== 'playing'
-      ) {
-        return;
-      }
-
-      stopSpeaking();
-      const outcome = evaluateStudentAnswer(
-        currentQuestion,
-        rawAnswer,
-        chosenOptionIndex,
-      );
-
-      answersMapRef.current.set(currentQuestion.id, {
-        questionId: currentQuestion.id,
-        answer: outcome.submissionAnswer,
-      });
-
-      if (outcome.isCorrect) {
-        const nextCombo = combo + 1;
-        const nextMaxCombo = Math.max(maxCombo, nextCombo);
-        const comboBonus = nextCombo >= 2 ? Math.min(nextCombo - 1, 5) * 15 : 0;
-
-        setCombo(nextCombo);
-        setMaxCombo(nextMaxCombo);
-        setCorrectCountLocal((c) => c + 1);
-        setCombatPoints((pts) => pts + currentQuestion.points + comboBonus);
-
-        playSwordHit();
-        if (nextCombo >= 2) {
-          playComboUp();
-        }
-
-        const attackOutcome = worldRef.current
-          ? triggerPlayerAttackOnMonster(
-              worldRef.current,
-              engagedMonster.id,
-              `-${currentQuestion.points} HP!`,
-            )
-          : { monsterDefeated: true };
-
-        setEngagedMonster((prev: StageMonsterNode | null) =>
-          prev
-            ? { ...prev, currentHp: Math.max(0, prev.currentHp - 1) }
-            : null,
-        );
-        combatPhaseRef.current = 'celebrating_hit';
-        setCombatPhase('celebrating_hit');
-
-        const activeSnap = engagedMonster;
-        scheduleTimer(() => {
-          completeQuestionSlotOnMonster(
-            activeSnap,
-            attackOutcome,
-            'Đã hạ gục',
-          );
-        }, 550);
-      } else {
-        // Wrong Answer -> Monster Counter-Attacks & Deduct 1 Heart
-        const nextHearts = Math.max(0, heartsLeft - 1);
-        setHeartsLeft(nextHearts);
-        setCombo(0);
-        setHeartsShaking(true);
-        scheduleTimer(() => setHeartsShaking(false), 420);
-
-        playHurt();
-        if (worldRef.current) {
-          triggerMonsterCounterAttack(worldRef.current, engagedMonster.id);
-        }
-
-        setLastWrongAnswer(outcome.submissionAnswer || rawAnswer || '(Bỏ trống)');
-        setAiReply(null);
-        setAiSourceLabel(null);
-        setAiError(null);
-
-        if (nextHearts <= 0) {
-          combatPhaseRef.current = 'defeat_anim';
-          setCombatPhase('defeat_anim');
-          scheduleTimer(() => {
-            playDefeat();
-            engagedMonsterRef.current = null;
-            combatPhaseRef.current = 'none';
-            setEngagedMonster(null);
-            setCombatPhase('none');
-            submitRunCompletionRef.current(0, false);
-          }, 480);
-        } else {
-          combatPhaseRef.current = 'feedback_wrong';
-          setCombatPhase('feedback_wrong');
-        }
-      }
-    },
-    [
-      engagedMonster,
-      currentQuestion,
-      combatPhase,
-      runStatus,
-      combo,
-      maxCombo,
-      heartsLeft,
-      scheduleTimer,
-      completeQuestionSlotOnMonster,
-    ],
-  );
-
-  // Ask NPC Cô Giáo AI for deeper explanation on wrong answer
-  const handleAskTeacherAi = async () => {
-    if (!currentQuestion || aiLoading) return;
+  const handleAskTeacherAi = useCallback(async () => {
+    const currentHint = hintBubbleRef.current;
+    if (!currentHint || currentHint.loadingAi) return;
     playClick();
 
     aiAbortRef.current?.abort();
     const controller = new AbortController();
     aiAbortRef.current = controller;
-    const reqSeq = aiRequestSeqRef.current + 1;
-    aiRequestSeqRef.current = reqSeq;
-    const targetQuestionId = currentQuestion.id;
+    const reqSeq = aiSeqRef.current + 1;
+    aiSeqRef.current = reqSeq;
 
-    setAiLoading(true);
-    setAiError(null);
+    setHintBubble((prev) =>
+      prev && prev.questionId === currentHint.questionId
+        ? { ...prev, loadingAi: true }
+        : prev,
+    );
 
     try {
       const res = await fetch('/api/ai/explain', {
@@ -957,8 +443,8 @@ export function SideScrollerLevel({
         headers: { 'Content-Type': 'application/json' },
         signal: controller.signal,
         body: JSON.stringify({
-          questionId: targetQuestionId,
-          wrongAnswer: lastWrongAnswer || '(Chưa đúng)',
+          questionId: currentHint.questionId,
+          wrongAnswer: currentHint.wrongAnswer || '(Chưa đúng)',
           playerToken: player.playerToken,
         }),
       });
@@ -970,205 +456,614 @@ export function SideScrollerLevel({
       if (
         !mountedRef.current ||
         controller.signal.aborted ||
-        reqSeq !== aiRequestSeqRef.current
+        reqSeq !== aiSeqRef.current
       ) {
         return;
       }
 
       if (!res.ok || !data.reply) {
         throw new Error(
-          data.error ||
-            'Cô Giáo AI đang bận chút xíu, em xem gợi ý bên trên trước nhé!',
+          data.error || 'Cô Giáo AI đang bận, em xem gợi ý nhanh ở trên nhé!',
         );
       }
 
-      setAiReply(data.reply);
-      setAiSourceLabel(
-        data.source === 'ai'
-          ? 'Cô Giáo AI giải thích thêm'
-          : 'Gợi ý từ Cô Giáo',
+      setHintBubble((prev) =>
+        prev && prev.questionId === currentHint.questionId
+          ? {
+              ...prev,
+              tipText: data.reply!,
+              isAi: true,
+              loadingAi: false,
+            }
+          : prev,
       );
     } catch (err) {
       if (
         !mountedRef.current ||
         controller.signal.aborted ||
-        reqSeq !== aiRequestSeqRef.current ||
+        reqSeq !== aiSeqRef.current ||
         (err instanceof DOMException && err.name === 'AbortError')
       ) {
         return;
       }
-      setAiError(
-        err instanceof Error
-          ? err.message
-          : 'Không thể kết nối Cô Giáo AI lúc này.',
+      setHintBubble((prev) =>
+        prev && prev.questionId === currentHint.questionId
+          ? { ...prev, loadingAi: false }
+          : prev,
       );
-    } finally {
-      if (mountedRef.current && reqSeq === aiRequestSeqRef.current) {
-        setAiLoading(false);
+    }
+  }, [player.playerToken]);
+
+  // Continuous 100% Keyboard Controls (Left/Right/A/D, Space/Up/W, R for TTS, H for Cô Giáo AI)
+  useEffect(() => {
+    const isLeftKey = (e: KeyboardEvent) =>
+      e.code === 'ArrowLeft' ||
+      e.code === 'KeyA' ||
+      e.key === 'ArrowLeft' ||
+      e.key === 'a' ||
+      e.key === 'A';
+
+    const isRightKey = (e: KeyboardEvent) =>
+      e.code === 'ArrowRight' ||
+      e.code === 'KeyD' ||
+      e.key === 'ArrowRight' ||
+      e.key === 'd' ||
+      e.key === 'D';
+
+    const isJumpKey = (e: KeyboardEvent) =>
+      e.code === 'Space' ||
+      e.code === 'ArrowUp' ||
+      e.code === 'KeyW' ||
+      e.key === ' ' ||
+      e.key === 'ArrowUp' ||
+      e.key === 'w' ||
+      e.key === 'W' ||
+      e.key === 'ư' ||
+      e.key === 'Ư';
+
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (isModalOpenRef.current || isEditableElement(e.target)) return;
+
+      const status = runStatusRef.current;
+
+      if (status === 'defeat') {
+        if (e.key === 'Enter' || e.code === 'Space' || e.key === ' ') {
+          e.preventDefault();
+          handleRetryStage();
+        }
+        return;
       }
+
+      if (status === 'victory') {
+        if (e.key === 'Enter') {
+          e.preventDefault();
+          playClick();
+          if (onNextStage) {
+            onNextStage();
+          } else {
+            onExitToMap();
+          }
+        }
+        return;
+      }
+
+      if (status !== 'playing') return;
+
+      if (isLeftKey(e)) {
+        e.preventDefault();
+        keyLeftRef.current = true;
+        return;
+      }
+
+      if (isRightKey(e)) {
+        e.preventDefault();
+        keyRightRef.current = true;
+        return;
+      }
+
+      if (isJumpKey(e)) {
+        e.preventDefault();
+        if (!keyJumpHeldRef.current && !e.repeat) {
+          jumpQueuedRef.current = true;
+        }
+        keyJumpHeldRef.current = true;
+        return;
+      }
+
+      if (
+        !e.repeat &&
+        (e.code === 'KeyR' || e.key === 'r' || e.key === 'R')
+      ) {
+        e.preventDefault();
+        handleSpeakCurrentQuestion();
+        return;
+      }
+
+      if (
+        !e.repeat &&
+        (e.code === 'KeyH' || e.key === 'h' || e.key === 'H') &&
+        hintBubbleRef.current
+      ) {
+        e.preventDefault();
+        handleAskTeacherAi();
+      }
+    };
+
+    const onKeyUp = (e: KeyboardEvent) => {
+      if (isLeftKey(e)) {
+        keyLeftRef.current = false;
+      } else if (isRightKey(e)) {
+        keyRightRef.current = false;
+      } else if (isJumpKey(e)) {
+        keyJumpHeldRef.current = false;
+      }
+    };
+
+    const onWindowBlur = () => {
+      clearMovementInputs();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, [
+    clearMovementInputs,
+    handleAskTeacherAi,
+    handleRetryStage,
+    handleSpeakCurrentQuestion,
+    onExitToMap,
+    onNextStage,
+  ]);
+
+  // 60fps Continuous Mario Canvas Loop (ZERO form popups!)
+  useEffect(() => {
+    const canvas = canvasRef.current;
+    const container = containerRef.current;
+    if (!canvas || !container) return;
+
+    let logicalW = Math.max(320, container.clientWidth || 960);
+    let logicalH = Math.max(320, container.clientHeight || 620);
+
+    const syncCanvasSize = () => {
+      if (!canvas || !container) return;
+      const dpr = Math.min(window.devicePixelRatio || 1, 2);
+      logicalW = Math.max(320, container.clientWidth || 960);
+      logicalH = Math.max(320, container.clientHeight || 620);
+      canvas.width = Math.floor(logicalW * dpr);
+      canvas.height = Math.floor(logicalH * dpr);
+      const ctx = canvas.getContext('2d');
+      if (ctx) {
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.imageSmoothingEnabled = false;
+      }
+    };
+
+    syncCanvasSize();
+
+    let resizeObserver: ResizeObserver | null = null;
+    if (typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(() => syncCanvasSize());
+      resizeObserver.observe(container);
+    } else {
+      window.addEventListener('resize', syncCanvasSize);
+    }
+
+    let rafId = 0;
+    let prevMs = performance.now();
+
+    const frame = (nowMs: number) => {
+      const rawDt = (nowMs - prevMs) / 1000;
+      prevMs = nowMs;
+      const dtSec = Math.min(0.05, Math.max(0.001, rawDt));
+
+      const world = worldRef.current;
+      const ctx = canvas.getContext('2d');
+
+      if (world && ctx) {
+        const canStep =
+          runStatusRef.current === 'playing' && !isModalOpenRef.current;
+
+        if (canStep) {
+          const jumpJustPressed = jumpQueuedRef.current;
+          jumpQueuedRef.current = false;
+
+          const stepEvents = stepStageWorld(
+            world,
+            {
+              left: keyLeftRef.current || touchLeftRef.current,
+              right: keyRightRef.current || touchRightRef.current,
+              jumpHeld: keyJumpHeldRef.current || touchJumpHeldRef.current,
+              jumpJustPressed,
+            },
+            dtSec,
+          );
+
+          if (stepEvents.currentQuestion) {
+            currentQuestionRef.current = stepEvents.currentQuestion;
+          }
+
+          if (stepEvents.activeBayIndex !== activeBayIndexRef.current) {
+            activeBayIndexRef.current = stepEvents.activeBayIndex;
+            setActiveBayIndex(stepEvents.activeBayIndex);
+          }
+
+          if (stepEvents.clearedBaysCount !== clearedBaysCountRef.current) {
+            clearedBaysCountRef.current = stepEvents.clearedBaysCount;
+            setClearedBaysCount(stepEvents.clearedBaysCount);
+          }
+
+          if (stepEvents.coinsCollectedDelta > 0) {
+            scoreRef.current += stepEvents.coinsCollectedDelta * 10;
+            setScore(scoreRef.current);
+          }
+
+          for (const ev of stepEvents.answerEvents) {
+            if (ev.isCorrect && ev.bayCompleted) {
+              if (ev.firstTryCorrect) {
+                comboRef.current += 1;
+                maxComboRef.current = Math.max(
+                  maxComboRef.current,
+                  comboRef.current,
+                );
+              }
+              const basePts = ev.question.points || 100;
+              const comboBonus =
+                ev.firstTryCorrect && comboRef.current >= 2
+                  ? Math.min(comboRef.current - 1, 5) * 20
+                  : 0;
+              scoreRef.current += basePts + comboBonus;
+
+              setCombo(comboRef.current);
+              setScore(scoreRef.current);
+
+              playSwordHit();
+              if (ev.firstTryCorrect && comboRef.current >= 2) {
+                playComboUp();
+              }
+
+              answersMapRef.current.set(ev.question.id, {
+                questionId: ev.question.id,
+                answer: ev.question.correctAnswer,
+              });
+
+              dismissHintBubble();
+            } else if (!ev.isCorrect) {
+              const newHearts = Math.max(0, heartsRef.current - 1);
+              heartsRef.current = newHearts;
+              comboRef.current = 0;
+
+              setHearts(newHearts);
+              setCombo(0);
+              playHurt();
+
+              if (newHearts <= 0) {
+                clearMovementInputs();
+                dismissHintBubble();
+                playDefeat();
+                submitRunCompletionRef.current(0, false);
+                break;
+              } else {
+                // Non-blocking floating Cô Giáo Hint Bubble — NEVER freezes movement!
+                aiAbortRef.current?.abort();
+                aiSeqRef.current += 1;
+                setHintBubble({
+                  questionId: ev.question.id,
+                  wrongAnswer: ev.submittedAnswer || '(Chưa đúng)',
+                  tipText:
+                    ev.question.explanationVi ||
+                    'Em đọc kỹ câu hỏi trên trời rồi nhảy húc khối [?] khác nhé!',
+                  isAi: false,
+                  loadingAi: false,
+                });
+              }
+            }
+          }
+
+          if (
+            stepEvents.reachedGoalFlag &&
+            !goalHandledRef.current &&
+            heartsRef.current > 0
+          ) {
+            goalHandledRef.current = true;
+            clearMovementInputs();
+            dismissHintBubble();
+            playVictoryFanfare();
+            submitRunCompletionRef.current(heartsRef.current, true);
+          }
+        }
+
+        renderStageWorld(ctx, world, logicalW, logicalH);
+      }
+
+      rafId = window.requestAnimationFrame(frame);
+    };
+
+    rafId = window.requestAnimationFrame(frame);
+
+    return () => {
+      window.cancelAnimationFrame(rafId);
+      if (resizeObserver) {
+        resizeObserver.disconnect();
+      } else {
+        window.removeEventListener('resize', syncCanvasSize);
+      }
+    };
+  }, [clearMovementInputs, dismissHintBubble]);
+
+  const handleCanvasTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
+    if (runStatusRef.current !== 'playing' || isModalOpenRef.current) return;
+    const world = worldRef.current;
+    const canvas = canvasRef.current;
+    if (!world || !canvas) return;
+
+    const rect = canvas.getBoundingClientRect();
+    const x = e.clientX - rect.left;
+    const y = e.clientY - rect.top;
+    const tapped = tapStageCanvasBlock(world, x, y, rect.width, rect.height);
+    if (tapped) {
+      playClick();
     }
   };
 
-  // Continue fighting after wrong answer (deals chip breakthrough damage so never soft-locked!)
-  const handleContinueAfterWrong = () => {
-    if (!engagedMonster) return;
-    playSwordHit();
-    const chipAttack = worldRef.current
-      ? triggerPlayerAttackOnMonster(
-          worldRef.current,
-          engagedMonster.id,
-          'Phá vây!',
-        )
-      : { monsterDefeated: true };
-
-    completeQuestionSlotOnMonster(
-      engagedMonster,
-      chipAttack,
-      'Đã vượt qua',
-    );
+  const handleToggleSound = (e: React.MouseEvent<HTMLButtonElement>) => {
+    e.currentTarget.blur();
+    const nextMuted = toggleSoundMuted();
+    setMuted(nextMuted);
   };
 
-  const handleLeftChange = useCallback((pressed: boolean) => {
-    touchRef.current.left = pressed;
-  }, []);
+  const useWorldTeacher =
+    (!npcAvatarUrl || npcAvatarUrl === NPC_TEACHER_SPRITE) && !teacherImgFailed;
+  const teacherSrc = useWorldTeacher
+    ? '/world/actors/teacher.png'
+    : npcAvatarUrl || NPC_TEACHER_SPRITE;
 
-  const handleRightChange = useCallback((pressed: boolean) => {
-    touchRef.current.right = pressed;
-  }, []);
-
-  const handleJumpPress = useCallback(() => {
-    touchRef.current.jumpHeld = true;
-    touchRef.current.jumpQueued = true;
-  }, []);
-
-  const handleJumpRelease = useCallback(() => {
-    touchRef.current.jumpHeld = false;
-  }, []);
-
-  const visualRunScore = combatPoints + coinsCollected * 15;
-  const inCombat = engagedMonster !== null;
-  const defeatedCount = defeatedMonsterIds.length;
-  const totalCheckpoints = 4;
-  const teacherPortraitSrc =
-    !npcAvatarUrl || npcAvatarUrl === NPC_TEACHER_SPRITE
-      ? '/world/actors/teacher.png'
-      : npcAvatarUrl;
+  const totalQuestions = Math.max(1, questions.length);
+  const displayQuestionNum = Math.min(totalQuestions, activeBayIndex + 1);
 
   return (
-    <section className="relative h-dvh w-screen overflow-hidden bg-[#2b1a0e]">
-      {/* Top-Center Floating Compact Carved-Wood Level Progress Plaque */}
-      <div className="pointer-events-none fixed top-14 left-1/2 z-30 flex max-w-[96vw] -translate-x-1/2 items-center justify-center md:top-3.5">
-        <div className="rpg-wood-slim pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-3 py-1.5">
-          {/* 5 Glossy Crimson Hearts */}
-          <PixelHearts
-            heartsLeft={heartsLeft}
-            maxHearts={MAX_HEARTS}
-            shaking={heartsShaking}
-          />
+    <div
+      ref={containerRef}
+      className="relative h-dvh w-screen overflow-hidden bg-[#bae6fd] select-none"
+    >
+      {/* Full-screen 100vw x 100dvh Continuous 2D Mario Canvas */}
+      <canvas
+        ref={canvasRef}
+        onClick={handleCanvasTap}
+        aria-label={`Màn chơi ${stage.title}`}
+        className="block h-full w-full cursor-pointer"
+      />
 
-          <span
-            className="h-4 w-px shrink-0 bg-[#c99668]/40"
-            aria-hidden="true"
-          />
-
-          {/* Stage Progress Gems: 1 — 2 — 3 — Boss */}
-          <div
-            aria-label={`Đã vượt ${defeatedCount} trên ${totalCheckpoints} chặng`}
-            className="flex items-center gap-1"
+      {/* Minimal Floating Top HUD */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 z-30 flex items-center justify-between gap-2 p-3">
+        {/* Left: ← Chọn ải + 5 Hearts + Score + Combo xN */}
+        <div className="pointer-events-auto flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              playClick();
+              onExitToMap();
+            }}
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-sky-50 active:translate-y-[2px] active:shadow-none sm:text-sm"
           >
-            {Array.from({ length: totalCheckpoints }, (_, idx) => {
-              const isBossGem = idx === totalCheckpoints - 1;
-              const cleared = idx < defeatedCount;
-              const current = idx === defeatedCount && runStatus === 'playing';
-              return (
-                <React.Fragment key={idx}>
-                  {idx > 0 && (
-                    <span
-                      aria-hidden="true"
-                      className={`h-0.5 w-1.5 rounded-full sm:w-2 ${
-                        idx <= defeatedCount
-                          ? 'bg-[#34d399]'
-                          : 'bg-[#3b2113]'
-                      }`}
-                    />
-                  )}
-                  <span
-                    className={`inline-flex h-6 items-center justify-center gap-1 rounded-lg border text-[11px] font-extrabold transition-all select-none ${
-                      isBossGem ? 'px-2' : 'w-6'
-                    } ${
-                      cleared
-                        ? 'border-[#064e3b] bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[0_2px_0_#064e3b]'
-                        : current
-                          ? 'scale-105 border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#2d1604] shadow-[0_2px_0_#78350f] [text-shadow:none]'
-                          : 'border-[#241106] bg-[#3b2113] text-[#d6b388]'
+            <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.4} />
+            <span>Chọn ải</span>
+          </button>
+
+          <div className="flex items-center gap-2.5 rounded-xl border-2 border-slate-200 bg-white/95 px-3 py-1.5 shadow-[0_3px_0_#cbd5e1]">
+            <div
+              className="flex items-center gap-1"
+              aria-label={`${hearts} trên ${MAX_HEARTS} tim`}
+            >
+              {Array.from({ length: MAX_HEARTS }, (_, i) => {
+                const alive = i < hearts;
+                return (
+                  <Heart
+                    key={i}
+                    className={`h-4 w-4 transition-transform sm:h-4.5 sm:w-4.5 ${
+                      alive
+                        ? 'fill-rose-500 text-rose-600'
+                        : 'fill-slate-100 text-slate-300'
                     }`}
-                  >
-                    {cleared ? (
-                      <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
-                    ) : isBossGem ? (
-                      <>
-                        <Crown className="h-3 w-3" strokeWidth={2.4} />
-                        <span>Boss</span>
-                      </>
-                    ) : (
-                      idx + 1
-                    )}
-                  </span>
-                </React.Fragment>
-              );
-            })}
+                    strokeWidth={2.3}
+                  />
+                );
+              })}
+            </div>
+
+            <span className="h-4 w-0.5 rounded-full bg-slate-200" />
+
+            <span className="text-xs font-extrabold text-slate-900 tabular-nums sm:text-sm">
+              {score.toLocaleString('vi-VN')} đ
+            </span>
           </div>
 
-          <span
-            className="hidden h-4 w-px shrink-0 bg-[#c99668]/40 sm:inline-block"
-            aria-hidden="true"
-          />
-
-          <span className="hidden text-xs font-extrabold text-[#fef08a] tabular-nums sm:inline">
-            +{visualRunScore.toLocaleString('vi-VN')} đ
-          </span>
-
-          {/* Combo xN Flame Badge */}
           {combo >= 2 && (
-            <span className="inline-flex items-center gap-1 rounded-xl border border-[#7c2d12] bg-gradient-to-b from-[#fde047] via-[#f97316] to-[#ea580c] px-2 py-0.5 text-xs font-extrabold text-white shadow-[0_2px_0_#7c2d12] tabular-nums">
-              <Flame
-                className="h-3.5 w-3.5 shrink-0 fill-yellow-200 text-yellow-100"
-                strokeWidth={2.2}
-              />
+            <div className="inline-flex items-center gap-1 rounded-xl border-2 border-amber-500 bg-amber-400 px-2.5 py-1 text-xs font-extrabold text-slate-900 shadow-[0_3px_0_#d97706]">
+              <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={2.4} />
               <span>Combo x{combo}</span>
-            </span>
+            </div>
           )}
+        </div>
+
+        {/* Center: Clean minimal dot progress (Câu 1 / 10) */}
+        {questions.length > 0 && (
+          <div className="pointer-events-none flex items-center gap-2.5 rounded-full border-2 border-sky-200 bg-white/95 px-3 py-1.5 shadow-[0_3px_0_#bae6fd] sm:px-3.5">
+            <span className="text-xs font-extrabold text-slate-800 tabular-nums">
+              Câu {displayQuestionNum} / {totalQuestions}
+            </span>
+            <div className="hidden items-center gap-1.5 md:flex">
+              {questions.map((q, idx) => {
+                const isDone = idx < clearedBaysCount;
+                const isCurrent = idx === activeBayIndex && !isDone;
+                return (
+                  <span
+                    key={q.id}
+                    className={`h-2.5 rounded-full transition-all ${
+                      isDone
+                        ? 'w-2.5 bg-emerald-500'
+                        : isCurrent
+                          ? 'w-4 bg-sky-500'
+                          : 'w-2.5 bg-slate-200'
+                    }`}
+                  />
+                );
+              })}
+            </div>
+          </div>
+        )}
+
+        {/* Right: Nghe đọc [R] + Âm thanh mute toggle */}
+        <div className="pointer-events-auto flex items-center gap-2">
+          <button
+            type="button"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              handleSpeakCurrentQuestion();
+            }}
+            title="Nghe đọc câu hỏi tiếng Anh (Phím R)"
+            className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-2.5 text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-sky-50 active:translate-y-[2px] active:shadow-none sm:px-3 sm:text-sm"
+          >
+            <Volume2 className="h-4 w-4 shrink-0 text-emerald-600" strokeWidth={2.3} />
+            <span className="hidden sm:inline">Nghe đọc</span>
+            <kbd className="rounded-md border border-slate-200 bg-slate-100 px-1.5 py-0.5 text-[10px] font-extrabold text-slate-600">
+              R
+            </kbd>
+          </button>
+
+          <button
+            type="button"
+            onClick={handleToggleSound}
+            aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-sky-50 active:translate-y-[2px] active:shadow-none"
+          >
+            {muted ? (
+              <VolumeX className="h-4 w-4 text-rose-500" strokeWidth={2.3} />
+            ) : (
+              <Volume2 className="h-4 w-4 text-sky-600" strokeWidth={2.3} />
+            )}
+          </button>
         </div>
       </div>
 
-      {/* Loading / Error / Full-Bleed 100vw x 100dvh 2D Level World */}
-      {runStatus === 'loading' ? (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#559ce0] via-[#a3d5f5] to-[#56944b] p-4">
-          <div className="rpg-parchment rounded-2xl px-6 py-5 text-center">
-            <BrassCornerPins />
-            <p className="text-xs font-extrabold tracking-wider text-[#9a3412] uppercase">
-              Chuẩn bị vào ải
+      {/* Non-Blocking Floating Cô Giáo Hint Bubble (Top-Left, NEVER freezes player!) */}
+      {hintBubble && runStatus === 'playing' && (
+        <aside
+          aria-live="polite"
+          className="animate-scroll-rise fixed top-16 left-4 z-30 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border-2 border-amber-300 bg-white/95 p-3 shadow-[0_4px_0_#fcd34d]"
+        >
+          <div className="flex items-start gap-2.5">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-amber-200 bg-amber-50 p-0.5">
+              <img
+                src={teacherSrc}
+                onError={() => {
+                  if (!teacherImgFailed) setTeacherImgFailed(true);
+                }}
+                alt={npcName}
+                className="pixel-art h-full w-full object-contain"
+              />
+            </div>
+
+            <div className="min-w-0 flex-1">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-extrabold text-amber-800">
+                  {hintBubble.isAi ? 'Cô Giáo AI giải thích' : npcName}
+                </span>
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    dismissHintBubble();
+                  }}
+                  aria-label="Đóng gợi ý"
+                  className="inline-flex h-6 w-6 cursor-pointer items-center justify-center rounded-lg text-slate-400 transition hover:bg-slate-100 hover:text-slate-700"
+                >
+                  <X className="h-3.5 w-3.5" strokeWidth={2.5} />
+                </button>
+              </div>
+
+              <p className="mt-0.5 text-xs leading-relaxed font-semibold text-slate-700">
+                {hintBubble.tipText}
+              </p>
+
+              {!hintBubble.isAi && (
+                <button
+                  type="button"
+                  disabled={hintBubble.loadingAi}
+                  onClick={(e) => {
+                    e.currentTarget.blur();
+                    handleAskTeacherAi();
+                  }}
+                  className="mt-2 inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-lg border-2 border-amber-400 bg-amber-100 px-2.5 text-[11px] font-extrabold text-amber-950 transition hover:bg-amber-200 disabled:opacity-60"
+                >
+                  <Sparkles className="h-3 w-3 shrink-0" strokeWidth={2.4} />
+                  <span>
+                    {hintBubble.loadingAi
+                      ? 'Cô Giáo AI đang giải thích...'
+                      : 'Hỏi Cô Giáo AI [H]'}
+                  </span>
+                </button>
+              )}
+            </div>
+          </div>
+        </aside>
+      )}
+
+      {/* Clean Mobile/Touch Controls (md:hidden) */}
+      <TouchGamepad
+        disabled={runStatus !== 'playing' || isModalOpen}
+        onLeftChange={(pressed) => {
+          touchLeftRef.current = pressed;
+        }}
+        onRightChange={(pressed) => {
+          touchRightRef.current = pressed;
+        }}
+        onJumpPress={() => {
+          if (!touchJumpHeldRef.current) {
+            jumpQueuedRef.current = true;
+          }
+          touchJumpHeldRef.current = true;
+        }}
+        onJumpRelease={() => {
+          touchJumpHeldRef.current = false;
+        }}
+      />
+
+      {/* Loading / Error / Submitting / Victory / Game Over Overlays */}
+      {runStatus === 'loading' && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-sky-100/80 px-4 backdrop-blur-xs">
+          <div className="rounded-2xl border-2 border-sky-200 bg-white px-6 py-4 text-center shadow-[0_4px_0_#bae6fd]">
+            <p className="text-xs font-extrabold tracking-wide text-sky-600 uppercase">
+              {stage.title}
             </p>
-            <p className="mt-1 text-base font-extrabold text-[#2d190b]">
-              Đang tải {stage.title}...
+            <p className="mt-1 text-sm font-extrabold text-slate-900">
+              Đang chuẩn bị đường chạy...
             </p>
           </div>
         </div>
-      ) : runStatus === 'error' ? (
-        <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#559ce0] via-[#a3d5f5] to-[#56944b] p-4">
-          <div className="rpg-parchment w-full max-w-md rounded-2xl p-6 text-center">
-            <BrassCornerPins />
-            <h3 className="text-lg font-extrabold text-[#2d190b]">
-              Không thể tải màn chơi
-            </h3>
-            <p className="mt-1.5 text-sm font-semibold text-[#6b4c30]">
+      )}
+
+      {runStatus === 'error' && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/35 px-4 backdrop-blur-xs">
+          <div className="w-full max-w-sm rounded-2xl border-2 border-rose-200 bg-white p-6 text-center shadow-[0_6px_0_#cbd5e1]">
+            <h2 className="text-lg font-extrabold text-slate-900">
+              Chưa tải được màn chơi
+            </h2>
+            <p className="mt-1.5 text-xs font-semibold text-slate-600 sm:text-sm">
               {loadError}
             </p>
-            <div className="mt-5 flex justify-center gap-2.5">
+            <div className="mt-5 flex items-center justify-center gap-2.5">
               <button
                 type="button"
-                onClick={() => loadStageQuestions()}
-                className="rpg-btn-gold inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold sm:text-sm"
+                onClick={loadStageQuestions}
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-emerald-600 bg-emerald-500 px-4 text-xs font-extrabold text-white shadow-[0_3px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[2px] active:shadow-none sm:text-sm"
               >
                 <RotateCcw className="h-4 w-4" strokeWidth={2.3} />
                 <span>Thử lại</span>
@@ -1176,394 +1071,227 @@ export function SideScrollerLevel({
               <button
                 type="button"
                 onClick={onExitToMap}
-                className="rpg-btn-wood h-10 cursor-pointer rounded-xl px-4 text-xs font-extrabold sm:text-sm"
+                className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-4 text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-slate-50 active:translate-y-[2px] active:shadow-none sm:text-sm"
               >
-                Về làng
+                <ArrowLeft className="h-4 w-4" strokeWidth={2.3} />
+                <span>Về bản đồ</span>
               </button>
             </div>
           </div>
         </div>
-      ) : (
-        <div
-          ref={viewportRef}
-          className="absolute inset-0 h-full w-full overflow-hidden"
-        >
-          {/* CRITICAL: Full-bleed 100vw x 100dvh 2D Canvas AT ALL TIMES (never shrinks to 240px!) */}
-          <canvas
-            ref={canvasRef}
-            className="pixel-art absolute inset-0 block h-full w-full"
-          />
+      )}
 
-          {/* Gate Open Toast Plaque */}
-          {!inCombat && gateOpenBanner && runStatus === 'playing' && (
-            <div className="rpg-parchment pointer-events-none absolute top-28 left-1/2 z-20 -translate-x-1/2 rounded-2xl px-4 py-2 text-xs font-extrabold text-[#065f46] md:top-16 sm:text-sm">
-              {gateOpenBanner}
+      {runStatus === 'submitting_result' && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/30 px-4 backdrop-blur-xs">
+          <div className="rounded-2xl border-2 border-sky-200 bg-white px-6 py-4 text-center shadow-[0_4px_0_#cbd5e1]">
+            <p className="text-sm font-extrabold text-slate-900">
+              Đang tổng kết điểm Vương Quốc...
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Clean Flat White Game Over / Retry Card */}
+      {runStatus === 'defeat' && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="animate-scroll-rise w-full max-w-md rounded-2xl border-2 border-rose-200 bg-white p-6 text-center shadow-[0_8px_0_rgba(15,23,42,0.16)]">
+            <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-rose-200 bg-rose-50 text-rose-500">
+              <Heart className="h-6 w-6" strokeWidth={2.4} />
             </div>
-          )}
 
-          {/* Subtle Desktop Controls Pill during platforming exploration */}
-          {!inCombat && runStatus === 'playing' && (
-            <div className="rpg-wood-slim pointer-events-none absolute bottom-3 left-14 sm:left-16 z-20 hidden items-center gap-2 rounded-2xl px-3.5 py-1.5 text-xs font-bold text-[#fdf3df] md:flex">
-              <span>{stage.title}</span>
-              <span className="text-[#c99668]" aria-hidden="true">
-                ·
-              </span>
-              <span className="text-[#f5dec0]">
-                A/D: Di chuyển · Space: Nhảy · Chạm quái vật để giao chiến
-              </span>
-            </div>
-          )}
+            <h2 className="mt-3 text-xl font-extrabold text-slate-900">
+              Hết tim rồi! Đừng nản nhé!
+            </h2>
+            <p className="mt-1 text-xs font-semibold text-slate-600 sm:text-sm">
+              Em đã vượt qua{' '}
+              <strong className="text-slate-900">
+                {clearedBaysCount} / {totalQuestions}
+              </strong>{' '}
+              câu hỏi ở {stage.title}. Thử lại một lần nữa là qua ngay!
+            </p>
 
-          {/* Mobile TouchGamepad during platformer exploration (md:hidden) */}
-          {!inCombat && runStatus === 'playing' && (
-            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-              <TouchGamepad
-                disabled={isModalOpen}
-                onLeftChange={handleLeftChange}
-                onRightChange={handleRightChange}
-                onJumpPress={handleJumpPress}
-                onJumpRelease={handleJumpRelease}
-              />
-            </div>
-          )}
-
-          {/* Floating Warm Parchment Combat Scroll anchored near bottom of full-screen duel */}
-          {engagedMonster &&
-            currentQuestion &&
-            runStatus === 'playing' &&
-            combatPhase !== 'defeat_anim' && (
-              <div className="animate-scroll-rise absolute inset-x-2.5 bottom-2.5 z-30 mx-auto max-w-2xl sm:inset-x-4 sm:bottom-3.5">
-                {/* Slim Carved-Wood Header Tab showing Monster Name & Remaining HP Bar */}
-                <div className="rpg-wood-slim relative z-20 mx-auto -mb-2.5 flex w-[95%] flex-wrap items-center justify-between gap-2 rounded-t-2xl px-3.5 pt-2 pb-4 sm:px-4">
-                  <div className="flex min-w-0 items-center gap-2">
-                    <Swords
-                      className="h-4 w-4 shrink-0 text-[#fcd34d]"
-                      strokeWidth={2.3}
-                    />
-                    <span className="truncate text-xs font-extrabold text-[#fffbeb] sm:text-sm">
-                      {engagedMonster.name}
-                    </span>
-                  </div>
-
-                  <div className="flex shrink-0 items-center gap-2">
-                    <div
-                      aria-label={`Máu quái vật còn ${Math.max(0, engagedMonster.currentHp)} trên ${Math.max(1, engagedMonster.maxHp)}`}
-                      className="h-3 w-24 overflow-hidden rounded-full border-2 border-[#241106] bg-[#2a1508] p-0.5 shadow-inner sm:w-32"
-                    >
-                      <div
-                        className="h-full rounded-full bg-gradient-to-r from-[#be123c] via-[#f43f5e] to-[#fb7185] transition-all duration-300"
-                        style={{
-                          width: `${Math.max(
-                            0,
-                            Math.min(
-                              100,
-                              (Math.max(0, engagedMonster.currentHp) /
-                                Math.max(1, engagedMonster.maxHp)) *
-                                100,
-                            ),
-                          )}%`,
-                        }}
-                      />
-                    </div>
-                    <span className="text-xs font-extrabold text-[#fde68a] tabular-nums">
-                      {Math.max(0, engagedMonster.currentHp)}/
-                      {Math.max(1, engagedMonster.maxHp)} HP
-                    </span>
-                  </div>
-                </div>
-
-                {/* Warm Cream Adventure Parchment Combat Body */}
-                <div className="rpg-parchment relative z-30 max-h-[48dvh] overflow-y-auto rounded-2xl p-3.5 text-[#2d190b] sm:p-5">
-                  <BrassCornerPins />
-
-                  {combatPhase === 'celebrating_hit' && (
-                    <div className="py-3 text-center">
-                      <p className="text-lg font-extrabold text-[#065f46]">
-                        Đòn kiếm chính xác! -{currentQuestion.points} HP
-                      </p>
-                      {combo >= 2 && (
-                        <p className="mt-1 text-xs font-extrabold text-[#b45309]">
-                          Chuỗi đúng liên tiếp x{combo}
-                        </p>
-                      )}
-                    </div>
-                  )}
-
-                  {combatPhase === 'question' &&
-                    (currentQuestion.questionType === 'multiple_choice' ? (
-                      <MultipleChoiceCard
-                        key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                        question={currentQuestion}
-                        locked={isModalOpen}
-                        onSubmitAnswer={(raw, idx) =>
-                          handleAnswerSubmit(raw, idx)
-                        }
-                      />
-                    ) : currentQuestion.questionType === 'fill_blank' ? (
-                      <LetterTilesCard
-                        key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                        question={currentQuestion}
-                        locked={isModalOpen}
-                        onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
-                      />
-                    ) : (
-                      <WordOrderCard
-                        key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                        question={currentQuestion}
-                        locked={isModalOpen}
-                        onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
-                      />
-                    ))}
-
-                  {combatPhase === 'feedback_wrong' && (
-                    <div className="rounded-xl border-2 border-[#d4b483] bg-[#fffaf0] p-3.5 shadow-[inset_0_1px_0_#ffffff]">
-                      <div className="flex flex-wrap items-center justify-between gap-2">
-                        <span className="inline-flex items-center rounded-lg border border-[#059669]/50 bg-[#ecfdf5] px-2.5 py-1 text-xs font-extrabold text-[#065f46] sm:text-sm">
-                          Đáp án đúng: {currentQuestion.correctAnswer}
-                        </span>
-                        <span className="text-xs font-bold text-[#9f1239]">
-                          Em đã chọn: {lastWrongAnswer}
-                        </span>
-                      </div>
-
-                      {currentQuestion.explanationVi && (
-                        <div className="mt-2.5 flex items-start gap-2.5">
-                          <img
-                            src={teacherPortraitSrc}
-                            onError={(e) => {
-                              const img = e.currentTarget;
-                              if (
-                                !img.src.endsWith(
-                                  npcAvatarUrl || NPC_TEACHER_SPRITE,
-                                )
-                              ) {
-                                img.src = npcAvatarUrl || NPC_TEACHER_SPRITE;
-                              }
-                            }}
-                            alt={npcName}
-                            className="pixel-art h-9 w-9 shrink-0 rounded-lg border border-[#854d0e] bg-[#fef3c7] p-0.5 object-contain"
-                          />
-                          <p className="text-sm leading-relaxed font-semibold text-[#3d2310]">
-                            <span className="font-extrabold text-[#9a3412]">
-                              {npcName}:
-                            </span>{' '}
-                            {currentQuestion.explanationVi}
-                          </p>
-                        </div>
-                      )}
-
-                      {aiReply && (
-                        <div className="mt-2.5 rounded-xl border border-[#e5c489] bg-[#fef9ec] p-3 text-sm leading-relaxed font-semibold text-[#3d2310]">
-                          {aiSourceLabel && (
-                            <p className="mb-1 text-xs font-extrabold text-[#b45309]">
-                              {aiSourceLabel}
-                            </p>
-                          )}
-                          <p className="whitespace-pre-line">{aiReply}</p>
-                        </div>
-                      )}
-
-                      {aiError && (
-                        <p className="mt-2 text-xs font-bold text-[#be123c]">
-                          {aiError}
-                        </p>
-                      )}
-
-                      <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2.5">
-                        <button
-                          type="button"
-                          disabled={aiLoading || Boolean(aiReply)}
-                          onClick={handleAskTeacherAi}
-                          className="rpg-btn-gold inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-50"
-                        >
-                          <Sparkles className="h-3.5 w-3.5" strokeWidth={2.3} />
-                          <span>
-                            {aiLoading
-                              ? 'Đang hỏi Cô Giáo AI...'
-                              : aiReply
-                                ? 'Đã có gợi ý AI'
-                                : 'Hỏi Cô Giáo AI'}
-                          </span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={handleContinueAfterWrong}
-                          className="rpg-btn-emerald h-9 cursor-pointer rounded-xl px-4 text-xs font-extrabold"
-                        >
-                          Tiếp tục
-                        </button>
-                      </div>
-                    </div>
-                  )}
-                </div>
+            {syncError && pendingSync && (
+              <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs font-bold text-amber-900">
+                <p>{syncError}</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    submitRunCompletion(
+                      pendingSync.finalHearts,
+                      pendingSync.isVictory,
+                    )
+                  }
+                  className="mt-1.5 inline-flex h-8 cursor-pointer items-center rounded-lg border border-amber-500 bg-amber-400 px-3 text-xs font-extrabold text-slate-900"
+                >
+                  Lưu lại điểm
+                </button>
               </div>
             )}
 
-          {/* Submitting Final Result Overlay */}
-          {runStatus === 'submitting_result' && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#1c1008]/65 p-4 text-center backdrop-blur-xs">
-              <div className="rpg-parchment rounded-2xl px-6 py-4 text-sm font-extrabold text-[#2d190b]">
-                <BrassCornerPins />
-                Đang ghi chiến công vào sổ vàng...
-              </div>
+            <div className="mt-5 flex flex-col gap-2.5 sm:flex-row">
+              <button
+                type="button"
+                onClick={handleRetryStage}
+                className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 bg-emerald-500 px-4 text-sm font-extrabold text-white shadow-[0_4px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[3px] active:shadow-none"
+              >
+                <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={2.4} />
+                <span>Chơi lại màn này</span>
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  onExitToMap();
+                }}
+                className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-4 text-sm font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-slate-50 active:translate-y-[2px] active:shadow-none"
+              >
+                <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2.3} />
+                <span>Về bản đồ</span>
+              </button>
             </div>
-          )}
-
-          {/* Stage Clear Victory Royal Scroll Overlay */}
-          {runStatus === 'victory' && victoryResult && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#1c1008]/70 p-4 backdrop-blur-xs">
-              <div className="animate-scroll-rise w-full max-w-md">
-                <div className="rpg-wood relative z-20 mx-auto -mb-3 w-[90%] rounded-2xl px-4 py-2 text-center">
-                  <BrassCornerPins />
-                  <p className="text-[11px] font-extrabold tracking-wider text-[#fcd34d] uppercase">
-                    {victoryResult.isNewRecord
-                      ? 'Kỷ lục mới xuất sắc'
-                      : 'Chiến thắng vẻ vang'}
-                  </p>
-                  <h2 className="text-lg font-extrabold text-[#fffbeb] sm:text-xl">
-                    Hoàn thành {stage.title}
-                  </h2>
-                </div>
-
-                <div className="rpg-parchment-gold rounded-2xl px-5 pt-6 pb-5 text-center">
-                  <BrassCornerPins />
-
-                  <div className="flex justify-center">
-                    <PixelStars stars={victoryResult.stars} size="lg" />
-                  </div>
-
-                  <div className="rpg-parchment-well mt-4 grid grid-cols-3 gap-2 rounded-xl p-3 text-center">
-                    <div>
-                      <p className="text-xs font-bold text-[#6b4c30]">
-                        Điểm màn
-                      </p>
-                      <p className="mt-0.5 text-base font-extrabold text-[#b45309] tabular-nums">
-                        {victoryResult.runScore} đ
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#6b4c30]">
-                        Chính xác
-                      </p>
-                      <p className="mt-0.5 text-base font-extrabold text-[#2d190b] tabular-nums">
-                        {victoryResult.correctCount}/
-                        {victoryResult.totalQuestions}
-                      </p>
-                    </div>
-                    <div>
-                      <p className="text-xs font-bold text-[#6b4c30]">
-                        Tổng điểm
-                      </p>
-                      <p className="mt-0.5 text-base font-extrabold text-[#065f46] tabular-nums">
-                        {victoryResult.totalScore} đ
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="mt-3.5 flex items-center justify-center gap-2">
-                    <RoyalRankBadge
-                      rank={victoryResult.rank}
-                      position={victoryResult.position}
-                      size="md"
-                    />
-                  </div>
-
-                  {syncError && pendingSyncParams && (
-                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border-2 border-[#be123c]/50 bg-[#fff1f2] px-3 py-2 text-left text-xs font-bold text-[#881337]">
-                      <span>{syncError}</span>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          submitRunCompletion(
-                            pendingSyncParams.finalHearts,
-                            pendingSyncParams.isVictory,
-                          )
-                        }
-                        className="rpg-btn-gold shrink-0 cursor-pointer rounded-lg px-2.5 py-1 font-extrabold"
-                      >
-                        Lưu lại
-                      </button>
-                    </div>
-                  )}
-
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={onExitToMap}
-                      className="rpg-btn-emerald h-10 cursor-pointer rounded-xl px-5 text-sm font-extrabold"
-                    >
-                      Về làng
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => initRunWithQuestions(questions)}
-                      className="rpg-btn-wood h-10 cursor-pointer rounded-xl px-4 text-sm font-extrabold"
-                    >
-                      Chơi lại
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => router.push('/leaderboard')}
-                      className="rpg-btn-gold inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-sm font-extrabold"
-                    >
-                      <Trophy className="h-4 w-4" strokeWidth={2.3} />
-                      <span>Bảng vàng</span>
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Defeat Scroll Overlay */}
-          {runStatus === 'defeat' && (
-            <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#1c1008]/70 p-4 backdrop-blur-xs">
-              <div className="animate-scroll-rise w-full max-w-md">
-                <div className="rpg-wood relative z-20 mx-auto -mb-3 w-[88%] rounded-2xl px-4 py-2 text-center">
-                  <BrassCornerPins />
-                  <h2 className="text-lg font-extrabold text-[#fffbeb] sm:text-xl">
-                    Hết lượt tim
-                  </h2>
-                </div>
-
-                <div className="rpg-parchment rounded-2xl px-5 pt-6 pb-5 text-center">
-                  <BrassCornerPins />
-                  <p className="text-sm leading-relaxed font-semibold text-[#3d2310]">
-                    Hiệp sĩ{' '}
-                    <span className="font-extrabold text-[#2d190b]">
-                      {player.displayName}
-                    </span>{' '}
-                    đã ghi được{' '}
-                    <span className="font-extrabold text-[#b45309]">
-                      {defeatResult?.runScore ?? visualRunScore} đ
-                    </span>
-                    . Hãy rèn kiếm thử lại để đánh bại {stage.monsterName}!
-                  </p>
-
-                  <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
-                    <button
-                      type="button"
-                      onClick={() => initRunWithQuestions(questions)}
-                      className="rpg-btn-emerald inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-5 text-sm font-extrabold"
-                    >
-                      <RotateCcw className="h-4 w-4" strokeWidth={2.3} />
-                      <span>Chơi lại</span>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={onExitToMap}
-                      className="rpg-btn-wood h-10 cursor-pointer rounded-xl px-4 text-sm font-extrabold"
-                    >
-                      Về làng
-                    </button>
-                  </div>
-                </div>
-              </div>
-            </div>
-          )}
+          </div>
         </div>
       )}
-    </section>
+
+      {/* Clean Flat White Victory Card */}
+      {runStatus === 'victory' && finalResult && (
+        <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/40 p-4 backdrop-blur-xs">
+          <div className="animate-scroll-rise w-full max-w-md rounded-2xl border-2 border-sky-200 bg-white p-6 text-center shadow-[0_8px_0_rgba(14,165,233,0.22)]">
+            {finalResult.isNewRecord && (
+              <span className="inline-flex items-center gap-1 rounded-full border border-amber-300 bg-amber-100 px-3 py-0.5 text-xs font-extrabold text-amber-900">
+                <Sparkles className="h-3.5 w-3.5 text-amber-600" strokeWidth={2.4} />
+                <span>Kỷ lục mới!</span>
+              </span>
+            )}
+
+            <h2 className="mt-1.5 text-2xl font-extrabold text-slate-900">
+              Chiến thắng!
+            </h2>
+            <p className="mt-0.5 text-xs font-bold text-slate-500 sm:text-sm">
+              {stage.title}
+            </p>
+
+            {/* 3 Clean SVG Stars */}
+            <div
+              className="mt-3 flex items-center justify-center gap-2"
+              aria-label={`${finalResult.stars} trên 3 sao`}
+            >
+              {[0, 1, 2].map((idx) => {
+                const earned = idx < (finalResult.stars || 0);
+                return (
+                  <Star
+                    key={idx}
+                    className={`h-9 w-9 ${
+                      earned
+                        ? 'fill-amber-400 text-amber-500'
+                        : 'fill-slate-100 text-slate-300'
+                    }`}
+                    strokeWidth={2.2}
+                  />
+                );
+              })}
+            </div>
+
+            {/* Score & Updated Royal Rank */}
+            <div className="mt-4 grid grid-cols-2 gap-2.5 rounded-2xl border-2 border-slate-100 bg-[#fffdf8] p-3 text-left">
+              <div>
+                <p className="text-[11px] font-bold text-slate-500">Điểm màn này</p>
+                <p className="text-lg font-extrabold text-emerald-600 tabular-nums">
+                  {finalResult.runScore.toLocaleString('vi-VN')} đ
+                </p>
+              </div>
+              <div>
+                <p className="text-[11px] font-bold text-slate-500">
+                  Danh hiệu Hoàng Gia
+                </p>
+                <p className="inline-flex items-center gap-1 text-sm font-extrabold text-slate-900">
+                  <Crown className="h-4 w-4 shrink-0 text-amber-500" strokeWidth={2.4} />
+                  <span className="truncate">{finalResult.rank.titleVi}</span>
+                </p>
+                <p className="text-[11px] font-bold text-sky-700 tabular-nums">
+                  Tổng: {finalResult.totalScore.toLocaleString('vi-VN')} đ · Hạng #
+                  {finalResult.position}
+                </p>
+              </div>
+            </div>
+
+            {syncError && pendingSync && (
+              <div className="mt-3 rounded-xl border border-amber-300 bg-amber-50 p-2.5 text-xs font-bold text-amber-900">
+                <p>{syncError}</p>
+                <button
+                  type="button"
+                  onClick={() =>
+                    submitRunCompletion(
+                      pendingSync.finalHearts,
+                      pendingSync.isVictory,
+                    )
+                  }
+                  className="mt-1.5 inline-flex h-8 cursor-pointer items-center rounded-lg border border-amber-500 bg-amber-400 px-3 text-xs font-extrabold text-slate-900"
+                >
+                  Lưu lại điểm
+                </button>
+              </div>
+            )}
+
+            <div className="mt-5 space-y-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  if (onNextStage) {
+                    onNextStage();
+                  } else {
+                    onExitToMap();
+                  }
+                }}
+                className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 bg-emerald-500 px-4 text-sm font-extrabold text-white shadow-[0_4px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[3px] active:shadow-none"
+              >
+                <Play className="h-4 w-4 shrink-0 fill-current" strokeWidth={2.3} />
+                <span className="truncate">
+                  {nextStageTitle
+                    ? 'Chọn ải tiếp theo [Enter]'
+                    : 'Về bản đồ chọn ải [Enter]'}
+                </span>
+              </button>
+
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleRetryStage}
+                  className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 rounded-xl border-2 border-slate-200 bg-white px-3 text-xs font-extrabold text-slate-700 shadow-[0_3px_0_#cbd5e1] transition hover:bg-slate-50 active:translate-y-[2px] active:shadow-none sm:text-sm"
+                >
+                  <RotateCcw className="h-4 w-4 shrink-0" strokeWidth={2.3} />
+                  <span>Chơi lại</span>
+                </button>
+
+                <Link
+                  href="/leaderboard"
+                  onClick={() => playClick()}
+                  className="inline-flex h-10 items-center justify-center gap-1.5 rounded-xl border-2 border-amber-500 bg-amber-400 px-3 text-xs font-extrabold text-slate-900 shadow-[0_3px_0_#d97706] transition hover:bg-amber-300 active:translate-y-[2px] active:shadow-none sm:text-sm"
+                >
+                  <Trophy className="h-4 w-4 shrink-0" strokeWidth={2.3} />
+                  <span>Bảng xếp hạng</span>
+                </Link>
+              </div>
+
+              {nextStageTitle && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    playClick();
+                    onExitToMap();
+                  }}
+                  className="inline-flex w-full cursor-pointer items-center justify-center gap-1 pt-0.5 text-xs font-extrabold text-slate-500 hover:text-slate-800"
+                >
+                  <ArrowLeft className="h-3.5 w-3.5" strokeWidth={2.4} />
+                  <span>Về bản đồ chọn ải</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

@@ -10,8 +10,8 @@
   html,
   body {
     font-family: var(--font-body), ui-sans-serif, system-ui, sans-serif;
-    background-color: #1b120c;
-    color: #fdf3df;
+    background-color: #e0f2fe;
+    color: #0f172a;
   }
 
   h1,
@@ -28,156 +28,77 @@
   image-rendering: crisp-edges;
 }
 
-/* Warm Royal Great Hall Tapestry Backdrop (for /leaderboard & castle halls) */
+/* Clean Flat-Pastel Nintendo / Pico-Park Utility Surfaces */
+.pastel-card {
+  background-color: #ffffff;
+  border: 2px solid #bae6fd;
+  box-shadow: 0 4px 0 #cbd5e1;
+  color: #0f172a;
+}
+
+.pastel-card-warm {
+  background-color: #fffdf8;
+  border: 2px solid #e2e8f0;
+  box-shadow: 0 4px 0 #cbd5e1;
+  color: #0f172a;
+}
+
+/* Clean flat compatibility classes for /leaderboard & /teacher (zero wood-grain or brass rivet clutter) */
 .rpg-tapestry-bg,
 .kingdom-starfield {
-  background-color: #161224;
-  background-image:
-    radial-gradient(ellipse 80% 45% at 50% 0%, rgba(245, 158, 11, 0.18) 0%, transparent 70%),
-    radial-gradient(circle at 15% 25%, rgba(180, 83, 9, 0.12) 0%, transparent 45%),
-    radial-gradient(circle at 85% 30%, rgba(139, 92, 246, 0.12) 0%, transparent 45%),
-    linear-gradient(180deg, #161224 0%, #241b35 55%, #1a1328 100%);
+  background: linear-gradient(180deg, #1e293b 0%, #0f172a 100%);
 }
 
-/* ==========================================================================
-   TACTILE 3D RPG CRAFT MATERIALS (CARVED WALNUT-OAK & SUNLIT PARCHMENT)
-   ========================================================================== */
-
-/* Carved Walnut-Oak Wood Plaque */
 .rpg-wood,
+.rpg-wood-slim,
 .pixel-frame-wood,
 .pixel-frame-royal {
-  background-color: #683e21;
-  background-image:
-    repeating-linear-gradient(
-      180deg,
-      rgba(255, 228, 188, 0.035) 0px,
-      rgba(255, 228, 188, 0.035) 2px,
-      rgba(26, 11, 3, 0.05) 2px,
-      rgba(26, 11, 3, 0.05) 5px
-    ),
-    linear-gradient(180deg, #7c4d2b 0%, #663c1f 54%, #59341a 100%);
-  border: 2px solid #2a1508;
-  box-shadow:
-    inset 0 2px 0 #ab7446,
-    inset 0 -3px 0 #381e0d,
-    inset 1px 0 0 rgba(171, 116, 70, 0.35),
-    inset -1px 0 0 rgba(56, 30, 13, 0.45),
-    0 5px 0 #241106,
-    0 12px 24px rgba(0, 0, 0, 0.45);
-  color: #fdf3df;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
+  background-color: #1e293b;
+  border: 2px solid #334155;
+  box-shadow: 0 4px 0 #0f172a;
+  color: #f8fafc;
 }
 
-/* Slim Carved Oak Plaque for Floating Diegetic HUD Bars & Tabs */
-.rpg-wood-slim {
-  background-color: #683e21;
-  background-image:
-    repeating-linear-gradient(
-      180deg,
-      rgba(255, 228, 188, 0.03) 0px,
-      rgba(255, 228, 188, 0.03) 2px,
-      rgba(26, 11, 3, 0.045) 2px,
-      rgba(26, 11, 3, 0.045) 4px
-    ),
-    linear-gradient(180deg, #82522f 0%, #683e21 55%, #553118 100%);
-  border: 2px solid #2a1508;
-  box-shadow:
-    inset 0 1.5px 0 #b57d4e,
-    inset 0 -2px 0 #381e0d,
-    0 3.5px 0 #241106,
-    0 8px 18px rgba(0, 0, 0, 0.4);
-  color: #fdf3df;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-}
-
-/* Warm Cream Adventure Parchment Scroll (with Outer Carved Oak Rim) */
 .rpg-parchment {
   position: relative;
-  background-color: #f7ead2;
-  background-image:
-    radial-gradient(ellipse at 50% 0%, rgba(255, 255, 255, 0.55) 0%, transparent 70%),
-    linear-gradient(180deg, #fcf4e3 0%, #f5e6ca 62%, #f1e0c1 100%);
-  border: 4px solid #6b4021;
-  box-shadow:
-    inset 0 0 0 2px #d9be91,
-    inset 0 2px 6px rgba(255, 255, 255, 0.65),
-    inset 0 -3px 8px rgba(168, 126, 73, 0.2),
-    0 0 0 2px #2a1508,
-    0 8px 0 #3a200e,
-    0 22px 48px rgba(0, 0, 0, 0.55);
-  color: #2d190b;
-  text-shadow: none;
+  background-color: #ffffff;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 4px 0 #94a3b8;
+  color: #0f172a;
 }
 
-/* Golden Royal Throne Parchment Variant */
 .rpg-parchment-gold,
 .pixel-frame-gold {
   position: relative;
-  background-color: #fcf3de;
-  background-image:
-    radial-gradient(ellipse at 50% 0%, rgba(254, 243, 199, 0.85) 0%, transparent 68%),
-    linear-gradient(180deg, #fffbeb 0%, #faeccd 58%, #f3deb8 100%);
-  border: 4px solid #b45309;
-  box-shadow:
-    inset 0 0 0 2px #f59e0b,
-    inset 0 2px 8px rgba(255, 255, 255, 0.8),
-    0 0 0 2px #451a03,
-    0 8px 0 #78350f,
-    0 22px 48px rgba(0, 0, 0, 0.52);
-  color: #2d190b;
-  text-shadow: none;
+  background-color: #fffdf8;
+  border: 2px solid #fbbf24;
+  box-shadow: 0 4px 0 #d97706;
+  color: #0f172a;
 }
 
 .pixel-frame-emerald {
-  background: linear-gradient(180deg, #ecfdf5 0%, #d1fae5 100%);
-  border: 3px solid #047857;
-  box-shadow:
-    inset 0 0 0 1.5px #6ee7b7,
-    0 0 0 2px #064e3b,
-    0 6px 0 #064e3b,
-    0 16px 32px rgba(0, 0, 0, 0.42);
+  background-color: #ecfdf5;
+  border: 2px solid #10b981;
+  box-shadow: 0 4px 0 #059669;
   color: #064e3b;
 }
 
 .pixel-frame-crimson {
-  background: linear-gradient(180deg, #fff1f2 0%, #ffe4e6 100%);
-  border: 3px solid #be123c;
-  box-shadow:
-    inset 0 0 0 1.5px #fda4af,
-    0 0 0 2px #4c0519,
-    0 6px 0 #881337,
-    0 16px 32px rgba(0, 0, 0, 0.42);
+  background-color: #fff1f2;
+  border: 2px solid #fb7185;
+  box-shadow: 0 4px 0 #e11d48;
   color: #881337;
 }
 
-/* Recessed Parchment Well (for inputs, trays, and stat boxes) */
 .rpg-parchment-well {
-  background: linear-gradient(180deg, #ead8b8 0%, #f7ebd4 40%, #fffaf0 100%);
-  border: 2px solid #cbb084;
-  box-shadow:
-    inset 0 2px 5px rgba(74, 42, 18, 0.16),
-    0 1px 0 rgba(255, 255, 255, 0.75);
-  color: #2d190b;
+  background-color: #f8fafc;
+  border: 2px solid #e2e8f0;
 }
 
-/* Corner Brass Pin Rivets */
+/* Brass corner pins permanently hidden to eliminate visual noise */
 .rpg-brass-pin {
-  pointer-events: none;
-  position: absolute;
-  width: 8px;
-  height: 8px;
-  border-radius: 9999px;
-  background: radial-gradient(circle at 35% 35%, #fef08a 0%, #eab308 55%, #854d0e 100%);
-  border: 1px solid #451a03;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.75),
-    0 1px 2px rgba(45, 25, 11, 0.45);
+  display: none;
 }
-
-/* ==========================================================================
-   TACTILE 3D PRESSABLE GAME BUTTONS
-   ========================================================================== */
 
 .rpg-btn-gold,
 .rpg-btn-emerald,
@@ -187,148 +108,96 @@
 .pixel-arcade-btn {
   position: relative;
   transition:
-    transform 80ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    box-shadow 80ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    filter 120ms ease,
-    background-color 120ms ease,
-    border-color 120ms ease;
+    transform 80ms ease,
+    box-shadow 80ms ease,
+    background-color 120ms ease;
 }
 
-/* Golden Royal Brass Button */
 .rpg-btn-gold {
-  background: linear-gradient(180deg, #fde047 0%, #f59e0b 52%, #d97706 100%);
-  border: 2px solid #78350f;
-  color: #2d1604;
-  text-shadow: 0 1px 0 rgba(255, 255, 255, 0.45);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.7),
-    inset 0 -2px 0 rgba(146, 64, 14, 0.35),
-    0 4px 0 #78350f,
-    0 8px 16px rgba(0, 0, 0, 0.25);
+  background-color: #fbbf24;
+  border: 2px solid #f59e0b;
+  box-shadow: 0 4px 0 #d97706;
+  color: #0f172a;
 }
 
 .rpg-btn-gold:hover:not(:disabled) {
-  filter: brightness(1.05);
+  background-color: #fcd34d;
 }
 
 .rpg-btn-gold:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.5),
-    0 1px 0 #78350f,
-    0 3px 6px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
-/* Emerald Adventure Action Button */
 .rpg-btn-emerald {
-  background: linear-gradient(180deg, #34d399 0%, #10b981 48%, #059669 100%);
-  border: 2px solid #064e3b;
+  background-color: #10b981;
+  border: 2px solid #059669;
+  box-shadow: 0 4px 0 #059669;
   color: #ffffff;
-  text-shadow: 0 1px 2px rgba(6, 78, 59, 0.8);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.5),
-    inset 0 -2px 0 rgba(6, 78, 59, 0.35),
-    0 4px 0 #064e3b,
-    0 8px 16px rgba(0, 0, 0, 0.25);
 }
 
 .rpg-btn-emerald:hover:not(:disabled) {
-  filter: brightness(1.05);
+  background-color: #34d399;
 }
 
 .rpg-btn-emerald:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 1px 0 #064e3b,
-    0 3px 6px rgba(0, 0, 0, 0.2);
+  box-shadow: none;
 }
 
-/* Carved Oak Wood Button */
 .rpg-btn-wood {
-  background: linear-gradient(180deg, #8c5833 0%, #6e4121 54%, #573117 100%);
-  border: 2px solid #2a1508;
-  color: #fdf3df;
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.65);
-  box-shadow:
-    inset 0 1.5px 0 rgba(214, 158, 110, 0.55),
-    inset 0 -2px 0 rgba(42, 21, 8, 0.45),
-    0 4px 0 #241106,
-    0 8px 16px rgba(0, 0, 0, 0.26);
+  background-color: #ffffff;
+  border: 2px solid #e2e8f0;
+  box-shadow: 0 3px 0 #cbd5e1;
+  color: #334155;
 }
 
 .rpg-btn-wood:hover:not(:disabled) {
-  background: linear-gradient(180deg, #9c643c 0%, #7c4a26 54%, #63381b 100%);
+  background-color: #f8fafc;
 }
 
 .rpg-btn-wood:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 rgba(214, 158, 110, 0.4),
-    0 1px 0 #241106,
-    0 3px 6px rgba(0, 0, 0, 0.2);
+  transform: translateY(2px);
+  box-shadow: none;
 }
 
-/* Ruby Crimson Button */
 .rpg-btn-crimson {
-  background: linear-gradient(180deg, #fb7185 0%, #e11d48 52%, #be123c 100%);
-  border: 2px solid #4c0519;
-  color: #fff1f2;
-  text-shadow: 0 1px 2px rgba(76, 5, 25, 0.75);
-  box-shadow:
-    inset 0 1.5px 0 rgba(255, 255, 255, 0.45),
-    inset 0 -2px 0 rgba(76, 5, 25, 0.35),
-    0 4px 0 #4c0519,
-    0 8px 16px rgba(0, 0, 0, 0.25);
+  background-color: #f43f5e;
+  border: 2px solid #e11d48;
+  box-shadow: 0 4px 0 #be123c;
+  color: #ffffff;
 }
 
 .rpg-btn-crimson:hover:not(:disabled) {
-  filter: brightness(1.05);
+  background-color: #fb7185;
 }
 
 .rpg-btn-crimson:active:not(:disabled) {
   transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.35),
-    0 1px 0 #4c0519;
+  box-shadow: none;
 }
 
-/* Physical Cream-Ivory Stone / Scrabble Game Tile */
 .rpg-btn-tile {
-  background: linear-gradient(180deg, #fffdf9 0%, #f9eed8 100%);
-  border: 2px solid #cbb084;
-  color: #2d190b;
-  text-shadow: none;
-  box-shadow:
-    inset 0 1.5px 0 #ffffff,
-    0 4px 0 #b59668,
-    0 6px 12px rgba(45, 25, 11, 0.12);
+  background-color: #ffffff;
+  border: 2px solid #cbd5e1;
+  box-shadow: 0 3px 0 #94a3b8;
+  color: #0f172a;
 }
 
 .rpg-btn-tile:hover:not(:disabled) {
-  border-color: #d97706;
-  background: linear-gradient(180deg, #ffffff 0%, #fef3c7 100%);
-  box-shadow:
-    inset 0 1.5px 0 #ffffff,
-    0 4px 0 #b45309,
-    0 8px 14px rgba(180, 83, 9, 0.18);
+  background-color: #f0f9ff;
+  border-color: #38bdf8;
 }
 
 .rpg-btn-tile:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 0 1px 0 #ffffff,
-    0 1px 0 #9c7c52;
+  transform: translateY(2px);
+  box-shadow: none;
 }
-
-/* ==========================================================================
-   GAMEPLAY & SCROLL ANIMATIONS
-   ========================================================================== */
 
 @keyframes rpgScrollRise {
   0% {
     opacity: 0;
-    transform: translateY(16px) scale(0.985);
+    transform: translateY(10px) scale(0.98);
   }
   100% {
     opacity: 1;
@@ -337,152 +206,19 @@
 }
 
 .animate-scroll-rise {
-  animation: rpgScrollRise 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  animation: rpgScrollRise 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 @keyframes rpgFloat {
   0%,
   100% {
-    transform: translateY(0px);
+    transform: translateY(0);
   }
   50% {
-    transform: translateY(-3px);
-  }
-}
-
-@keyframes rpgMonsterHit {
-  0% {
-    transform: translateX(0) scale(1);
-    filter: brightness(1);
-  }
-  20% {
-    transform: translateX(8px) scale(0.97);
-    filter: brightness(1.8);
-  }
-  45% {
-    transform: translateX(-7px) scale(1.01);
-  }
-  100% {
-    transform: translateX(0) scale(1);
-    filter: brightness(1);
-  }
-}
-
-@keyframes rpgMonsterAttack {
-  0% {
-    transform: translateX(0);
-  }
-  35% {
-    transform: translateX(-18px);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-
-@keyframes rpgKnightAttack {
-  0% {
-    transform: translateX(0);
-  }
-  35% {
-    transform: translateX(18px);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
-
-@keyframes rpgHurtShake {
-  0%,
-  100% {
-    transform: translateX(0);
-  }
-  25% {
-    transform: translateX(-6px);
-  }
-  50% {
-    transform: translateX(6px);
-  }
-  75% {
-    transform: translateX(-4px);
-  }
-}
-
-@keyframes rpgSlashBeam {
-  0% {
-    opacity: 0;
-    transform: rotate(-36deg) scaleX(0.3);
-  }
-  30% {
-    opacity: 1;
-    transform: rotate(-36deg) scaleX(1.1);
-  }
-  100% {
-    opacity: 0;
-    transform: rotate(-36deg) scaleX(1.25);
-  }
-}
-
-@keyframes rpgDamagePopup {
-  0% {
-    opacity: 0;
-    transform: translate(-50%, 6px);
-  }
-  25% {
-    opacity: 1;
-    transform: translate(-50%, -8px);
-  }
-  100% {
-    opacity: 0;
-    transform: translate(-50%, -32px);
+    transform: translateY(-4px);
   }
 }
 
 .animate-rpg-float {
-  animation: rpgFloat 2.8s ease-in-out infinite;
-}
-
-.animate-monster-hit {
-  animation: rpgMonsterHit 0.45s ease-out both;
-}
-
-.animate-monster-attack {
-  animation: rpgMonsterAttack 0.42s ease-out both;
-}
-
-.animate-knight-attack {
-  animation: rpgKnightAttack 0.4s ease-out both;
-}
-
-.animate-hurt-shake {
-  animation: rpgHurtShake 0.4s ease-in-out both;
-}
-
-.animate-slash-beam {
-  animation: rpgSlashBeam 0.42s ease-out forwards;
-}
-
-.animate-damage-popup {
-  animation: rpgDamagePopup 0.85s ease-out forwards;
-}
-
-.animate-boss-glow {
-  border-color: #d97706;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .animate-rpg-float,
-  .animate-scroll-rise {
-    animation: none !important;
-  }
-
-  .animate-monster-hit,
-  .animate-monster-attack,
-  .animate-knight-attack,
-  .animate-hurt-shake,
-  .animate-slash-beam,
-  .animate-damage-popup {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-  }
+  animation: rpgFloat 2.4s ease-in-out infinite;
 }

@@ -64,13 +64,13 @@ export type Pose = 'idle' | 'run' | 'jump' | 'fall' | 'attack' | 'hurt';
 
 function drawDustTrail(ctx: CanvasContext, x: number, foot: number, time: number, facing: number, air: boolean) {
   ctx.save();
-  for (let i = 0; i < 3; i++) {
-    const phase = (time * (air ? 4.5 : 6.5) + i * 0.33) % 1;
-    const size = Math.max(2, Math.round((1 - phase) * (air ? 5 : 6)));
-    const dx = -facing * (12 + phase * 24 + i * 5);
-    const dy = air ? -8 + phase * 14 + i * 3 : -2 - Math.sin(phase * Math.PI) * 8;
-    ctx.globalAlpha = (1 - phase) * (air ? 0.36 : 0.45);
-    ctx.fillStyle = air ? '#fff6cf' : '#e8d7b4';
+  for (let i = 0; i < 2; i++) {
+    const phase = (time * (air ? 4.5 : 6) + i * 0.45) % 1;
+    const size = Math.max(2, Math.round((1 - phase) * 5));
+    const dx = -facing * (12 + phase * 20 + i * 5);
+    const dy = air ? -6 + phase * 10 : -2 - Math.sin(phase * Math.PI) * 6;
+    ctx.globalAlpha = (1 - phase) * 0.35;
+    ctx.fillStyle = '#ffffff';
     ctx.fillRect(Math.round(x + dx - size / 2), Math.round(foot + dy - size), size, size);
   }
   ctx.restore();
@@ -96,7 +96,7 @@ export function knight(
       drawDustTrail(ctx, x, foot, time, facing >= 0 ? 1 : -1, air);
     }
 
-    const targetH = teacher ? 92 : 88;
+    const targetH = teacher ? 84 : 78;
     const targetW = Math.max(32, Math.round(img.naturalWidth * (targetH / img.naturalHeight)));
 
     let sx = 1;
@@ -276,9 +276,9 @@ function appendages(id: string, paint: Matrix, frame: number) {
 }
 
 export function monsterVisualHeight(size: number): number {
-  if (size >= 75) return 145; // Final stage bosses
-  if (size >= 52) return 106; // Stage minions
-  return Math.round(size * 1.85); // Title preview monsters
+  if (size >= 110) return 120; // Final stage boss
+  if (size >= 75) return 88; // Regular bay guarding monster
+  return Math.max(52, Math.round(size));
 }
 
 export function monster(

@@ -1,10 +1,9 @@
 /**
- * Browser-safe loader & hit-flash silhouette cache for the 21 extracted 16-bit world assets.
- * Gracefully returns null during SSR, Node/Vitest headless tests, or initial ~50ms network load.
+ * Browser-safe loader for crisp character & monster sprites ONLY.
+ * Background & prop PNG textures are intentionally NOT loaded or drawn
+ * so the flat-pastel 2D Mario canvas remains 100% noise-free.
  */
 
-export type WorldBgId = 'village-sky' | 'dragon-cavern' | 'royal-citadel' | 'mid-hills';
-export type WorldPropId = 'oak-tree' | 'cottage' | 'portal-arch' | 'throne-statue';
 export type WorldActorId =
   | 'teacher'
   | 'knight-1'
@@ -13,6 +12,7 @@ export type WorldActorId =
   | 'knight-4'
   | 'knight-5'
   | 'knight-6';
+
 export type WorldMonsterId =
   | 'chalk-golem'
   | 'castle-goblin'
@@ -22,16 +22,6 @@ export type WorldMonsterId =
   | 'royal-boss';
 
 const ASSET_PATHS: Record<string, string> = {
-  'bg:village-sky': '/world/bg/village-sky.png',
-  'bg:dragon-cavern': '/world/bg/dragon-cavern.png',
-  'bg:royal-citadel': '/world/bg/royal-citadel.png',
-  'bg:mid-hills': '/world/bg/mid-hills.png',
-
-  'prop:oak-tree': '/world/props/oak-tree.png',
-  'prop:cottage': '/world/props/cottage.png',
-  'prop:portal-arch': '/world/props/portal-arch.png',
-  'prop:throne-statue': '/world/props/throne-statue.png',
-
   'actor:teacher': '/world/actors/teacher.png',
   'actor:knight-1': '/world/actors/knight-1.png',
   'actor:knight-2': '/world/actors/knight-2.png',
@@ -64,8 +54,8 @@ function canUseBrowserImages(): boolean {
 
 function loadEntry(key: string): AssetEntry | null {
   if (!canUseBrowserImages()) return null;
-  let entry = imageCache.get(key);
-  if (entry) return entry;
+  const existing = imageCache.get(key);
+  if (existing) return existing;
   const src = ASSET_PATHS[key];
   if (!src) return null;
 
@@ -105,14 +95,6 @@ function getReadyImage(key: string): HTMLImageElement | null {
   return entry.ready ? entry.img : null;
 }
 
-export function getBgImage(id: WorldBgId): HTMLImageElement | null {
-  return getReadyImage('bg:' + id);
-}
-
-export function getPropImage(id: WorldPropId): HTMLImageElement | null {
-  return getReadyImage('prop:' + id);
-}
-
 export function getActorImage(avatarId: string, isTeacher = false): HTMLImageElement | null {
   if (isTeacher || avatarId === 'teacher') return getReadyImage('actor:teacher');
   const normalized = /^knight-[1-6]$/.test(avatarId) ? avatarId : 'knight-1';
@@ -124,9 +106,6 @@ export function getMonsterImage(spriteId: string): HTMLImageElement | null {
   return ASSET_PATHS[key] ? getReadyImage(key) : getReadyImage('monster:chalk-golem');
 }
 
-/**
- * Builds & caches a warm-white silhouette canvas for 16-bit hit-flash feedback.
- */
 export function getFlashSilhouette(img: HTMLImageElement): HTMLCanvasElement | null {
   if (!canUseBrowserImages() || typeof document === 'undefined') return null;
   const cached = flashCache.get(img);
@@ -142,7 +121,7 @@ export function getFlashSilhouette(img: HTMLImageElement): HTMLCanvasElement | n
   ctx.imageSmoothingEnabled = false;
   ctx.drawImage(img, 0, 0);
   ctx.globalCompositeOperation = 'source-in';
-  ctx.fillStyle = '#fff9df';
+  ctx.fillStyle = '#ffffff';
   ctx.fillRect(0, 0, w, h);
   flashCache.set(img, canvas);
   return canvas;

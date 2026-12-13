@@ -1,10 +1,9 @@
-import { bottom, center, clamp } from './physics';
-import type { CommonWorld, StageMonsterNode } from './types';
+import { center, clamp } from './physics';
+import type { CommonWorld, StageMonsterNode, StageWorldState } from './types';
 
 interface SmoothCameraState {
   x: number;
   y: number;
-  zoom: number;
   lastTimeSec: number;
   width: number;
   height: number;
@@ -12,114 +11,102 @@ interface SmoothCameraState {
 
 const camStates = new WeakMap<CommonWorld, SmoothCameraState>();
 
+function isStageWorld(world: CommonWorld): world is StageWorldState {
+  return 'bays' in world && Array.isArray((world as StageWorldState).bays);
+}
+
+/**
+ * Clean 1:1 flat-pastel Mario camera.
+ * Keeps zoom strictly at 1 so vector shapes, text, and sprites render razor-sharp
+ * and `tapStageCanvasBlock` maps CSS pixels 1:1 with world space.
+ */
 export function camera(
   world: CommonWorld,
   width: number,
   height: number,
-  foe?: StageMonsterNode,
+  _foe?: StageMonsterNode,
 ) {
+  const safeW = Math.max(1, width);
+  const safeH = Math.max(1, height);
   const p = world.player;
-  const foot = bottom(p);
-  const focus = foe ? (center(p) + center(foe)) / 2 : center(p) - world.cameraLagX;
-  const floor = foe ? Math.max(foot, bottom(foe)) : world.groundY;
+  const playerCenterX = center(p);
 
-  let targetZoom = 1;
-  let targetTop = 0;
+  // Place ground ribbon comfortably near the lower ~18% of viewport so:
+  // - [?] Answer Blocks (groundY - 172) sit in the crisp mid-lower jump zone
+  // - Sky Question Sign (y ~ 68..154) floats in calm open pastel sky above!
+  const groundScreenY =
+    safeH <= 360
+      ? Math.round(safeH * 0.8)
+      : clamp(
+          Math.round(safeH - clamp(safeH * 0.18, 76, 152)),
+          Math.min(376, safeH - 56),
+          Math.max(220, safeH - 64),
+        );
+  const targetY = Math.round(world.groundY - groundScreenY);
 
-  if (foe) {
-    // Full-screen 100dvh combat floats the parchment scroll over the lower ~42% of the viewport,
-    // so frame the Knight vs Monster duel cleanly inside the upper ~54% of the canvas.
-    const fullScreenCombat = height >= 540;
-    const arenaHeight = fullScreenCombat ? height * 0.55 : height;
+  let focusX = playerCenterX + p.facing * 24;
 
-    const playerTop = foot - 110;
-    const foeTop = bottom(foe) - (foe.isBoss ? 186 : 144);
-    const highestY = Math.min(playerTop, foeTop, p.y - 60, foe.y - 104);
-    const span = Math.max(120, floor - highestY);
-
-    const horizDist = Math.abs(center(foe) - center(p)) + 210;
-    const vertZoomCap = (arenaHeight - 28) / Math.max(1, span);
-    const horizZoomCap = (width * 0.9) / Math.max(180, horizDist);
-
-    // Gentle 1.18x cinematic duel zoom when space allows, zooming out smoothly for high jumps
-    targetZoom = clamp(Math.min(1.18, vertZoomCap, horizZoomCap), 0.45, 1.18);
-
-    const viewHeight = height / targetZoom;
-    const arenaViewH = arenaHeight / targetZoom;
-    if (fullScreenCombat) {
-      // Center the duel span cleanly inside the upper ~54% arena window
-      const bottomPad = clamp((arenaViewH - span) * 0.36, 18, 68);
-      targetTop = floor - (arenaViewH - bottomPad);
-    } else {
-      const margin = clamp(height * 0.16, 20, 72) / targetZoom;
-      const feetY = Math.max(viewHeight - margin, span + 14 / targetZoom);
-      targetTop = floor - feetY;
+  if (isStageWorld(world) && world.bays.length > 0) {
+    const bay = world.bays[clamp(world.activeBayIndex, 0, world.bays.length - 1)];
+    if (bay && !bay.completed && playerCenterX >= bay.startX - 180 && playerCenterX <= bay.endX + 40) {
+      const bayCenter = (bay.startX + 40 + bay.gateX - 40) / 2;
+      if (safeW >= 860) {
+        focusX = bayCenter * 0.56 + playerCenterX * 0.44;
+      } else {
+        focusX = playerCenterX + p.facing * 20;
+      }
     }
-    // Never clip airborne heads or overhead boss plates above top of screen
-    targetTop = Math.min(targetTop, highestY - 14 / targetZoom);
-  } else {
-    const margin = clamp(height * 0.21, 32, 136);
-    const viewHeight = height;
-    const feetY = viewHeight - margin;
-    targetTop = clamp(floor - feetY, foot - viewHeight + 24, p.y - 64);
   }
 
-  const targetViewW = width / targetZoom;
-  const targetX = clamp(
-    focus - targetViewW / 2,
-    0,
-    Math.max(0, world.worldWidth - targetViewW),
-  );
+  let targetX = focusX - safeW / 2;
+  // Guarantee player is always comfortably visible inside the viewport
+  const minPlayerMargin = Math.min(130, safeW * 0.24);
+  const maxPlayerMargin = Math.min(170, safeW * 0.28);
+  if (playerCenterX - targetX < minPlayerMargin) {
+    targetX = playerCenterX - minPlayerMargin;
+  } else if (targetX + safeW - playerCenterX < maxPlayerMargin) {
+    targetX = playerCenterX + maxPlayerMargin - safeW;
+  }
+
+  targetX = clamp(targetX, 0, Math.max(0, world.worldWidth - safeW));
 
   const prev = camStates.get(world);
   if (
     !prev ||
-    prev.width !== width ||
-    prev.height !== height ||
-    Math.abs(targetX - prev.x) > width * 0.72
+    prev.width !== safeW ||
+    prev.height !== safeH ||
+    Math.abs(targetX - prev.x) > safeW * 0.75
   ) {
     const snapped: SmoothCameraState = {
       x: targetX,
-      y: targetTop,
-      zoom: targetZoom,
+      y: targetY,
       lastTimeSec: world.timeSec,
-      width,
-      height,
+      width: safeW,
+      height: safeH,
     };
     camStates.set(world, snapped);
-    return { x: Math.round(snapped.x), y: Math.round(snapped.y), zoom: snapped.zoom };
+    return {
+      x: Math.round(targetX),
+      y: targetY,
+      zoom: 1,
+      viewW: safeW,
+      viewH: safeH,
+    };
   }
 
-  const dt = world.timeSec - prev.lastTimeSec;
-  if (Math.abs(dt) <= 1e-6) {
-    // Same-frame query (e.g. handleVillageCanvasTap): if no duel transition occurred, keep exact coords
-    if (Math.abs(targetZoom - prev.zoom) < 0.001 && !foe) {
-      prev.x = targetX;
-      prev.y = targetTop;
-      return { x: Math.round(prev.x), y: Math.round(prev.y), zoom: prev.zoom };
-    }
-  }
-
-  const stepDt = dt > 0 ? clamp(dt, 0.001, 0.1) : 0.032;
-  const blend = 1 - Math.exp(-stepDt * 8.5);
-  const nextZoom = prev.zoom + (targetZoom - prev.zoom) * blend;
-  const nextViewW = width / nextZoom;
-  const clampedTargetX = clamp(
-    focus - nextViewW / 2,
-    0,
-    Math.max(0, world.worldWidth - nextViewW),
-  );
-  const nextX = foe ? prev.x + (clampedTargetX - prev.x) * blend : clampedTargetX;
-  const nextY = prev.y + (targetTop - prev.y) * blend;
-
-  prev.x = nextX;
-  prev.y = nextY;
-  prev.zoom = nextZoom;
+  const dt = clamp(world.timeSec - prev.lastTimeSec, 0, 0.08);
   prev.lastTimeSec = world.timeSec;
+  if (dt > 0) {
+    const alpha = 1 - Math.exp(-10 * dt);
+    prev.x += (targetX - prev.x) * alpha;
+    prev.y += (targetY - prev.y) * alpha;
+  }
 
   return {
-    x: Math.round(nextX),
-    y: Math.round(nextY),
-    zoom: nextZoom,
+    x: Math.round(prev.x),
+    y: Math.round(prev.y),
+    zoom: 1,
+    viewW: safeW,
+    viewH: safeH,
   };
 }

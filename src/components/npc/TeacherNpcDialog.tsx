@@ -2,10 +2,9 @@
 
 import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Compass, Swords, Trophy, X } from 'lucide-react';
+import { Crown, Play, Sparkles, X } from 'lucide-react';
 import { DEFAULT_NPC_NAME, NPC_TEACHER_SPRITE } from '@/lib/constants';
 import { playClick } from '@/lib/sound-8bit';
-import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 
 export const TUTORIAL_STORAGE_KEY = 'pt_seen_tutorial';
 
@@ -80,9 +79,9 @@ export function NpcSpeechBox({
 }: NpcSpeechBoxProps) {
   return (
     <div
-      className={`flex items-start gap-3 rounded-xl border-2 border-[#d4b483] bg-[#fffaf0] p-3.5 text-[#2d190b] shadow-[inset_0_1px_0_#ffffff,0_3px_0_#b59668] ${className}`}
+      className={`flex items-start gap-3 rounded-2xl border-2 border-sky-200 bg-[#fffdf8] p-3.5 text-slate-800 shadow-[0_4px_0_#cbd5e1] ${className}`}
     >
-      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#854d0e] bg-gradient-to-b from-[#fef3c7] to-[#fde68a] p-1 shadow-[0_2px_0_#713f12]">
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-amber-200 bg-amber-50 p-1">
         <TeacherPortrait
           npcSpriteUrl={npcSpriteUrl}
           npcName={npcName}
@@ -90,8 +89,8 @@ export function NpcSpeechBox({
         />
       </div>
       <div className="min-w-0 flex-1 text-left">
-        <p className="text-xs font-extrabold text-[#9a3412]">{npcName}</p>
-        <div className="mt-0.5 text-sm leading-relaxed font-semibold text-[#3d2310]">
+        <p className="text-xs font-extrabold text-sky-700">{npcName}</p>
+        <div className="mt-0.5 text-sm leading-relaxed font-semibold text-slate-700">
           {children}
         </div>
       </div>
@@ -122,7 +121,8 @@ export function TeacherNpcDialog({
   useEffect(() => {
     if (!open) return;
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      if (e.key === 'Escape' || e.key === 'Enter') {
+        e.preventDefault();
         handleFinish();
       }
     };
@@ -141,17 +141,15 @@ export function TeacherNpcDialog({
       aria-modal="true"
       aria-labelledby="npc-tutorial-title"
       onClick={handleFinish}
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#1a0f07]/70 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-900/40 p-4 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="animate-scroll-rise flex max-h-[90dvh] w-full max-w-md flex-col"
+        className="animate-scroll-rise w-full max-w-md rounded-2xl border-2 border-sky-200 bg-white p-5 shadow-[0_8px_0_rgba(14,165,233,0.2)] sm:p-6"
       >
-        {/* Carved Walnut-Oak Header Banner */}
-        <div className="rpg-wood relative z-20 mx-auto -mb-3 flex w-[92%] items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
-          <BrassCornerPins />
+        <div className="flex items-center justify-between gap-3">
           <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#eab308] bg-gradient-to-b from-[#fef3c7] to-[#fde68a] p-0.5 shadow-inner">
+            <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-amber-200 bg-amber-50 p-1">
               <TeacherPortrait
                 npcSpriteUrl={npcSpriteUrl}
                 npcName={npcName}
@@ -161,13 +159,13 @@ export function TeacherNpcDialog({
             <div className="min-w-0">
               <h2
                 id="npc-tutorial-title"
-                className="truncate text-base font-extrabold text-[#fffbeb]"
+                className="truncate text-base font-extrabold text-slate-900 sm:text-lg"
               >
-                Cẩm nang hiệp sĩ
+                Cách chơi siêu tốc
               </h2>
-              <p className="truncate text-xs font-bold text-[#fcd34d]">
+              <p className="truncate text-xs font-bold text-sky-600">
                 {playerName
-                  ? `${npcName} chào ${playerName}`
+                  ? `${npcName} hướng dẫn ${playerName}`
                   : `Hướng dẫn từ ${npcName}`}
               </p>
             </div>
@@ -180,79 +178,71 @@ export function TeacherNpcDialog({
               handleFinish();
             }}
             aria-label="Đóng"
-            className="rpg-btn-wood inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl"
+            className="inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-xl border-2 border-slate-200 bg-white text-slate-600 shadow-[0_3px_0_#cbd5e1] transition hover:bg-slate-50 active:translate-y-[2px] active:shadow-none"
           >
-            <X className="h-4 w-4 text-[#fdf3df]" strokeWidth={2.4} />
+            <X className="h-4 w-4" strokeWidth={2.4} />
           </button>
         </div>
 
-        {/* Warm Cream Adventure Parchment Body */}
-        <div className="rpg-parchment overflow-y-auto rounded-2xl px-5 pt-6 pb-5 text-[#2d190b]">
-          <BrassCornerPins />
-
-          <div className="space-y-2.5 text-sm leading-relaxed">
-            <div className="flex items-start gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-3">
-              <Compass
-                className="mt-0.5 h-5 w-5 shrink-0 text-[#b45309]"
-                strokeWidth={2.3}
-              />
-              <div>
-                <p className="font-extrabold text-[#2d190b]">
-                  1. Khám phá ngôi làng
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed font-semibold text-[#5a3d24] sm:text-sm">
-                  Dùng phím A/D hoặc Mũi tên để chạy, Space để nhảy và phím E
-                  (hoặc chạm cổng) để tiến vào từng ải.
-                </p>
-              </div>
+        <div className="mt-4 space-y-2.5 text-sm">
+          <div className="flex items-start gap-3 rounded-xl border-2 border-sky-100 bg-[#fffdf8] p-3">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-sky-100 text-sky-700">
+              <Play className="h-4 w-4 fill-current" strokeWidth={2.2} />
             </div>
-
-            <div className="flex items-start gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-3">
-              <Swords
-                className="mt-0.5 h-5 w-5 shrink-0 text-[#059669]"
-                strokeWidth={2.3}
-              />
-              <div>
-                <p className="font-extrabold text-[#2d190b]">
-                  2. Giao chiến quái vật
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed font-semibold text-[#5a3d24] sm:text-sm">
-                  Trả lời đúng câu hỏi Tiếng Anh 6 (trắc nghiệm, ghép chữ, xếp
-                  câu) để tung kiếm. Mỗi ải có 5 tim và Cô Giáo AI luôn sẵn sàng
-                  gợi ý khi em làm sai.
-                </p>
-              </div>
-            </div>
-
-            <div className="flex items-start gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-3">
-              <Trophy
-                className="mt-0.5 h-5 w-5 shrink-0 text-[#d97706]"
-                strokeWidth={2.3}
-              />
-              <div>
-                <p className="font-extrabold text-[#2d190b]">
-                  3. Kỷ lục & Bảng vàng Phong Thần
-                </p>
-                <p className="mt-0.5 text-xs leading-relaxed font-semibold text-[#5a3d24] sm:text-sm">
-                  Vương quốc lưu kỷ lục cao nhất ở mỗi ải. Em có thể luyện lại
-                  bất cứ lúc nào để vươn lên ngôi Quốc Vương!
-                </p>
-              </div>
+            <div>
+              <p className="font-extrabold text-slate-900">
+                1. Chọn ải trên bản đồ
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed font-semibold text-slate-600 sm:text-sm">
+                Chạm vào 1 vùng đất (hoặc nhấn phím số 1 – 6) để vào ngay đường
+                chạy cỏ phẳng sạch mắt.
+              </p>
             </div>
           </div>
 
-          <div className="mt-4 flex justify-end">
-            <button
-              type="button"
-              onClick={() => {
-                playClick();
-                handleFinish();
-              }}
-              className="rpg-btn-emerald h-10 cursor-pointer rounded-xl px-5 text-sm font-extrabold"
-            >
-              Đã hiểu, lên đường!
-            </button>
+          <div className="flex items-start gap-3 rounded-xl border-2 border-emerald-100 bg-[#fffdf8] p-3">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-emerald-100 text-emerald-700">
+              <Sparkles className="h-4 w-4" strokeWidth={2.3} />
+            </div>
+            <div>
+              <p className="font-extrabold text-slate-900">
+                2. Nhảy húc khối [?] hạ quái
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed font-semibold text-slate-600 sm:text-sm">
+                Đọc câu hỏi trên bầu trời, dùng phím Trái/Phải chạy tới dưới
+                khối [?] mang đáp án đúng rồi nhấn Space (hoặc Mũi tên lên) nhảy
+                húc gạch bắn hạ quái! Nhấn R để nghe đọc, H để hỏi Cô Giáo AI.
+              </p>
+            </div>
           </div>
+
+          <div className="flex items-start gap-3 rounded-xl border-2 border-amber-100 bg-[#fffdf8] p-3">
+            <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-amber-100 text-amber-700">
+              <Crown className="h-4 w-4" strokeWidth={2.3} />
+            </div>
+            <div>
+              <p className="font-extrabold text-slate-900">
+                3. Qua 10 câu chạm Cờ Đích
+              </p>
+              <p className="mt-0.5 text-xs leading-relaxed font-semibold text-slate-600 sm:text-sm">
+                Chạm Cờ Đích cuối màn để lưu kỷ lục cao nhất và vươn lên ngôi
+                Quốc Vương toàn trường!
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-5 flex justify-end">
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              handleFinish();
+            }}
+            className="inline-flex h-11 cursor-pointer items-center justify-center rounded-xl border-2 border-emerald-600 bg-emerald-500 px-5 text-sm font-extrabold text-white shadow-[0_4px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[3px] active:shadow-none"
+          >
+            Sẵn sàng chơi ngay!
+          </button>
         </div>
       </div>
     </div>,

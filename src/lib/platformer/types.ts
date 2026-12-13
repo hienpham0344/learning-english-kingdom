@@ -5,7 +5,7 @@ export interface PlatformerInput {
   right: boolean;
   jumpHeld: boolean;
   jumpJustPressed: boolean;
-  interactJustPressed: boolean;
+  interactJustPressed?: boolean;
 }
 
 export type BiomeThemeId =
@@ -17,7 +17,14 @@ export type BiomeThemeId =
   | 'lightning_tower'
   | 'royal_citadel';
 
-export interface StageMonsterNode {
+export interface Box {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+export interface StageMonsterNode extends Box {
   id: string;
   name: string;
   spriteId: string;
@@ -26,11 +33,80 @@ export interface StageMonsterNode {
   currentHp: number;
   maxHp: number;
   defeated: boolean;
+  gateX: number;
+}
+
+export interface AnswerBlock extends Box {
+  id: string;
+  bayIndex: number;
+  optionIndex: number;
+  badge: string;
+  label: string;
+  value: string;
+  isCorrect: boolean;
+  orderIndex?: number;
+  lockedOrder: number | null;
+  state: 'active' | 'correct' | 'wrong';
+  wrongTried: boolean;
+  wrongTriedAtStep: number;
+  wrongFlashTimer: number;
+  bumpTimer: number;
+}
+
+export interface Monster extends StageMonsterNode {
+  homeX: number;
+  hurtTimer: number;
+  counterAttackTimer: number;
+}
+
+export interface QuestionBay {
+  index: number;
+  question: QuestionItem;
+  startX: number;
+  endX: number;
+  gateX: number;
+  gateOpenProgress: number;
+  blocks: AnswerBlock[];
+  monster: Monster;
+  completed: boolean;
+  hadWrongAttempt: boolean;
+  wordOrderChunks: string[];
+  wordOrderStep: number;
+}
+
+export interface StarProjectile {
+  id: string;
+  bayIndex: number;
   x: number;
   y: number;
-  width: number;
-  height: number;
-  gateX: number;
+  startX: number;
+  startY: number;
+  targetX: number;
+  targetY: number;
+  progress: number;
+  active: boolean;
+}
+
+export interface StepAnswerEvent {
+  bayIndex: number;
+  questionIndex: number;
+  question: QuestionItem;
+  blockId: string;
+  submittedAnswer: string;
+  isCorrect: boolean;
+  firstTryCorrect: boolean;
+  bayCompleted: boolean;
+}
+
+export interface StageStepEvents {
+  answerEvents: StepAnswerEvent[];
+  activeBayIndex: number;
+  currentQuestion: QuestionItem | null;
+  clearedBaysCount: number;
+  activeMonster: StageMonsterNode | null;
+  reachedGoalFlag: boolean;
+  coinsCollectedDelta: number;
+  progressRatio: number;
 }
 
 export interface VillageStepEvents {
@@ -41,20 +117,6 @@ export interface VillageStepEvents {
   triggeredTeacherNpc: boolean;
   triggeredLeaderboard: boolean;
   coinsCollectedDelta: number;
-}
-
-export interface StageStepEvents {
-  activeMonster: StageMonsterNode | null;
-  reachedGoalFlag: boolean;
-  coinsCollectedDelta: number;
-  progressRatio: number;
-}
-
-export interface Box {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
 }
 
 export interface Platform extends Box {
@@ -76,12 +138,6 @@ export interface Player extends Box {
   hurtTimer: number;
 }
 
-export interface Monster extends StageMonsterNode {
-  homeX: number;
-  hurtTimer: number;
-  counterAttackTimer: number;
-}
-
 export interface CommonWorld {
   playerAvatarId: string;
   playerName: string;
@@ -94,7 +150,12 @@ export interface CommonWorld {
   mushrooms: (Box & { bounceTimer: number })[];
   coins: { x: number; y: number; collected: boolean }[];
   particles: {
-    x: number; y: number; vx: number; vy: number; color: string; life: number;
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    color: string;
+    life: number;
     kind: 'spark' | 'coin' | 'star' | 'wing';
   }[];
   floatingTexts: { x: number; y: number; text: string; color: string; life: number }[];
@@ -114,6 +175,11 @@ export interface StageWorldState extends CommonWorld {
   stage: StageSummary;
   questions: QuestionItem[];
   theme: BiomeThemeId;
+  bays: QuestionBay[];
+  activeBayIndex: number;
+  autoBonkBlockId: string | null;
+  projectiles: StarProjectile[];
+  flagSlideProgress: number;
   monsters: Monster[];
   engagedMonsterId: string | null;
   goalFlag: Box;
