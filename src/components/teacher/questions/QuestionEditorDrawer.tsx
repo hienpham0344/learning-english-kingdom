@@ -14,12 +14,9 @@ import { normalizeEnglishAnswer } from '@/lib/ranking';
 import type { QuestionItem, QuestionType, StageSummary } from '@/types/kingdom';
 import {
   QUESTION_TYPES,
-  deleteQuestion,
   getQuestionTypeBadgeVariant,
   getQuestionTypeLabelVi,
-  parseApiError,
   postStageAction,
-  type ImportQuestionsResponse,
   type QuestionBankActions,
 } from '../types';
 
@@ -75,9 +72,6 @@ export function QuestionEditorDrawer({
       }
     } else if (type === 'word_order') {
       if (!/\S+\s+\S+/.test(correctAnswer)) return setError('Câu sắp xếp cần ít nhất hai từ.');
-      if (question?.questionType === type && question.correctAnswer === correctAnswer) {
-        options = question.options ?? null;
-      }
     }
 
     const payload = {
@@ -93,57 +87,20 @@ export function QuestionEditorDrawer({
     setSaving(true);
     setError('');
     try {
-      let inserted: QuestionItem | undefined;
-      // add_question ignores grouped word tokens. JSON import preserves these on edits.
-      if (type === 'word_order' && options?.length && !stage.isRoyalArena) {
-        const res = await fetch('/api/teacher/import', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ stageId: stage.id, rawText: JSON.stringify([payload]) }),
-        });
-        if (!res.ok) throw new Error(await parseApiError(res, 'Không thể lưu câu hỏi.'));
-        inserted = ((await res.json()) as ImportQuestionsResponse).questions[0];
-      } else {
-        const res = await postStageAction(
-          {
-            action: 'add_question',
-            stageId: stage.id,
-            question: payload,
-            ...payload,
-          },
-          'Không thể lưu câu hỏi.',
-        );
-        inserted = ((await res.json()) as { question: QuestionItem }).question;
-      }
-
-      // The stages API has no in-place update. Never remove the original before a verified insert.
-      if (question) {
-        if (!inserted?.id || inserted.id === question.id || inserted.stageId !== question.stageId) {
-          await onRefreshStages();
-          onClose();
-          onNotify(
-            'error',
-            'Chưa xác minh được bản mới. Bản cũ được giữ lại, hãy kiểm tra danh sách.',
-          );
-          return;
-        }
-        try {
-          await deleteQuestion(question.id);
-        } catch {
-          await onRefreshStages();
-          onClose();
-          onNotify(
-            'error',
-            'Đã lưu bản mới nhưng chưa xác nhận được việc xóa bản cũ. Hãy kiểm tra trước khi lưu lại.',
-          );
-          return;
-        }
-      }
+      await postStageAction(
+        {
+          action: question?.id ? 'update_question' : 'add_question',
+          stageId: stage.id,
+          questionId: question?.id,
+          question: payload,
+        },
+        'Không thể lưu câu hỏi.',
+      );
       await onRefreshStages();
       onClose();
       onNotify(
         'success',
-        question ? 'Đã thay thế câu hỏi trong ải.' : 'Đã thêm câu hỏi mới vào ải.',
+        question?.id ? 'Đã cập nhật câu hỏi trong ải.' : 'Đã thêm câu hỏi mới vào ải.',
       );
     } catch (err) {
       setError(
@@ -178,7 +135,7 @@ export function QuestionEditorDrawer({
               Hủy
             </PixelButton>
             <PixelButton type="submit" form="question-editor" variant="gold" disabled={saving}>
-              {saving ? 'Đang lưu…' : question ? 'Lưu và thay thế' : 'Lưu câu hỏi'}
+              {saving ? 'Đang lưu…' : question ? 'Lưu thay đổi' : 'Lưu câu hỏi'}
             </PixelButton>
           </div>
         </>
@@ -192,12 +149,6 @@ export function QuestionEditorDrawer({
             </PixelBadge>
             <strong className="wrap-anywhere">{stage.title}</strong>
           </div>
-          {question && (
-            <p>
-              Lưu sẽ tạo câu hỏi mới ở cuối danh sách rồi xóa bản cũ cùng các lời giải AI đã lưu cho
-              bản đó.
-            </p>
-          )}
           <div className="grid gap-3 @[520px]:grid-cols-2">
             <PixelField label="Dạng câu hỏi" htmlFor="question-type">
               <PixelSelect

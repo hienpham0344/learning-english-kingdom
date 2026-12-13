@@ -282,11 +282,13 @@ export function SideScrollerLevel({
   const [finalResult, setFinalResult] = useState<BattleCompleteResponse | null>(
     null,
   );
-  const [syncError, setSyncError] = useState<string | null>(null);
   const [pendingSync, setPendingSync] = useState<{
     finalHearts: number;
     isVictory: boolean;
+    retrying: boolean;
   } | null>(null);
+  const retryingSync = pendingSync?.retrying ?? false;
+  const closeResult = pendingSync || retryingSync ? undefined : onExitToMap;
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -484,7 +486,6 @@ export function SideScrollerLevel({
       setFeedbackToast(null);
       syncBayHud(world, 0);
       setFinalResult(null);
-      setSyncError(null);
       setPendingSync(null);
       setRunStatus('playing');
       runStatusRef.current = 'playing';
@@ -544,13 +545,18 @@ export function SideScrollerLevel({
 
   const submitRunCompletion = useCallback(
     async (finalHearts: number, isVictory: boolean) => {
+      if (pendingSync?.retrying) return;
       battleAbortRef.current?.abort();
       const controller = new AbortController();
       battleAbortRef.current = controller;
 
-      setRunStatus('submitting_result');
-      runStatusRef.current = 'submitting_result';
-      setSyncError(null);
+      if (pendingSync) {
+        // Keep the result dialog mounted while saving again.
+        setPendingSync({ ...pendingSync, retrying: true });
+      } else {
+        setRunStatus('submitting_result');
+        runStatusRef.current = 'submitting_result';
+      }
 
       const answers = Array.from(answersMapRef.current.values());
       const finalMaxCombo = maxComboRef.current;
@@ -610,7 +616,6 @@ export function SideScrollerLevel({
         if (!mountedRef.current || controller.signal.aborted) return;
 
         setPendingSync(null);
-        setSyncError(null);
         onBattleSynced(stage.id, result);
         setFinalResult(result);
 
@@ -628,10 +633,7 @@ export function SideScrollerLevel({
         }
 
         const fallback = buildFallbackResult();
-        setPendingSync({ finalHearts, isVictory });
-        setSyncError(
-          'Mạng chập chờn — điểm vừa chơi chưa kịp lưu lên máy chủ. Em bấm "Lưu lại điểm" nhé!',
-        );
+        setPendingSync({ finalHearts, isVictory, retrying: false });
         setFinalResult(fallback);
         const nextStatus: RunStatus =
           isVictory && fallback.cleared ? 'victory' : 'defeat';
@@ -646,6 +648,7 @@ export function SideScrollerLevel({
       player.position,
       player.playerToken,
       onBattleSynced,
+      pendingSync,
     ],
   );
 
@@ -794,7 +797,8 @@ export function SideScrollerLevel({
         }
         return;
       }
-      if (isModalOpenRef.current) return;
+      // An unsaved result requires an explicit choice in the dialog.
+      if (isModalOpenRef.current || pendingSync) return;
 
       // Let a focused result action handle its own Enter/Space activation.
       if (
@@ -934,6 +938,7 @@ export function SideScrollerLevel({
     handleSpeakCurrentQuestion,
     onExitToMap,
     onNextStage,
+    pendingSync,
   ]);
 
   // Keep the RAF clock current while dialogs pause the simulation.
@@ -1263,16 +1268,17 @@ export function SideScrollerLevel({
     player.avatarUrl || getAvatarSpriteUrl(player.avatarId);
   const guardianSprite = getMonsterSpriteUrl(stage.monsterSprite);
 
-  const syncNotice = syncError && pendingSync && (
+  const syncNotice = pendingSync && (
     <div role="alert" className="mt-3 border-2 border-[#b45309] bg-[#fef3c7] p-2.5 text-sm font-bold text-[#78350f]">
-      <p>{syncError}</p>
+      <p>Điểm chưa được lưu. Nếu rời ải hoặc chơi lại, em sẽ mất điểm lượt này.</p>
       <PixelButton
         variant="gold"
         size="sm"
         className="mt-2"
+        disabled={retryingSync}
         onClick={() => submitRunCompletion(pendingSync.finalHearts, pendingSync.isVictory)}
       >
-        Lưu lại điểm
+        {retryingSync ? 'Đang lưu điểm…' : 'Lưu lại điểm'}
       </PixelButton>
     </div>
   );
@@ -1352,6 +1358,7 @@ export function SideScrollerLevel({
                 type="button"
                 aria-label="Thoát về bản đồ"
                 title="Thoát về bản đồ"
+                disabled={runStatus === 'submitting_result' || retryingSync}
                 onClick={() => {
                   if (runStatusRef.current === 'dying') worldRef.current = null;
                   playClick();
@@ -1555,7 +1562,8 @@ export function SideScrollerLevel({
       {runStatus === 'defeat' && (
         <ModalShell
           open
-          onClose={onExitToMap}
+          onClose={closeResult}
+          closeOnBackdrop={!pendingSync && !retryingSync}
           size="md"
           variant="parchment"
           eyebrow={stage.title}
@@ -1569,11 +1577,11 @@ export function SideScrollerLevel({
           closeLabel="Về bản đồ"
           footer={
             <div className="grid grid-cols-2 gap-2">
-              <PixelButton silent variant="gold" onClick={handleRetryStage} className="px-2!">
+              <PixelButton silent variant="gold" disabled={retryingSync} onClick={handleRetryStage} className="px-2!">
                 <PixelRetryIcon /> Phục Chiến
-                <kbd className="hidden text-xs sm:inline">[Enter]</kbd>
+                {!pendingSync && <kbd className="hidden text-xs sm:inline">[Enter]</kbd>}
               </PixelButton>
-              <PixelButton variant="wood" onClick={onExitToMap} className="px-2!">
+              <PixelButton variant="wood" disabled={retryingSync} onClick={onExitToMap} className="px-2!">
                 <PixelMapSignIcon /> Rút Về Bản Đồ
               </PixelButton>
             </div>
@@ -1681,7 +1689,8 @@ export function SideScrollerLevel({
       {runStatus === 'victory' && finalResult && (
         <ModalShell
           open
-          onClose={onExitToMap}
+          onClose={closeResult}
+          closeOnBackdrop={!pendingSync && !retryingSync}
           size="md"
           variant="parchment"
           eyebrow={stage.title}
@@ -1692,30 +1701,37 @@ export function SideScrollerLevel({
               <PixelButton
                 variant="gold"
                 className="w-full"
+                disabled={retryingSync}
                 onClick={onNextStage ?? onExitToMap}
               >
                 <Play size={16} className="shrink-0" />
                 <span className="min-w-0 wrap-anywhere">
                   {nextStageTitle ? `Ải Tiếp Theo: ${nextStageTitle}` : 'Về Bản Đồ Vương Quốc'}
                 </span>
-                <kbd className="hidden text-xs sm:inline">[Enter]</kbd>
+                {!pendingSync && <kbd className="hidden text-xs sm:inline">[Enter]</kbd>}
               </PixelButton>
               <div className={`grid gap-2 ${nextStageTitle ? 'grid-cols-3' : 'grid-cols-2'}`}>
-                <PixelButton silent variant="tile" size="sm" className="min-h-11 px-1!" onClick={handleRetryStage}>
+                <PixelButton silent variant="tile" size="sm" className="min-h-11 px-1!" disabled={retryingSync} onClick={handleRetryStage}>
                   <PixelRetryIcon /> Chơi Lại
                 </PixelButton>
                 {nextStageTitle && (
-                  <PixelButton variant="tile" size="sm" className="min-h-11 px-1!" onClick={onExitToMap}>
+                  <PixelButton variant="tile" size="sm" className="min-h-11 px-1!" disabled={retryingSync} onClick={onExitToMap}>
                     <PixelMapSignIcon /> Bản Đồ
                   </PixelButton>
                 )}
-                <Link
-                  href="/leaderboard"
-                  onClick={() => playClick()}
-                  className="rpg-btn-royal inline-flex min-h-11 items-center justify-center gap-1 rounded-[2px] px-1 text-center font-heading text-[13px] font-extrabold"
-                >
-                  <Trophy size={16} className="shrink-0" /> Xếp Hạng
-                </Link>
+                {retryingSync ? (
+                  <PixelButton variant="royal" size="sm" className="min-h-11 px-1!" disabled>
+                    <Trophy size={16} className="shrink-0" /> Xếp Hạng
+                  </PixelButton>
+                ) : (
+                  <Link
+                    href="/leaderboard"
+                    onClick={() => playClick()}
+                    className="rpg-btn-royal inline-flex min-h-11 items-center justify-center gap-1 rounded-[2px] px-1 text-center font-heading text-[13px] font-extrabold"
+                  >
+                    <Trophy size={16} className="shrink-0" /> Xếp Hạng
+                  </Link>
+                )}
               </div>
             </div>
           }

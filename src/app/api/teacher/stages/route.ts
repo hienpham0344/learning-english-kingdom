@@ -18,6 +18,9 @@ import type {
 
 export const dynamic = 'force-dynamic';
 
+const UUID_REGEX =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
 export async function GET(request: NextRequest) {
   const authError = await requireTeacherAuth(request);
   if (authError) {
@@ -214,14 +217,14 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ stage });
     }
 
-    if (action === 'add_question') {
+    if (action === 'add_question' || action === 'update_question') {
       const stageId = String(body.stageId ?? '').trim();
       const qInput =
         body.question && typeof body.question === 'object'
           ? (body.question as Record<string, unknown>)
           : body;
 
-      if (!stageId) {
+      if (action === 'add_question' && !stageId) {
         return NextResponse.json(
           { error: 'Thiếu mã ải (stageId) để thêm câu hỏi.' },
           { status: 400 },
@@ -257,19 +260,51 @@ export async function POST(request: NextRequest) {
         options = rawOpts;
       }
 
-      const ttsText =
-        qInput.ttsText !== undefined && String(qInput.ttsText).trim()
-          ? String(qInput.ttsText).trim()
-          : correctAnswer;
-
+      const ttsText = String(qInput.ttsText ?? '').trim() || correctAnswer;
       const explanationVi =
-        qInput.explanationVi !== undefined &&
-        String(qInput.explanationVi).trim()
-          ? String(qInput.explanationVi).trim()
-          : `Đáp án đúng là "${correctAnswer}".`;
+        String(qInput.explanationVi ?? '').trim() || `Đáp án đúng là "${correctAnswer}".`;
 
       const points = Math.max(10, Number(qInput.points ?? 100) || 100);
       const optionsJson = options ? JSON.stringify(options) : null;
+
+      if (action === 'update_question') {
+        const questionId = String(body.questionId ?? qInput.id ?? '').trim();
+        if (!UUID_REGEX.test(questionId)) {
+          return NextResponse.json(
+            { error: 'Mã câu hỏi (questionId) không hợp lệ.' },
+            { status: 400 },
+          );
+        }
+
+        // Cached explanations are keyed by UUID and can refer to the old answer.
+        const updated = await sql`
+          WITH updated_question AS (
+            UPDATE questions
+            SET question_type = ${questionType},
+                prompt = ${prompt},
+                tts_text = ${ttsText},
+                options = ${optionsJson}::jsonb,
+                correct_answer = ${correctAnswer},
+                explanation_vi = ${explanationVi},
+                points = ${points}
+            WHERE id = ${questionId}::uuid
+              AND (${stageId}::text = '' OR stage_id = ${stageId})
+            RETURNING *
+          ), cleared_cache AS (
+            DELETE FROM ai_explanation_cache
+            WHERE question_id IN (SELECT id FROM updated_question)
+          )
+          SELECT * FROM updated_question
+        `;
+        if (updated.length === 0) {
+          return NextResponse.json(
+            { error: 'Không tìm thấy câu hỏi cần cập nhật.' },
+            { status: 404 },
+          );
+        }
+        const question = mapQuestionRow(updated[0] as Record<string, unknown>, false);
+        return NextResponse.json({ ok: true, question });
+      }
 
       const inserted = await sql`
         INSERT INTO questions (
@@ -299,7 +334,7 @@ export async function POST(request: NextRequest) {
         inserted[0] as Record<string, unknown>,
         false,
       );
-      return NextResponse.json({ question });
+      return NextResponse.json({ ok: true, question });
     }
 
     if (action === 'delete_question') {

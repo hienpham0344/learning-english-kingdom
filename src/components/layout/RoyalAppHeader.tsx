@@ -32,6 +32,10 @@ const POSITIONS: Record<RoyalAppHeaderPosition, string> = {
   static: 'relative z-30',
 };
 
+function isMenuAction(target: EventTarget) {
+  return target instanceof Element && target.closest('button:enabled, a[href]');
+}
+
 function MobileMenu({
   sessionBadge,
   overflowActions,
@@ -109,7 +113,23 @@ function MobileMenu({
           className="absolute right-3 top-[calc(100%+0.375rem)] z-50 w-[min(19rem,calc(100vw-1.5rem))] max-h-[calc(100dvh-var(--hud-height)-1.125rem)] overflow-y-auto overscroll-contain p-3 shadow-2xl"
         >
           {sessionBadge && <div className="mb-2 sm:hidden">{sessionBadge}</div>}
-          <div className="flex flex-col gap-2 [&>*]:w-full">{overflowActions}</div>
+          <div
+            className="flex flex-col gap-2 [&>*]:w-full"
+            onClickCapture={(event) => {
+              if (!isMenuAction(event.target)) return;
+              // A dialog opened by the action should restore focus to the persistent toggle.
+              const toggle = toggleRef.current;
+              if (toggle?.isConnected && toggle.getClientRects().length) {
+                toggle.focus({ preventScroll: true });
+              }
+            }}
+            onClick={(event) => {
+              // Keep the item mounted until its own click handler has run.
+              if (isMenuAction(event.target)) setOpen(false);
+            }}
+          >
+            {overflowActions}
+          </div>
         </PixelFrame>
       )}
     </div>

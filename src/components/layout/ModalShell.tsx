@@ -17,6 +17,7 @@ export type ModalShellSize = 'sm' | 'md' | 'lg' | 'xl';
 export interface ModalShellProps {
   open: boolean;
   onClose?: () => void;
+  closeOnBackdrop?: boolean;
   title: ReactNode;
   eyebrow?: ReactNode;
   icon?: ReactNode;
@@ -44,6 +45,7 @@ let previousOverflow = '';
 export function ModalShell({
   open,
   onClose,
+  closeOnBackdrop = true,
   title,
   eyebrow,
   icon,
@@ -80,8 +82,12 @@ export function ModalShell({
       const wasTop = openDialogs.at(-1) === heading;
       openDialogs.splice(openDialogs.indexOf(heading), 1);
       if (openDialogs.length === 0) document.body.style.overflow = previousOverflow;
-      if (wasTop && previousFocus instanceof HTMLElement && previousFocus.isConnected) {
-        previousFocus.focus({ preventScroll: true });
+      if (wasTop) {
+        const restoreTarget =
+          previousFocus instanceof HTMLElement && previousFocus.isConnected
+            ? previousFocus
+            : openDialogs.at(-1);
+        if (restoreTarget?.isConnected) restoreTarget.focus({ preventScroll: true });
       }
     };
   }, [open, portalTarget]);
@@ -138,7 +144,7 @@ export function ModalShell({
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#0e0603]/80 p-3 sm:p-4"
       onKeyDown={containFocus}
       onClick={(event) => {
-        if (event.target === event.currentTarget) onClose?.();
+        if (closeOnBackdrop && event.target === event.currentTarget) onClose?.();
       }}
     >
       <PixelFrame

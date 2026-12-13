@@ -12,6 +12,7 @@ import {
   PixelTextarea,
 } from '@/components/pixel/PixelFrame';
 import { parseImportedQuestions } from '@/lib/import-parser';
+import { normalizeEnglishAnswer } from '@/lib/ranking';
 import type { ImportQuestionsRequest, MonsterSpriteId } from '@/types/kingdom';
 import {
   getQuestionTypeBadgeVariant,
@@ -59,8 +60,21 @@ const SAMPLES = [
   },
 ];
 
+function normalizeImportHeader(line: string) {
+  const [prompt, answer] = line.split(/[,;\t]/, 2).map(normalizeEnglishAnswer);
+  if (
+    !answer ||
+    !/^(prompt|question|cau[ _]hoi|english(?:[ _]word)?|word|tu[ _]vung|vocabulary)$/.test(prompt)
+  ) {
+    return null;
+  }
+  // Let the shared parser check the second column and distinguish headers from vocabulary.
+  const normalized = line.replaceAll('_', ' ').replace(/\bcorrect answer\b/i, 'correct_answer');
+  return parseImportedQuestions(normalized).length === 0 ? normalized : null;
+}
+
 function validateImport(rawText: string) {
-  const text = rawText.trim();
+  let text = rawText.trim();
   const errors: string[] = [];
   if (!text) return { questions: [], errors };
   // Use the server's parser on the whole document to retain context-dependent distractors.
@@ -108,21 +122,21 @@ function validateImport(rawText: string) {
       let first = true;
       lines.forEach((line, i) => {
         if (!line.trim() || line.trimStart().startsWith('#')) return;
-        const header =
-          first &&
-          /^(prompt|question|câu hỏi|english(?:[_ ]word)?|word|từ vựng|vocabulary)\s*[,;\t]/i.test(
-            line.trim(),
-          );
-        if (!header && !parseImportedQuestions(line).length)
-          errors.push(`Dòng ${i + 1} cần đủ hai cột hoặc một cặp từ và nghĩa.`);
+        const header = first ? normalizeImportHeader(line) : null;
         first = false;
+        if (header !== null) {
+          lines[i] = header;
+          text = lines.join('\n').trim();
+        } else if (!parseImportedQuestions(line).length) {
+          errors.push(`Dòng ${i + 1} cần đủ hai cột hoặc một cặp từ và nghĩa.`);
+        }
       });
     }
   }
   const questions = parseImportedQuestions(text);
   if (!questions.length && !errors.length)
     errors.push('Chưa nhận diện được câu hỏi. Hãy kiểm tra lại theo mẫu.');
-  return { questions, errors };
+  return { questions, errors, importText: text };
 }
 
 interface BulkImportProps extends QuestionBankActions {
@@ -156,7 +170,7 @@ export function BulkQuestionImportModal({
   const [reading, setReading] = useState(false);
   const [isImporting, setIsImporting] = useState(false);
   const [error, setError] = useState('');
-  const { questions, errors } = useMemo(() => validateImport(rawText), [rawText]);
+  const { questions, errors, importText } = useMemo(() => validateImport(rawText), [rawText]);
   const busy = reading || isImporting;
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
@@ -176,7 +190,7 @@ export function BulkQuestionImportModal({
 
   async function submit(event: FormEvent) {
     event.preventDefault();
-    if (busy || !questions.length || errors.length) return;
+    if (busy || !importText || !questions.length || errors.length) return;
     if (targetMode === 'existing' && !targets.some((stage) => stage.id === stageId)) {
       return setError('Vui lòng chọn ải đích để thêm câu hỏi.');
     }
@@ -188,12 +202,12 @@ export function BulkQuestionImportModal({
     try {
       const payload: ImportQuestionsRequest =
         targetMode === 'existing'
-          ? { stageId, rawText: rawText.trim() }
+          ? { stageId, rawText: importText }
           : {
               newStageTitle: newStageTitle.trim(),
               monsterName: newMonsterName.trim() || 'Thủ Lĩnh Đề Kiểm Tra',
               monsterSprite: newMonsterSprite,
-              rawText: rawText.trim(),
+              rawText: importText,
             };
       const res = await fetch('/api/teacher/import', {
         method: 'POST',

@@ -28,6 +28,13 @@ import type {
   StageSummary,
 } from '@/types/kingdom';
 
+function isEditableTarget(target: EventTarget | null) {
+  return (
+    target instanceof HTMLElement &&
+    (target.isContentEditable || !!target.closest('input, textarea, select, [contenteditable="true"]'))
+  );
+}
+
 function resolveMonsterSlug(stage: StageSummary): string {
   if (stage.monsterSprite) {
     return stage.monsterSprite.replace(/\.png$/i, '');
@@ -218,22 +225,19 @@ export function StageSelectMap({
         event.isComposing ||
         event.metaKey ||
         event.ctrlKey ||
-        event.altKey ||
-        event.shiftKey
+        event.altKey
       )
         return;
-      const interactive =
-        'input, textarea, select, button, a[href], dialog, [role="dialog"], [role="button"], [contenteditable]';
-      if (
-        document.activeElement?.closest(interactive) ||
-        (event.target instanceof Element && event.target.closest(interactive))
-      )
-        return;
-
       const digit = /^[1-9]$/.test(event.key)
         ? event.key
         : /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
-      if (!digit) return;
+      if (
+        !digit ||
+        isEditableTarget(document.activeElement) ||
+        isEditableTarget(event.target) ||
+        document.querySelector('[role="dialog"][aria-modal="true"]')
+      )
+        return;
       const stage = orderedStages[Number(digit) - 1];
       if (!stage || stage.isPublished === false) return;
       event.preventDefault();
