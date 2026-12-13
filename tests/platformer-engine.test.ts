@@ -15,12 +15,18 @@ import {
   stepStageWorld,
   stepVillageWorld,
   tapStageCanvasBlock,
+  triggerMonsterCounterAttack,
+  triggerPlayerAttackOnMonster,
   type AnswerBlock,
   type PlatformerInput,
   type StageWorldState,
   type StepAnswerEvent,
 } from '@/lib/platformer';
 import { camera } from '@/lib/platformer/camera';
+import { playerPose } from '@/lib/platformer/physics';
+import { knight, type Pose } from '@/lib/platformer/pixel-sprites';
+import { drawTerrain } from '@/lib/platformer/pixel-tiles';
+import { analyzeActor, composeActorFrame, getActorFrame } from '@/lib/platformer/sprite-cache';
 import type { QuestionItem, StageSummary } from '@/types/kingdom';
 
 const stages: StageSummary[] = MONSTER_SPRITE_LIST.map(({ id, nameVi }, i) => ({
@@ -108,7 +114,8 @@ function jumpBonkBlock(world: StageWorldState, block: AnswerBlock): StepAnswerEv
 }
 
 function createMockCanvas() {
-  const labels: { text: string; x: number; y: number }[] = [];
+  const labels: { text: string; x: number; y: number; maxWidth?: number }[] = [];
+  const rects: { x: number; y: number; w: number; h: number; color: string }[] = [];
   let fills = 0;
   let transform = { x: 0, y: 0, sx: 1, sy: 1 };
   const stack: typeof transform[] = [];
@@ -136,7 +143,11 @@ function createMockCanvas() {
       transform.x += x * transform.sx;
       transform.y += y * transform.sy;
     },
-    fillRect() {
+    fillRect(x: number, y: number, w: number, h: number) {
+      rects.push({
+        x: transform.x + x * transform.sx, y: transform.y + y * transform.sy,
+        w: w * transform.sx, h: h * transform.sy, color: String(ctx.fillStyle),
+      });
       fills++;
     },
     beginPath() {},
@@ -155,16 +166,16 @@ function createMockCanvas() {
     measureText(text: string) {
       return { width: text.length * 8 };
     },
-    fillText(text: string, x: number, y: number) {
+    fillText(text: string, x: number, y: number, maxWidth?: number) {
       labels.push({
-        text,
+        text, maxWidth,
         x: transform.x + x * transform.sx,
         y: transform.y + y * transform.sy,
       });
     },
   } as unknown as CanvasRenderingContext2D;
 
-  return { ctx, labels, stack, fills: () => fills };
+  return { ctx, labels, rects, stack, fills: () => fills };
 }
 
 describe('Mario 2D Answer-Block course layout & question conversion', () => {
@@ -423,7 +434,7 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
   });
 });
 
-describe('Zero-texture flat-pastel 2D renderer & audio helpers', () => {
+describe('Canvas renderer & audio helpers', () => {
   it('renders Sky Question Sign, Aim Indicator (▲ NHẢY HÚC), all biomes, and Title Preview cleanly without DOM', () => {
     const { ctx, labels, stack, fills } = createMockCanvas();
 
@@ -528,5 +539,357 @@ describe('Zero-texture flat-pastel 2D renderer & audio helpers', () => {
     } finally {
       vi.unstubAllGlobals();
     }
+  });
+});
+
+function animationWorld(questions = sampleQuestions()) {
+  return createStageWorld({
+    stage: stages[0], questions, playerAvatarId: 'knight-1', playerName: 'Minh',
+  });
+}
+
+describe('Player animation and contact particles', () => {
+  it('cycles through six distance-driven steps, then breathes through four planted idle frames', () => {
+    const world = animationWorld();
+    const p = world.player;
+    const steps: number[] = [];
+    const contacts: number[] = [];
+    for (let i = 0; i < 32; i++) {
+      stepStageWorld(world, moveRight, dt);
+      expect(p.animState).toBe('run');
+      if (steps.at(-1) !== p.animFrame) steps.push(p.animFrame!);
+      if (world.particles.some(pt => pt.shape === 'dust' && pt.life === 0.25 && pt.x < p.x + p.width)) {
+        contacts.push(p.animFrame!);
+      }
+    }
+    expect(steps.slice(0, 7)).toEqual([0, 1, 2, 3, 4, 5, 0]);
+    expect(contacts).toEqual([3, 0]);
+    const breathing = new Set<number>();
+    for (let i = 0; i < 90; i++) {
+      stepStageWorld(world, idle, dt);
+      if (p.animState === 'idle') breathing.add(p.animFrame!);
+    }
+    expect(p.walkPhase).toBe(0);
+    expect([...breathing].sort()).toEqual([0, 1, 2, 3]);
+  });
+
+  it('tucks on launch and double jump, passes the apex, extends and lands with a two-sided puff', () => {
+    const world = animationWorld();
+    const p = world.player;
+    const puff = () => world.particles.filter(pt => pt.shape === 'dust' && pt.x < 300 && pt.life === 0.25);
+    for (const remaining of [1, 0]) {
+      stepStageWorld(world, jumpOnce, dt);
+      expect(p.jumpsRemaining).toBe(remaining);
+      expect(p.animState).toBe('jump');
+      expect(p.vy).toBeLessThan(-40);
+      expect(puff().length).toBeGreaterThan(0);
+      for (let i = 0; i < 6; i++) stepStageWorld(world, idle, dt);
+    }
+    for (const vy of [-40, 0, 40]) expect(playerPose({ ...p, vy })).toBe('apex');
+    const poses = new Set<string>();
+    for (let i = 0; i < 90 && !p.grounded; i++) {
+      stepStageWorld(world, idle, dt);
+      if (p.grounded) break;
+      expect(p.animState).toBe(p.vy < -40 ? 'jump' : p.vy > 40 ? 'fall' : 'apex');
+      poses.add(p.animState!);
+    }
+    expect([...poses]).toEqual(['jump', 'apex', 'fall']);
+    expect(p.animState).toBe('land');
+    expect(p.landSquashTimer).toBeGreaterThan(0);
+    expect(puff().some(pt => pt.vx < 0)).toBe(true);
+    expect(puff().some(pt => pt.vx > 0)).toBe(true);
+    for (let i = 0; i < 9; i++) stepStageWorld(world, idle, dt);
+    expect(p.landSquashTimer).toBe(0);
+    expect(p.animState).toBe('idle');
+  });
+
+  it('brakes facing the original travel direction, kicks dust once and resumes running', () => {
+    const world = animationWorld();
+    const p = world.player;
+    for (let i = 0; i < 8; i++) stepStageWorld(world, moveRight, dt);
+    const left = { ...idle, left: true };
+    stepStageWorld(world, left, dt);
+    expect(p.animState).toBe('skid');
+    expect(p.skidTimer).toBeGreaterThan(0);
+    expect(p.skidFacing).toBe(1);
+    const fresh = () => world.particles.filter(pt => pt.shape === 'dust' && pt.x < 300 && pt.life === 0.25);
+    expect(fresh()).toHaveLength(4);
+    stepStageWorld(world, left, dt);
+    expect(fresh()).toHaveLength(0);
+    for (let i = 0; i < 8; i++) stepStageWorld(world, left, dt);
+    expect(p).toMatchObject({ animState: 'run', skidTimer: 0, facing: -1 });
+    expect(p.vx).toBeLessThan(0);
+  });
+
+  it('keeps combat poses in sync with legacy attacks and suppresses patrol puffs on defeat', () => {
+    const world = animationWorld();
+    const m = world.monsters[0];
+    triggerMonsterCounterAttack(world, m.id);
+    expect(world.player.animState).toBe('hurt');
+    for (let i = 0; i < 32; i++) stepStageWorld(world, idle, dt);
+    triggerPlayerAttackOnMonster(world, m.id);
+    expect(world.player.animState).toBe('attack');
+    world.particles = [];
+    for (let i = 0; i < 45; i++) stepStageWorld(world, idle, dt);
+    expect(world.particles.some(pt => pt.shape === 'dust' && Math.abs(pt.x - m.x) < m.width)).toBe(false);
+  });
+});
+
+function actorBitmap(robe = false, keyed = false) {
+  const width = 80;
+  const height = 100;
+  const data = new Uint8ClampedArray(width * height * 4);
+  function paint(x: number, y: number, w: number, h: number, red: number) {
+    for (let row = y; row < y + h; row++) {
+      for (let col = x; col < x + w; col++) data.set([red, 44, 88, 255], (row * width + col) * 4);
+    }
+  }
+  if (keyed) paint(0, 0, width, height, 250);
+  paint(18, 2, 32, 38, 60);
+  paint(10, 40, 48, 48, 90); // solid cape across both boots, including 78–88%
+  paint(22, 20, 2, 2, 250); // enclosed patch matching the backdrop
+  if (robe) paint(10, 88, 48, 10, 120);
+  else {
+    paint(12, 88, 12, 10, 120);
+    paint(40, 88, 14, 10, 160);
+    paint(60, 88, 7, 10, 190); // narrow accessory
+    paint(74, 88, 3, 10, 220);
+  }
+  return { width, height, data };
+}
+
+describe('Integer RGBA animation frames', () => {
+  it('finds the valley below the tunic, preserves transparent PNGs and removes only connected chroma', () => {
+    for (const keyed of [false, true]) {
+      const input = actorBitmap(false, keyed);
+      const actor = analyzeActor(input);
+      expect(input.data[3]).toBe(keyed ? 255 : 0);
+      expect(actor.data[3]).toBe(0);
+      expect(actor.data[(20 * input.width + 22) * 4 + 3]).toBe(255);
+      expect(actor).toMatchObject({ top: 2, bottom: 98, torsoY: 38, legTopY: 77, splitX: 32 });
+    }
+    expect(() => analyzeActor({ ...actorBitmap(), width: 0 })).toThrow(RangeError);
+  });
+
+  it('moves opposite boots over six steps, breathes without drifting, and keeps all poses on the pixel grid', () => {
+    const actor = analyzeActor(actorBitmap());
+    const frame = (pose: Parameters<typeof composeActorFrame>[1], i = 0) => composeActorFrame(actor, pose, i);
+    function footprint(sprite: ReturnType<typeof frame>, color: number) {
+      const { width, height, data, pad } = sprite;
+      for (let y = height - 1; y >= 0; y--) {
+        for (let x = 0; x < width; x++) {
+          if (data[(y * width + x) * 4] === color) return { x: x - pad, y: y - pad };
+        }
+      }
+      throw new Error('Missing actor region');
+    }
+    const run = Array.from({ length: 6 }, (_, i) => frame('run', i));
+    const idle = Array.from({ length: 4 }, (_, i) => frame('idle', i));
+    const poses = (['jump', 'apex', 'fall', 'skid', 'land', 'attack', 'hurt'] as const).map(p => frame(p));
+    for (const sprite of [...run, ...idle, ...poses]) {
+      expect(sprite.data.every((v, i) => i % 4 !== 3 || v === 0 || v === 255)).toBe(true);
+    }
+    const signature = (s: ReturnType<typeof frame>) => [60, 90, 120, 160].map(c => footprint(s, c));
+    expect(new Set(run.map(s => JSON.stringify(signature(s)))).size).toBe(6);
+    expect(new Set(poses.map(s => JSON.stringify(signature(s)))).size).toBe(7);
+    expect(footprint(run[0], 120).x).toBeLessThan(footprint(run[3], 120).x);
+    expect(footprint(run[0], 160).x).toBeGreaterThan(footprint(run[3], 160).x);
+    expect(footprint(run[1], 120).y).toBeLessThan(footprint(run[1], 160).y);
+    expect(footprint(run[4], 120).y).toBeGreaterThan(footprint(run[4], 160).y);
+    expect(idle.map(s => footprint(s, 60).y)).toEqual([39, 38, 38, 39]);
+    expect(idle.map(s => footprint(s, 120).y)).toEqual([97, 97, 97, 97]);
+    expect(footprint(poses[0], 120).y).toBeLessThan(footprint(poses[1], 120).y);
+    expect(footprint(poses[2], 160).y).toBeGreaterThan(97);
+    expect(footprint(poses[4], 60).y).toBeGreaterThan(39);
+  });
+
+  it('keeps a single-column hem continuous on every stride', () => {
+    const robe = analyzeActor(actorBitmap(true));
+    expect(robe.splitX).toBeNull();
+    for (let i = 0; i < 6; i++) {
+      const { width, data, pad } = composeActorFrame(robe, 'run', i);
+      const start = (pad + 90) * width * 4;
+      const row = data.slice(start, start + width * 4).filter((_, idx) => idx % 4 === 3);
+      expect(row.lastIndexOf(255) - row.indexOf(255)).toBe(47);
+      expect(row.filter(a => a === 255)).toHaveLength(48);
+    }
+  });
+
+  it('reads an image once and reuses pre-baked normal and flash rows', () => {
+    const source = actorBitmap();
+    const ctx = {
+      getImageData: vi.fn(() => source), putImageData: vi.fn(), drawImage: vi.fn(),
+      fillRect: vi.fn(), imageSmoothingEnabled: true, globalCompositeOperation: '', fillStyle: '',
+    };
+    const canvas = { getContext: () => ctx, width: 0, height: 0 };
+    vi.stubGlobal('document', { createElement: () => canvas });
+    vi.stubGlobal('ImageData', class {});
+    try {
+      const img = { naturalWidth: 80, naturalHeight: 100, src: '/knight-2.png' } as HTMLImageElement;
+      const normal = getActorFrame(img, 'run', 4, false)!;
+      const flash = getActorFrame(img, 'run', 4, true)!;
+      expect(getActorFrame(img, 'run', 4, false)).toBe(normal);
+      expect(normal.canvas).toBe(flash.canvas);
+      expect(flash.x).toBe(normal.x);
+      expect(flash.y).toBe(normal.height);
+      expect(ctx.getImageData).toHaveBeenCalledTimes(1);
+      expect(ctx.putImageData).toHaveBeenCalledTimes(17);
+      expect(ctx.imageSmoothingEnabled).toBe(false);
+      expect(ctx.globalCompositeOperation).toBe('source-atop');
+      expect(ctx.fillStyle).toBe('#fffde4');
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+});
+
+describe('Pixel gameplay rendering', () => {
+  const width = 1280;
+  const height = 640;
+  function render(world: StageWorldState) {
+    const canvas = createMockCanvas();
+    renderStageWorld(canvas.ctx, world, width, height);
+    expect(canvas.ctx.imageSmoothingEnabled).toBe(false);
+    expect(canvas.stack).toHaveLength(0);
+    return canvas;
+  }
+
+  it('keeps the procedural knight animated on integer cells without browser images', () => {
+    const draw = (pose: Pose, frame = 0) => {
+      const { ctx, rects } = createMockCanvas();
+      knight(ctx, 'knight-3', 120.3, 320.6, 0, pose, -1, false, false, frame);
+      expect(ctx.imageSmoothingEnabled).toBe(false);
+      expect(rects.every(r => [r.x, r.y, r.w, r.h].every(Number.isInteger))).toBe(true);
+      return JSON.stringify(rects);
+    };
+    expect(new Set(Array.from({ length: 6 }, (_, i) => draw('run', i))).size).toBe(6);
+    expect(draw('idle', 0)).not.toBe(draw('idle', 2));
+    const poses: Pose[] = ['jump', 'apex', 'fall', 'skid', 'land', 'attack', 'hurt'];
+    expect(new Set(poses.map(pose => draw(pose))).size).toBe(poses.length);
+  });
+
+  it('reuses the biome strip and exactly covers a camera pan across a tile seam', () => {
+    const offscreen = createMockCanvas();
+    const strip = { getContext: () => offscreen.ctx, width: 0, height: 0 };
+    const createElement = vi.fn(() => strip);
+    vi.stubGlobal('document', { createElement });
+    try {
+      const { ctx } = createMockCanvas();
+      const draw = vi.fn();
+      ctx.drawImage = draw;
+      drawTerrain(ctx, 'crystal_forest', 0, 420, 300, 100, 287);
+      expect(draw.mock.calls.map(call => call.slice(1))).toEqual([
+        [287, 0, 1, 104, 0, 416, 1, 104],
+        [0, 0, 288, 104, 1, 416, 288, 104],
+        [0, 0, 11, 104, 289, 416, 11, 104],
+      ]);
+      drawTerrain(ctx, 'crystal_forest', 0, 420, 300, 100, 288);
+      expect(createElement).toHaveBeenCalledTimes(1);
+      expect(offscreen.ctx.imageSmoothingEnabled).toBe(false);
+      expect(offscreen.rects.some(r => r.color === '#c1f6fa')).toBe(true);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('draws riveted, stepped answer blocks with fitted bilingual labels and no extra question mark', () => {
+    const world = animationWorld(sampleQuestions().slice(0, 1));
+    const block = world.bays[0].blocks[0];
+    block.label = 'Từ tiếng Việt rất dài và nhiều dấu';
+    world.bays[0].blocks[1].label = 'uncharacteristicallylonganswer';
+    const { labels, rects } = render(world);
+    const view = camera(world, width, height);
+    const x = block.x - view.x;
+    const y = block.y - view.y;
+    const keycaps = labels.filter(l => /^[A-D]$/.test(l.text));
+    expect(keycaps.map(l => l.text)).toEqual(['A', 'B', 'C', 'D']);
+    expect(labels.some(l => l.text === '?')).toBe(false);
+    expect(rects).toContainEqual({ color: '#2b1608', x: x + 4, y, w: block.width - 8, h: block.height + 2 });
+    const rivets = rects.filter(r => r.x >= x && r.x <= x + block.width &&
+      r.color === '#2b1608' && r.w === 4 && r.h === 6);
+    expect(rivets).toHaveLength(4);
+    const lines = labels.filter(l => l.maxWidth && l.maxWidth > 30 && l.x < x + 2 * 172);
+    expect(lines).toHaveLength(4);
+    expect(lines.some(l => l.text.includes('Việt'))).toBe(true);
+    for (const l of lines) expect(l.text.length * 8).toBeLessThanOrEqual(l.maxWidth!);
+    expect(rects.some(r => r.color === '#d3fa70')).toBe(true);
+    expect(rects.some(r => r.color === '#865139')).toBe(true);
+    world.bays[0].blocks[0].wrongFlashTimer = 0.2;
+    world.bays[0].blocks[1].state = 'correct';
+    world.bays[0].blocks[2].state = 'wrong';
+    const colors = new Set(render(world).rects.map(r => r.color));
+    for (const color of ['#f63850', '#1eca79', '#9b8370']) expect(colors.has(color)).toBe(true);
+  });
+
+  it('spins a bordered coin through full, opposing three-quarter faces and an edge', () => {
+    const world = animationWorld();
+    const coin = world.coins[0];
+    const frames = Array.from({ length: 5 }, (_, i) => {
+      world.timeSec = i / 10;
+      const { rects } = render(world);
+      const pixels = rects.filter(r => Math.abs(r.x - coin.x) <= 12 && r.y > 400 && r.y < 520);
+      expect(pixels.some(r => r.color === '#211733')).toBe(true);
+      expect(pixels.every(r => [r.x, r.y, r.w, r.h].every(Number.isInteger))).toBe(true);
+      return {
+        width: Math.max(...pixels.map(r => r.x + r.w)) - Math.min(...pixels.map(r => r.x)),
+        glint: pixels.find(r => r.color === '#fffde0')!.x,
+      };
+    });
+    expect(frames.map(f => f.width)).toEqual([20, 14, 8, 14, 20]);
+    expect(frames[1].glint).not.toBe(frames[3].glint);
+    expect(frames[4]).toEqual(frames[0]);
+  });
+
+  it('shrinks the stepped shadow in flight and emits monster dust at launch and impact', () => {
+    const world = animationWorld();
+    const m = world.monsters[0];
+    const shadow = () => {
+      const { rects } = render(world);
+      return rects.find(r => r.color.startsWith('rgba(27,18,45,') && r.h === 4)!;
+    };
+    const normal = shadow();
+    world.timeSec = 0.18;
+    expect(shadow().w).toBeGreaterThan(normal.w);
+    const monsterDust = () => world.particles.filter(pt => pt.shape === 'dust' && pt.x > m.x);
+    stepStageWorld(world, idle, dt);
+    expect(monsterDust()).toHaveLength(4);
+    world.timeSec = 6 / 16;
+    const apex = shadow();
+    expect(apex.w).toBeLessThan(normal.w);
+    expect(apex.color).not.toBe(normal.color);
+    expect(apex.y).toBe(normal.y);
+    world.particles = [];
+    world.timeSec = 0.62;
+    stepStageWorld(world, idle, dt);
+    expect(monsterDust()).toHaveLength(4);
+    expect(shadow().w).toBeGreaterThan(normal.w);
+  });
+
+  it('springs and emits stars and mini-coins both on tap and on actual contact', () => {
+    const world = animationWorld();
+    const block = world.bays[0].blocks.find(b => !b.isCorrect)!;
+    const view = camera(world, width, height);
+    tapStageCanvasBlock(world, block.x + 40 - view.x, block.y + 20 - view.y, width, height);
+    const prizes = () => new Set(world.particles.map(pt => pt.kind));
+    expect(prizes()).toContain('coin');
+    expect(prizes()).toContain('star');
+    expect(block.bumpTimer).toBeGreaterThan(0);
+    const badgeY = () => render(world).labels.find(l => l.text === block.badge)!.y;
+    const y = badgeY();
+    stepStageWorld(world, idle, 0.05);
+    expect(badgeY()).toBeLessThan(y - 8);
+    world.particles = [];
+    world.autoBonkBlockId = null;
+    jumpBonkBlock(world, block);
+    expect(block.wrongTried).toBe(true);
+    expect(prizes()).toContain('coin');
+    expect(prizes()).toContain('star');
+  });
+
+  it('respects hideCanvasQuestionSign while drawing the canvas question sign by default', () => {
+    const world = animationWorld(sampleQuestions().slice(0, 1));
+    expect(render(world).labels.some(l => l.text === 'Câu 1/1')).toBe(true);
+    world.hideCanvasQuestionSign = true;
+    expect(render(world).labels.some(l => l.text === 'Câu 1/1')).toBe(false);
   });
 });

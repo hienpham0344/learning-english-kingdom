@@ -1,5 +1,5 @@
 import { playCoinSfx, playDoubleJumpSfx, playJumpSfx } from './sfx';
-import type { Box, CommonWorld, Platform, PlatformerInput } from './types';
+import type { Box, CommonWorld, Platform, PlatformerInput, Player, Pose } from './types';
 
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 export const center = (b: Box) => b.x + b.width / 2;
@@ -43,6 +43,12 @@ export function baseWorld(
       maxJumps: 2,
       attackTimer: 0,
       hurtTimer: 0,
+      landSquashTimer: 0,
+      skidTimer: 0,
+      skidFacing: 1,
+      walkPhase: 0,
+      animState: 'idle',
+      animFrame: 0,
     },
     platforms: [],
     coins: [],
@@ -107,9 +113,66 @@ export function burst(
   }
 }
 
+export function dust(w: CommonWorld, x: number, foot: number, direction = 0, count = 3) {
+  for (const side of direction ? [direction] : [-1, 1]) {
+    for (let i = 0; i < count; i++) {
+      w.particles.push({
+        x: x + side * (7 + i * 3), y: foot - 2,
+        vx: side * (38 + i * 22), vy: -26 - (i % 3) * 12,
+        color: i % 2 ? '#fff9d9' : '#f6d69a',
+        life: 0.25, kind: 'spark', shape: 'dust',
+      });
+    }
+  }
+}
+
+// The same stepped arc drives the sprite, its label, shadow and patrol puffs.
+export function monsterHop(time: number, active = true) {
+  const tick = active ? Math.floor(time * 16) % 14 : 0;
+  const lift = [0, 0, 0, 4, 9, 12, 13, 12, 9, 4, 0, 0, 0, 0][tick];
+  const squash = [0, 3, 6, -6, -3, 0, 1, 0, -2, -4, 7, 4, 1, 0][tick];
+  return { lift, squash };
+}
+
+export function playerPose(p: Player): Pose {
+  if (p.hurtTimer > 0) return 'hurt';
+  if (p.attackTimer > 0) return 'attack';
+  if (!p.grounded) return p.vy < -40 ? 'jump' : p.vy > 40 ? 'fall' : 'apex';
+  if (p.landSquashTimer) return 'land';
+  if (p.skidTimer) return 'skid';
+  return Math.abs(p.vx) > 15 ? 'run' : 'idle';
+}
+
+export function syncPlayerPose(w: CommonWorld) {
+  const p = w.player;
+  p.animState = playerPose(p);
+  p.animFrame = p.animState === 'run' ? Math.floor(p.walkPhase ?? 0)
+    : p.animState === 'idle' ? Math.floor(w.timeSec * 3) % 4 : 0;
+}
+
+function updateFootwork(w: CommonWorld, wasGrounded: boolean, distance: number) {
+  const p = w.player;
+  if (!p.grounded) {
+    p.landSquashTimer = p.skidTimer = 0;
+  } else if (!wasGrounded) {
+    p.landSquashTimer = 0.1;
+    dust(w, center(p), bottom(p));
+  }
+  if (playerPose(p) === 'run') {
+    const phase = p.walkPhase ?? 0;
+    // One contact every three frames, driven by distance along the floor.
+    const next = phase + distance / 18;
+    if (Math.floor(phase / 3) !== Math.floor(next / 3)) dust(w, center(p), bottom(p), -p.facing, 2);
+    p.walkPhase = next % 6;
+  } else p.walkPhase = 0;
+  syncPlayerPose(w);
+}
+
 function animate(w: CommonWorld, dt: number): void {
   w.timeSec += dt;
   const p = w.player;
+  p.landSquashTimer = Math.max(0, (p.landSquashTimer ?? 0) - dt);
+  p.skidTimer = Math.max(0, (p.skidTimer ?? 0) - dt);
   p.attackTimer = Math.max(0, p.attackTimer - dt);
   p.hurtTimer = Math.max(0, p.hurtTimer - dt);
   for (const m of w.mushrooms) m.bounceTimer = Math.max(0, m.bounceTimer - dt);
@@ -117,7 +180,7 @@ function animate(w: CommonWorld, dt: number): void {
     s.life -= dt;
     s.x += s.vx * dt;
     s.y += s.vy * dt;
-    s.vy += 360 * dt;
+    s.vy += (s.shape === 'dust' ? 140 : 360) * dt;
   }
   for (const t of w.floatingTexts) {
     t.life -= dt;
@@ -144,6 +207,11 @@ function rescue(w: CommonWorld): void {
 function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: number, locked: boolean) {
   const p = w.player;
   const direction = locked ? 0 : Number(Boolean(input.right)) - Number(Boolean(input.left));
+  if (p.grounded && direction * p.vx < -90 && !p.skidTimer && !input.jumpJustPressed) {
+    p.skidTimer = 0.11;
+    p.skidFacing = p.vx > 0 ? 1 : -1;
+    dust(w, center(p), bottom(p), p.skidFacing, 4);
+  }
   const rate = direction === 0 ? (p.grounded ? 3900 : 2100) : p.grounded ? 3200 : 2400;
   const maxStep = rate * dt;
   p.vx = locked ? 0 : p.vx + clamp(direction * RUN_SPEED - p.vx, -maxStep, maxStep);
@@ -156,7 +224,8 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
     p.grounded = false;
     p.standingOn = null;
     p.vy = JUMP_VELOCITY;
-    burst(w, center(p), bottom(p), air ? 8 : 5, air ? starPalette : ['#ffffff', '#fef08a']);
+    dust(w, center(p), bottom(p), 0, air ? 2 : 3);
+    if (air) burst(w, center(p), bottom(p), 8, starPalette, 'star');
     if (air) playDoubleJumpSfx();
     else playJumpSfx();
   }
@@ -234,6 +303,7 @@ export function stepPhysics(
   animate(w, dt);
   const p = w.player;
   const startX = p.x;
+  const wasGrounded = p.grounded;
   const ride = p.standingOn;
   if (p.grounded && ride?.motion && overlapsX(p, ride) && Math.abs(bottom(p) - ride.y) < 1) {
     const phase = Math.sin(w.timeSec * 1.8);
@@ -247,6 +317,7 @@ export function stepPhysics(
   }
   p.x = clamp(p.x, 0, Math.max(0, maxPlayerX));
   const dx = p.x - startX;
+  updateFootwork(w, wasGrounded, Math.min(Math.abs(dx), Math.abs(p.vx) * dt));
   w.cameraLagX = locked || Math.abs(dx) > 32 ? 0 : (w.cameraLagX + dx) * Math.exp(-14 * dt);
 
   let count = 0;

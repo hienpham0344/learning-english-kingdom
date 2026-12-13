@@ -1,15 +1,15 @@
 import { camera } from './camera';
-import { bottom, center, clamp } from './physics';
+import { bottom, center, clamp, monsterHop, playerPose } from './physics';
+import { drawCoin, drawTerrain } from './pixel-tiles';
 import { knight, monster, monsterVisualHeight, type Pose } from './pixel-sprites';
-import type { CanvasContext as Ctx } from './sprite-cache';
+import { stamp, type CanvasContext as Ctx } from './sprite-cache';
 import type {
   AnswerBlock,
   BiomeThemeId,
   Box,
-  Monster,
+  CommonWorld,
   QuestionBay,
   StageWorldState,
-  StarProjectile,
   VillageWorldState,
 } from './types';
 import { preloadWorldAssets } from './world-assets';
@@ -196,13 +196,6 @@ function drawFootShadow(
   );
 }
 
-/**
- * 100% Zero-Texture Flat-Pastel Background:
- * - Smooth 2-stop flat pastel sky (90% empty calm upper sky!)
- * - Sparse simple flat-white rounded clouds high near top
- * - Only 2 smooth low-contrast rounded hill curves (ZERO texture lines!)
- * - Clean 10px #56c242 grass + 3px #3d992e edge over 100% solid #c78858 terracotta earth!
- */
 function drawFlatPastelBackdrop(
   ctx: Ctx,
   theme: BiomeThemeId,
@@ -249,18 +242,8 @@ function drawFlatPastelBackdrop(
   drawSmoothHillRibbon(ctx, groundScreenY, width, cameraX * 0.18, 62, 520, 0.4, palette.hillBack);
   drawSmoothHillRibbon(ctx, groundScreenY, width, cameraX * 0.3, 38, 390, 2.1, palette.hillFront);
 
-  // 4. Clean flat bright-green grass ribbon + 100% solid flat terracotta earth (ZERO texture lines!)
-  const gY = Math.round(groundScreenY);
-  if (gY < height) {
-    ctx.fillStyle = '#56c242';
-    ctx.fillRect(0, gY, width, 10);
-    ctx.fillStyle = '#3d992e';
-    ctx.fillRect(0, gY + 10, width, 3);
-    if (gY + 13 < height) {
-      ctx.fillStyle = '#c78858';
-      ctx.fillRect(0, gY + 13, width, height - (gY + 13));
-    }
-  }
+  const ground = Math.round(groundScreenY);
+  drawTerrain(ctx, theme, 0, ground, Math.ceil(width), Math.ceil(height - ground), Math.round(cameraX));
 }
 
 function drawSmoothHillRibbon(
@@ -296,19 +279,6 @@ function drawSmoothHillRibbon(
 
   ctx.fillStyle = color;
   ctx.fillRect(0, Math.round(groundScreenY - baseLift), width, Math.round(baseLift) + 2);
-}
-
-function drawFlatCoin(ctx: Ctx, x: number, y: number, timeSec: number): void {
-  const spin = Math.abs(Math.cos(timeSec * 3.8 + x * 0.02));
-  const rx = Math.max(3, Math.round(10 * (0.35 + spin * 0.65)));
-  const bob = Math.sin(timeSec * 3.4 + x * 0.03) * 3;
-  const cy = Math.round(y + bob);
-
-  fillFlatOval(ctx, Math.round(x), cy + 2, rx, 11, '#d97706');
-  fillFlatOval(ctx, Math.round(x), cy, rx, 11, '#fbbf24');
-  if (rx >= 6) {
-    fillRoundedRect(ctx, Math.round(x - 2), cy - 5, 4, 10, 2, '#fef08a');
-  }
 }
 
 function drawFlatStar(
@@ -374,150 +344,125 @@ function wrapTextLines(
   return clamped;
 }
 
+function pixelPanel(ctx: Ctx, x: number, y: number, w: number, h: number, color: string, cut = 2) {
+  ctx.fillStyle = color;
+  ctx.fillRect(x + cut, y, w - 2 * cut, h);
+  ctx.fillRect(x, y + cut, w, h - 2 * cut);
+  if (cut === 4) ctx.fillRect(x + 2, y + 2, w - 4, h - 4);
+}
+
+function drawBlockLabel(ctx: Ctx, label: string, x: number, cy: number, width: number) {
+  const text = label.normalize('NFC').trim();
+  const cx = x + Math.round(width / 2);
+  ctx.fillStyle = '#2b1608';
+  for (const size of [17, 15, 13, 12, 11]) {
+    ctx.font = `900 ${size}px ${FONT_STACK}`;
+    if (measureTextWidth(ctx, text, size) <= width) {
+      ctx.fillText(text, cx, cy + 1, width);
+      return;
+    }
+    if (size > 13) continue;
+    // Prefer whole words, with a hard break for an unspaced long token.
+    let split = 0;
+    let space = 0;
+    while (split < text.length && measureTextWidth(ctx, text.slice(0, split + 1), size) <= width) {
+      if (text[split] === ' ') space = split;
+      split++;
+    }
+    const end = space || split;
+    let rest = text.slice(end).trimStart();
+    if (measureTextWidth(ctx, rest, size) > width) {
+      if (size > 11) continue;
+      rest = rest.slice(0, split);
+      while (rest && measureTextWidth(ctx, rest + '…', size) > width) rest = rest.slice(0, -1);
+      rest = rest.trimEnd() + '…';
+    }
+    ctx.fillText(text.slice(0, end), cx, cy - 7, width);
+    ctx.fillText(rest, cx, cy + 8, width);
+    return;
+  }
+}
+
 function drawAnswerBlock(
-  ctx: Ctx,
-  block: AnswerBlock,
-  isAimed: boolean,
-  timeSec: number,
+  ctx: Ctx, block: AnswerBlock, isAimed: boolean, time: number, locked = false,
 ): void {
-  const c = ctx as CanvasRenderingContext2D;
-  const bumpLift =
-    block.bumpTimer > 0 ? Math.round(Math.sin((block.bumpTimer / 0.22) * Math.PI) * 14) : 0;
-  const aimLift = isAimed && block.state === 'active' ? 4 : 0;
-  const bx = Math.round(block.x);
-  const by = Math.round(block.y - bumpLift - aimLift);
-  const bw = block.width;
-  const bh = block.height;
-  const r = 12;
+  const correct = block.state === 'correct';
+  const flash = !correct && block.wrongFlashTimer > 0;
+  const active = !locked && block.state === 'active' && !flash;
+  const aimed = active && isAimed;
+  const phase = Math.floor(time * 8 + block.optionIndex);
+  const bob = active ? [0, 0, 1, 2, 2, 1, 0, 0][phase % 8] : 0;
+  const spring = block.bumpTimer > 0
+    ? [0, 8, 14, 12, 7, 2, -2, -1, 0][clamp(Math.floor((0.22 - block.bumpTimer) * 40), 0, 8)]
+    : 0;
+  const x = Math.round(block.x);
+  const y = Math.round(block.y) - spring - bob - (aimed ? 4 : 0);
+  const w = Math.round(block.width);
+  const h = Math.round(block.height);
+  const cy = y + Math.round(h / 2);
+  const ink = '#2b1608';
+  const [light, face, rim, shade] = flash
+    ? ['#fff0da', '#ffb6a7', '#f63850', '#9b1937']
+    : correct ? ['#e4ffca', '#90efae', '#1eca79', '#087453']
+    : active ? ['#fff8ac', '#ffdb60', '#ffa81e', '#a84a0f']
+    : ['#e6d5b8', '#ccbcaa', '#9b8370', '#665050'];
 
-  // Aim Highlight ring + bouncing upward pointer beneath the block
-  if (isAimed && block.state === 'active') {
-    fillRoundedRect(ctx, bx - 5, by - 5, bw + 10, bh + 12, r + 4, 'rgba(16, 185, 129, 0.22)');
-    strokeRoundedRect(ctx, bx - 4, by - 4, bw + 8, bh + 10, r + 3, '#10b981', 3);
-
-    const bounce = Math.round(Math.sin(timeSec * 8) * 3.5);
-    const pillW = 98;
-    const pillH = 22;
-    const pillX = Math.round(bx + (bw - pillW) / 2);
-    const pillY = Math.round(by + bh + 11 + bounce);
-
-    fillRoundedRect(ctx, pillX, pillY + 2, pillW, pillH, 11, '#047857');
-    fillRoundedRect(ctx, pillX, pillY, pillW, pillH, 11, '#10b981');
-    c.font = `800 11px ${FONT_STACK}`;
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = '#ffffff';
-    c.fillText('▲ NHẢY HÚC', Math.round(bx + bw / 2), Math.round(pillY + pillH / 2));
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  if (aimed) {
+    pixelPanel(ctx, x - 4, y - 4, w + 8, h + 10, '#12bd89', 4);
+    const py = y + h + 11 + [0, 2, 3, 2, 0, -2, -3, -2][phase % 8];
+    const cx = x + Math.round(w / 2);
+    pixelPanel(ctx, cx - 49, py, 98, 23, '#074e46', 4);
+    pixelPanel(ctx, cx - 47, py + 2, 94, 17, '#087d61');
+    ctx.font = `800 11px ${FONT_STACK}`;
+    ctx.fillStyle = '#fff';
+    ctx.fillText('▲ NHẢY HÚC', cx, py + 11);
   }
 
-  let bodyFill = '#fbbf24';
-  let borderStroke = '#d97706';
-  let bottomLip = '#b45309';
-  let topHighlight = '#fef3c7';
-  let textColor = '#1e293b';
-  let badgeBg = '#1e293b';
-  let badgeText = block.badge;
-  let badgeColor = '#fbbf24';
-
-  if (block.state === 'correct') {
-    bodyFill = '#10b981';
-    borderStroke = '#059669';
-    bottomLip = '#047857';
-    topHighlight = '#6ee7b7';
-    textColor = '#ffffff';
-    badgeBg = '#ffffff';
-    badgeText = block.lockedOrder && block.orderIndex !== undefined ? `✓${block.lockedOrder}` : '✓';
-    badgeColor = '#059669';
-  } else if (block.state === 'wrong') {
-    bodyFill = '#e2e8f0';
-    borderStroke = '#94a3b8';
-    bottomLip = '#cbd5e1';
-    topHighlight = '#f1f5f9';
-    textColor = '#64748b';
-    badgeBg = '#fee2e2';
-    badgeText = '✗';
-    badgeColor = '#ef4444';
-  } else if (block.wrongFlashTimer > 0) {
-    bodyFill = '#fee2e2';
-    borderStroke = '#ef4444';
-    bottomLip = '#b91c1c';
-    topHighlight = '#ffffff';
-    textColor = '#991b1b';
-    badgeBg = '#ef4444';
-    badgeText = '✗';
-    badgeColor = '#ffffff';
+  pixelPanel(ctx, x, y, w, h + 2, ink, 4);
+  pixelPanel(ctx, x + 2, y + 2, w - 4, h - 2, shade);
+  pixelPanel(ctx, x + 2, y + 2, w - 7, h - 7, light);
+  pixelPanel(ctx, x + 5, y + 5, w - 11, h - 11, rim);
+  // Staggered joints in the top and bottom rails of the cast frame.
+  for (let dx = 22; dx < w - 12; dx += 32) {
+    ctx.fillStyle = shade;
+    ctx.fillRect(x + dx, y + 5, 2, 4);
+    ctx.fillRect(x + dx - 8, y + h - 9, 2, 4);
   }
-
-  // Flat 0 4px 0 solid Mario bottom lip
-  fillRoundedRect(ctx, bx, by + 4, bw, bh, r, bottomLip);
-  // Main block body
-  fillRoundedRect(ctx, bx, by, bw, bh, r, bodyFill);
-  // Crisp inner top highlight ribbon
-  fillRoundedRect(ctx, bx + 4, by + 3, bw - 8, 5, 3, topHighlight);
-  // Crisp 3px border
-  strokeRoundedRect(ctx, bx, by, bw, bh, r, borderStroke, block.state === 'wrong' ? 2 : 3);
-
-  // Subtle Mario corner bolts on active gold block
-  if (block.state === 'active' && block.wrongFlashTimer <= 0) {
-    ctx.fillStyle = '#d97706';
-    ctx.fillRect(bx + 6, by + 6, 3, 3);
-    ctx.fillRect(bx + bw - 9, by + 6, 3, 3);
-    ctx.fillRect(bx + 6, by + bh - 9, 3, 3);
-    ctx.fillRect(bx + bw - 9, by + bh - 9, 3, 3);
-  }
-
-  // Compact badge pill on left of block
-  const badgeW = badgeText.length > 1 ? 26 : 22;
-  const badgeH = 22;
-  const badgeX = bx + 8;
-  const badgeY = Math.round(by + (bh - badgeH) / 2);
-  fillRoundedRect(ctx, badgeX, badgeY, badgeW, badgeH, 7, badgeBg);
-
-  c.font = `800 12px ${FONT_STACK}`;
-  c.textAlign = 'center';
-  c.textBaseline = 'middle';
-  c.fillStyle = badgeColor;
-  c.fillText(badgeText, Math.round(badgeX + badgeW / 2), Math.round(badgeY + badgeH / 2 + 0.5));
-
-  // Subtle '?' corner tag on active block
-  if (block.state === 'active' && block.wrongFlashTimer <= 0) {
-    c.font = `800 11px ${FONT_STACK}`;
-    c.textAlign = 'right';
-    c.fillStyle = 'rgba(146, 64, 14, 0.45)';
-    c.fillText('?', bx + bw - 7, by + 13);
-  }
-
-  // Auto-sized crisp answer text so it NEVER overflows the block!
-  const textAreaLeft = badgeX + badgeW + 6;
-  const textAreaWidth = Math.max(40, bx + bw - 8 - textAreaLeft);
-  const textCenterX = Math.round(textAreaLeft + textAreaWidth / 2);
-
-  let fontSize = 17;
-  c.font = `800 ${fontSize}px ${FONT_STACK}`;
-  if (measureTextWidth(ctx, block.label, fontSize) > textAreaWidth) {
-    fontSize = 15;
-    c.font = `800 ${fontSize}px ${FONT_STACK}`;
-  }
-
-  if (measureTextWidth(ctx, block.label, fontSize) <= textAreaWidth) {
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = textColor;
-    c.fillText(block.label, textCenterX, Math.round(by + bh / 2 + 1));
-  } else {
-    fontSize = 13;
-    c.font = `800 ${fontSize}px ${FONT_STACK}`;
-    const lines = wrapTextLines(ctx, block.label, textAreaWidth, fontSize, 2);
-    c.textAlign = 'center';
-    c.textBaseline = 'middle';
-    c.fillStyle = textColor;
-    if (lines.length === 1) {
-      c.fillText(lines[0], textCenterX, Math.round(by + bh / 2 + 1));
-    } else {
-      c.fillText(lines[0], textCenterX, Math.round(by + bh / 2 - 7));
-      c.fillText(lines[1], textCenterX, Math.round(by + bh / 2 + 8));
+  pixelPanel(ctx, x + 8, y + 9, w - 16, h - 17, light);
+  pixelPanel(ctx, x + 8, y + 8, w - 16, h - 17, shade);
+  pixelPanel(ctx, x + 9, y + 10, w - 18, h - 20, face);
+  for (const rx of [x + 6, x + w - 12]) {
+    for (const ry of [y + 6, y + h - 12]) {
+      pixelPanel(ctx, rx, ry, 6, 6, ink, 1);
+      ctx.fillStyle = rim;
+      ctx.fillRect(rx + 1, ry + 1, 4, 4);
+      ctx.fillStyle = light;
+      ctx.fillRect(rx + 1, ry + 1, 2, 2);
     }
   }
+  if (active) {
+    const shine = Math.floor(time * 30 + block.optionIndex * 16) % 96 * 4;
+    if (shine >= 10 && shine <= w - 18) {
+      ctx.fillStyle = '#fffde6';
+      ctx.fillRect(x + shine, y + 2, 8, 3);
+      ctx.fillRect(x + shine - 3, y + 5, 5, 2);
+    }
+  }
+
+  const badge = flash || block.state === 'wrong' ? '✕' : correct
+    ? block.orderIndex === undefined ? '✓' : '✓' + block.lockedOrder
+    : block.badge;
+  const bw = badge.length > 1 ? 27 : 23;
+  pixelPanel(ctx, x + 10, cy - 12, bw, 25, light);
+  pixelPanel(ctx, x + 10, cy - 12, bw, 23, ink);
+  pixelPanel(ctx, x + 12, cy - 10, bw - 4, 19, '#3b2b37');
+  ctx.fillStyle = light;
+  ctx.font = '900 14px monospace';
+  ctx.fillText(badge, x + 10 + Math.round(bw / 2), cy, bw - 4);
+  const textX = x + 14 + bw;
+  drawBlockLabel(ctx, block.label, textX, cy, x + w - 13 - textX);
 }
 
 function drawBarrierGate(ctx: Ctx, bay: QuestionBay, groundY: number): void {
@@ -579,7 +524,22 @@ function drawBossCrown(ctx: Ctx, cx: number, cy: number): void {
   fillRoundedRect(ctx, cx - 12, cy - 6, 24, 12, 3, '#fbbf24');
 }
 
-function drawBayMonster(ctx: Ctx, world: StageWorldState, m: Monster): void {
+function drawHoppingMonster(
+  ctx: Ctx, sprite: string, x: number, ground: number, size: number, time: number,
+  active = true, flash = false,
+) {
+  const { lift, squash } = monsterHop(time, active);
+  const radius = Math.round(size / 3) + squash - Math.round(lift * 0.55);
+  ctx.fillStyle = lift > 8 ? 'rgba(27,18,45,0.10)' : 'rgba(27,18,45,0.21)';
+  ctx.fillRect(x - radius, ground, radius * 2, 4);
+  ctx.fillRect(x - radius + 6, ground - 2, radius * 2 - 12, 2);
+  ctx.fillRect(x - radius + 6, ground + 4, radius * 2 - 12, 2);
+  monster(ctx, sprite, x, ground - lift, size, time, flash, squash);
+  return ground - lift - monsterVisualHeight(size) + squash;
+}
+
+function drawBayMonster(ctx: Ctx, world: StageWorldState, bay: QuestionBay): void {
+  const m = bay.monster;
   if (m.defeated && m.hurtTimer <= 0) return;
 
   const strike = m.counterAttackTimer > 0 ? Math.sin((m.counterAttackTimer / 0.36) * Math.PI) * 34 : 0;
@@ -593,20 +553,14 @@ function drawBayMonster(ctx: Ctx, world: StageWorldState, m: Monster): void {
     c.globalAlpha = clamp(m.hurtTimer / 0.34, 0, 1);
   }
 
-  drawFootShadow(ctx, mx, world.groundY, footY, m.isBoss ? 40 : 28, m.isBoss ? 7 : 5);
-  monster(
-    ctx,
-    m.spriteId,
-    mx,
-    footY,
-    m.width,
-    world.timeSec,
+  const top = drawHoppingMonster(
+    ctx, m.spriteId, mx, footY, m.width, world.timeSec + bay.index * 0.25,
+    !m.defeated && !m.hurtTimer && !m.counterAttackTimer,
     m.hurtTimer > 0 && Math.ceil(m.hurtTimer * 24) % 2 === 0,
   );
 
   if (!m.defeated) {
-    const visH = monsterVisualHeight(m.width);
-    const labelY = footY - visH - 16;
+    const labelY = top - 16;
     const labelText = m.isBoss ? `BOSS · ${m.name}` : m.name;
     c.font = `800 11px ${FONT_STACK}`;
     const pillW = Math.min(186, Math.ceil(measureTextWidth(ctx, labelText, 11)) + 20);
@@ -639,7 +593,7 @@ function drawBayMonster(ctx: Ctx, world: StageWorldState, m: Monster): void {
     c.fillText(labelText, mx, Math.round(pillY + pillH / 2 + 0.5));
 
     if (m.isBoss) {
-      drawBossCrown(ctx, mx, pillY - 11 + Math.sin(world.timeSec * 4) * 2);
+      drawBossCrown(ctx, mx, pillY - 11 + Math.round(Math.sin(world.timeSec * 4) * 2));
     }
   }
 
@@ -711,23 +665,12 @@ function drawGoalFlagpole(ctx: Ctx, flag: Box, slideProgress: number, reached: b
   }
 }
 
-function drawHero(ctx: Ctx, world: StageWorldState): void {
+function drawHero(ctx: Ctx, world: CommonWorld): void {
   const p = world.player;
   const px = Math.round(center(p));
   const footY = Math.round(bottom(p));
 
-  const pose: Pose = p.hurtTimer > 0
-    ? 'hurt'
-    : p.attackTimer > 0
-      ? 'attack'
-      : !p.grounded
-        ? p.vy < 0
-          ? 'jump'
-          : 'fall'
-        : Math.abs(p.vx) > 15
-          ? 'run'
-          : 'idle';
-
+  const pose = playerPose(p);
   drawFootShadow(ctx, px, world.groundY, footY, 22, 5);
   knight(
     ctx,
@@ -736,8 +679,10 @@ function drawHero(ctx: Ctx, world: StageWorldState): void {
     footY,
     world.timeSec,
     pose,
-    p.facing,
+    pose === 'skid' ? p.skidFacing ?? p.facing : p.facing,
     p.hurtTimer > 0 && Math.ceil(p.hurtTimer * 22) % 2 === 0,
+    false,
+    p.animState === pose ? p.animFrame : undefined,
   );
 }
 
@@ -751,13 +696,32 @@ function drawProjectilesAndEffects(ctx: Ctx, world: StageWorldState): void {
     drawFlatStar(ctx, proj.x, proj.y, 7, '#fef9c3', world.timeSec * 12);
   }
 
+  drawParticles(ctx, world);
+}
+
+function drawParticles(ctx: Ctx, world: CommonWorld) {
+  const c = ctx;
   for (const pt of world.particles) {
+    const x = Math.round(pt.x);
+    const y = Math.round(pt.y);
     c.save();
     c.globalAlpha = clamp(pt.life * 2, 0, 1);
-    if (pt.kind === 'star') {
-      drawFlatStar(ctx, pt.x, pt.y, 6, pt.color, pt.life * 8);
+    if (pt.shape === 'dust') {
+      const step = clamp(Math.floor((0.25 - pt.life) * 20), 0, 4);
+      const radius = [1, 2, 3, 2, 1][step];
+      c.globalAlpha = [0.75, 0.9, 0.7, 0.45, 0.25][step];
+      c.fillStyle = pt.color;
+      c.fillRect(x - radius, y - 1, 2 * radius, 2);
+      if (radius > 1) c.fillRect(x - radius + 1, y - radius, 2 * radius - 2, 2 * radius - 1);
+    } else if (pt.kind === 'coin') {
+      drawCoin(ctx, x, y, world.timeSec, true);
+    } else if (pt.kind === 'star') {
+      stamp(ctx, 'star' + pt.color, 9, x, y + 5, 10, { g: pt.color }, paint => {
+        paint(1, 1, ['...g', '..ghg', 'ggghggg', '.ggggg', '..ggg', '.gg.gg', '.g...g']);
+      });
     } else {
-      fillFlatOval(ctx, Math.round(pt.x), Math.round(pt.y), 4, 4, pt.color);
+      c.fillStyle = pt.color;
+      c.fillRect(x - 2, y - 2, 4, 4);
     }
     c.restore();
   }
@@ -779,7 +743,7 @@ function drawProjectilesAndEffects(ctx: Ctx, world: StageWorldState): void {
 
 /**
  * Crystal-Clear Sky Question Sign floating in the calm upper sky above the active bay!
- * Clamped cleanly inside screen bounds so it never clips off the edges or touches `[?]` blocks.
+ * Clamped cleanly inside screen bounds so it never clips off the edges or touches answer blocks.
  */
 function drawSkyQuestionSign(
   ctx: Ctx,
@@ -812,7 +776,7 @@ function drawSkyQuestionSign(
   const progressStripH = isWordOrder ? 32 : 0;
   const signH = 16 + headerH + promptLines.length * lineHeight + (isWordOrder ? progressStripH + 8 : 6);
 
-  // Center horizontally above active bay's [?] blocks, clamped cleanly within viewport
+  // Center horizontally above active bay's blocks, clamped cleanly within viewport
   const bayBlocksCenterScreenX =
     bay.blocks.length > 0
       ? (bay.blocks[0].x + bay.blocks[bay.blocks.length - 1].x + bay.blocks[0].width) / 2 - cameraX
@@ -822,7 +786,7 @@ function drawSkyQuestionSign(
     clamp(bayBlocksCenterScreenX - signW / 2, 16, Math.max(16, viewWidth - signW - 16)),
   );
 
-  // Float high in calm upper sky (y ~ 66..158), guaranteed >= 24px above [?] blocks!
+  // Float high in calm upper sky (y ~ 66..158), guaranteed >= 24px above blocks!
   const blockScreenY = (bay.blocks[0]?.y ?? 248) - cameraY;
   const maxSignTop = Math.max(12, blockScreenY - signH - 22);
   const signY = Math.round(Math.min(66, maxSignTop));
@@ -846,8 +810,8 @@ function drawSkyQuestionSign(
     bay.question.questionType === 'word_order'
       ? `Nhảy húc theo thứ tự câu (1 → ${bay.wordOrderChunks.length})`
       : bay.question.questionType === 'fill_blank'
-        ? 'Nhảy húc khối [?] đúng từ vựng'
-        : 'Nhảy húc khối [?] mang đáp án đúng';
+        ? 'Nhảy húc khối có từ đúng'
+        : 'Nhảy húc khối mang đáp án đúng';
   if (!compactMobile) {
     c.font = `700 12px ${FONT_STACK}`;
     c.textAlign = 'left';
@@ -914,6 +878,20 @@ function findAimedActiveBlock(world: StageWorldState, activeBay: QuestionBay | u
   return best;
 }
 
+function drawPlatformsAndCoins(
+  ctx: Ctx, world: CommonWorld, theme: BiomeThemeId, viewX: number, width: number,
+) {
+  for (const tile of world.platforms) {
+    if (tile.y === world.groundY || tile.x + tile.width < viewX || tile.x > viewX + width) continue;
+    drawTerrain(ctx, theme, Math.round(tile.x), Math.round(tile.y), Math.round(tile.width), Math.round(tile.height));
+  }
+  for (const coin of world.coins) {
+    if (!coin.collected && coin.x >= viewX - 16 && coin.x <= viewX + width + 16) {
+      drawCoin(ctx, coin.x, coin.y, world.timeSec);
+    }
+  }
+}
+
 export function renderStageWorld(
   ctx: CanvasRenderingContext2D,
   world: StageWorldState,
@@ -927,7 +905,6 @@ export function renderStageWorld(
   const view = camera(world, width, height);
   const groundScreenY = world.groundY - view.y;
 
-  // 1. Screen-space zero-texture flat-pastel sky, sparse clouds, 2 soft rounded hills & solid grass/earth
   drawFlatPastelBackdrop(ctx, world.theme, view.x, groundScreenY, width, height);
 
   const visible = (worldX: number, pad = 180) =>
@@ -940,18 +917,15 @@ export function renderStageWorld(
   ctx.save();
   ctx.translate(-view.x, -view.y);
 
-  for (const coinItem of world.coins) {
-    if (!coinItem.collected && visible(coinItem.x, 40)) {
-      drawFlatCoin(ctx, coinItem.x, coinItem.y, world.timeSec);
-    }
-  }
+  drawPlatformsAndCoins(ctx, world, world.theme, view.x, width);
 
   for (const bay of world.bays) {
     if (bay.endX < view.x - 220 || bay.startX > view.x + width + 220) continue;
 
     for (const block of bay.blocks) {
       if (visible(block.x + block.width / 2, 120)) {
-        drawAnswerBlock(ctx, block, aimedBlock?.id === block.id, world.timeSec);
+        const locked = bay !== activeBay || bay.completed || block.wrongTriedAtStep === bay.wordOrderStep;
+        drawAnswerBlock(ctx, block, aimedBlock?.id === block.id, world.timeSec, locked);
       }
     }
 
@@ -960,7 +934,7 @@ export function renderStageWorld(
     }
 
     if (visible(center(bay.monster), 160)) {
-      drawBayMonster(ctx, world, bay.monster);
+      drawBayMonster(ctx, world, bay);
     }
   }
 
@@ -979,15 +953,12 @@ export function renderStageWorld(
   ctx.restore();
 
   // 3. Screen-space Crystal-Clear Sky Question Sign for the active bay
-  if (activeBay && !world.reachedGoalFlag && !activeBay.completed) {
+  if (activeBay && !world.reachedGoalFlag && !activeBay.completed && !world.hideCanvasQuestionSign) {
     drawSkyQuestionSign(ctx, activeBay, world.bays.length, view.x, view.y, width, height);
   }
 }
 
-/**
- * Clean flat-pastel Mario demo preview for the Start Screen (`KingdomGate`).
- * Zero oak-tree/cottage texture clutter — shows a joyful Knight running & bonking [?] Answer Blocks!
- */
+// Loop the same sprites, tiles and block feedback on the title screen.
 export function renderTitleBackgroundPreview(
   ctx: CanvasRenderingContext2D,
   timeSec: number,
@@ -1011,10 +982,10 @@ export function renderTitleBackgroundPreview(
   const heroX = Math.round(width * 0.22);
 
   // Jump cycle aligned cleanly with passing under Block B every `period`
-  const cycleT = phase / 135;
-  const jumpWindow = cycleT >= 1.15 && cycleT <= 1.75;
-  const jumpNorm = jumpWindow ? (cycleT - 1.15) / 0.6 : 0;
-  const jumpHeight = jumpWindow ? Math.sin(jumpNorm * Math.PI) * 96 : 0;
+  const sinceContact = (phase - (40 + 144 + 60)) / 135;
+  const jumpWindow = Math.abs(sinceContact) <= 0.3;
+  const jumpNorm = jumpWindow ? 0.5 + sinceContact / 0.6 : 0;
+  const jumpHeight = jumpWindow ? Math.round(Math.sin(jumpNorm * Math.PI) * 40) : 0;
   const bonkedNow = jumpWindow && jumpNorm >= 0.45;
 
   for (let i = -1; i <= Math.ceil(width / period) + 1; i++) {
@@ -1037,7 +1008,7 @@ export function renderTitleBackgroundPreview(
         wrongTried: false,
         wrongTriedAtStep: -1,
         wrongFlashTimer: 0,
-        bumpTimer: isTargetB && jumpWindow && jumpNorm >= 0.42 && jumpNorm <= 0.68 ? 0.11 : 0,
+        bumpTimer: isTargetB && bonkedNow ? Math.max(0, 0.22 - (jumpNorm - 0.45) * 0.6) : 0,
         x: groupX + 40 + b * 144,
         y: blockY,
         width: 120,
@@ -1051,21 +1022,14 @@ export function renderTitleBackgroundPreview(
     for (let cIdx = 0; cIdx < 3; cIdx++) {
       const cx = groupX - 96 + cIdx * 34;
       if (cx >= -20 && cx <= width + 20) {
-        drawFlatCoin(ctx, cx, groundScreenY - 36, t + cIdx);
+        drawCoin(ctx, cx, groundScreenY - 36, t + cIdx);
       }
     }
 
     const mobX = groupX + 510;
     if (mobX >= -80 && mobX <= width + 80) {
-      drawFootShadow(ctx, mobX, groundScreenY, groundScreenY, 26, 5);
-      monster(
-        ctx,
-        Math.abs(i) % 2 === 0 ? 'friendly-slime' : 'present-simple-dragon',
-        mobX,
-        groundScreenY,
-        76,
-        t,
-      );
+      drawHoppingMonster(ctx, Math.abs(i) % 2 === 0 ? 'friendly-slime' : 'present-simple-dragon',
+        mobX, groundScreenY, 76, t);
     }
 
     if (i === 0 && bonkedNow) {
@@ -1085,15 +1049,14 @@ export function renderTitleBackgroundPreview(
     }
   }
 
-  const pose: Pose = jumpHeight > 2 ? (jumpNorm < 0.5 ? 'jump' : 'fall') : 'run';
+  const pose: Pose = jumpHeight > 2
+    ? jumpNorm < 0.45 ? 'jump' : jumpNorm > 0.55 ? 'fall' : 'apex'
+    : sinceContact >= 0.3 && sinceContact < 0.4 ? 'land' : 'run';
   drawFootShadow(ctx, heroX, groundScreenY, groundScreenY - jumpHeight, 22, 5);
   knight(ctx, selectedAvatarId, heroX, Math.round(groundScreenY - jumpHeight), t, pose, 1);
   ctx.restore();
 }
 
-/**
- * Lightweight flat-pastel legacy village renderer kept for backward compatibility.
- */
 export function renderVillageWorld(
   ctx: CanvasRenderingContext2D,
   world: VillageWorldState,
@@ -1108,9 +1071,10 @@ export function renderVillageWorld(
 
   ctx.save();
   ctx.translate(-view.x, -view.y);
-  const p = world.player;
-  const pose: Pose = !p.grounded ? (p.vy < 0 ? 'jump' : 'fall') : Math.abs(p.vx) > 10 ? 'run' : 'idle';
-  drawFootShadow(ctx, center(p), world.groundY, bottom(p), 22, 5);
-  knight(ctx, world.playerAvatarId, center(p), bottom(p), world.timeSec, pose, p.facing);
+  drawPlatformsAndCoins(ctx, world, 'village', view.x, width);
+  const npc = world.teacherNpc;
+  knight(ctx, 'teacher', center(npc), bottom(npc), world.timeSec, 'idle', 1, false, true);
+  drawHero(ctx, world);
+  drawParticles(ctx, world);
   ctx.restore();
 }

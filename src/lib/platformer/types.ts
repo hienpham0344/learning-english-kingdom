@@ -124,6 +124,8 @@ export interface Platform extends Box {
   motion?: { x: number; y: number; dx: number; dy: number };
 }
 
+export type Pose = 'idle' | 'run' | 'jump' | 'apex' | 'fall' | 'skid' | 'land' | 'attack' | 'hurt';
+
 export interface Player extends Box {
   vx: number;
   vy: number;
@@ -134,6 +136,12 @@ export interface Player extends Box {
   coyoteTime: number;
   jumpsRemaining: number;
   maxJumps: number;
+  landSquashTimer?: number;
+  skidTimer?: number;
+  skidFacing?: 1 | -1;
+  walkPhase?: number;
+  animFrame?: number;
+  animState?: Pose;
   attackTimer: number;
   hurtTimer: number;
 }
@@ -157,6 +165,7 @@ export interface CommonWorld {
     color: string;
     life: number;
     kind: 'spark' | 'coin' | 'star' | 'wing';
+    shape?: 'dust';
   }[];
   floatingTexts: { x: number; y: number; text: string; color: string; life: number }[];
   timeSec: number;
@@ -184,4 +193,5 @@ export interface StageWorldState extends CommonWorld {
   engagedMonsterId: string | null;
   goalFlag: Box;
   reachedGoalFlag: boolean;
+  hideCanvasQuestionSign?: boolean;
 }

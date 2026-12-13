@@ -1,5 +1,6 @@
+import type { Pose } from './types';
 import type { CanvasContext } from './sprite-cache';
-import { stamp, type Matrix } from './sprite-cache';
+import { actorMotion, frameCounts, getActorFrame, stamp, type Matrix } from './sprite-cache';
 import { getActorImage, getFlashSilhouette, getMonsterImage } from './world-assets';
 
 const classes = [
@@ -60,21 +61,7 @@ const tools = [
   ['..y', '.gyg', 'gyayg', '.gyg', 'g.g.g', '.ggg', '..o', '..g', '..o', '..g', '..o', '..g', '..o', '..g', '..o', '..g'],
 ];
 
-export type Pose = 'idle' | 'run' | 'jump' | 'fall' | 'attack' | 'hurt';
-
-function drawDustTrail(ctx: CanvasContext, x: number, foot: number, time: number, facing: number, air: boolean) {
-  ctx.save();
-  for (let i = 0; i < 2; i++) {
-    const phase = (time * (air ? 4.5 : 6) + i * 0.45) % 1;
-    const size = Math.max(2, Math.round((1 - phase) * 5));
-    const dx = -facing * (12 + phase * 20 + i * 5);
-    const dy = air ? -6 + phase * 10 : -2 - Math.sin(phase * Math.PI) * 6;
-    ctx.globalAlpha = (1 - phase) * 0.35;
-    ctx.fillStyle = '#ffffff';
-    ctx.fillRect(Math.round(x + dx - size / 2), Math.round(foot + dy - size), size, size);
-  }
-  ctx.restore();
-}
+export type { Pose } from './types';
 
 export function knight(
   ctx: CanvasContext,
@@ -86,73 +73,28 @@ export function knight(
   facing: number,
   flash = false,
   teacher = false,
+  frameIndex?: number,
 ): void {
+  ctx.imageSmoothingEnabled = false;
+  const frame = Math.floor(frameIndex ?? time * (pose === 'run' ? 15 : 3)) % frameCounts[pose];
   const img = getActorImage(avatarId, teacher);
   if (img && typeof ctx.drawImage === 'function') {
-    const air = pose === 'jump' || pose === 'fall';
-    const run = pose === 'run';
-
-    if (run || air) {
-      drawDustTrail(ctx, x, foot, time, facing >= 0 ? 1 : -1, air);
-    }
-
+    const sprite = getActorFrame(img, pose, frame, flash);
     const targetH = teacher ? 84 : 78;
-    const targetW = Math.max(32, Math.round(img.naturalWidth * (targetH / img.naturalHeight)));
-
-    let sx = 1;
-    let sy = 1;
-    let bob = 0;
-    let tilt = 0;
-
-    if (pose === 'run') {
-      const cycle = time * 13.5;
-      bob = Math.abs(Math.sin(cycle)) * 5.5;
-      sx = 1 + Math.cos(cycle * 2) * 0.045;
-      sy = 1 - Math.cos(cycle * 2) * 0.045;
-      tilt = 0.065 + Math.sin(cycle) * 0.038;
-    } else if (pose === 'jump') {
-      sx = 0.93;
-      sy = 1.08;
-      tilt = -0.055;
-    } else if (pose === 'fall') {
-      sx = 0.96;
-      sy = 1.04;
-      tilt = 0.05;
-    } else if (pose === 'attack') {
-      sx = 1.08;
-      sy = 0.92;
-      tilt = 0.10;
-    } else if (pose === 'hurt') {
-      sx = 1.06;
-      sy = 0.93;
-      tilt = -0.11;
-    } else {
-      // Smooth breathing idle
-      const breath = Math.sin(time * (teacher ? 2.6 : 3.4));
-      sx = 1 - breath * 0.015;
-      sy = 1 + breath * 0.022;
-      bob = Math.max(0, breath) * 1.2;
-    }
-
+    const scale = targetH / img.naturalHeight;
+    const pad = sprite ? Math.round(sprite.pad * scale) : 0;
+    const width = Math.round(img.naturalWidth * scale) + 2 * pad;
+    const height = targetH + 2 * pad;
     ctx.save();
-    ctx.translate(Math.round(x), Math.round(foot - bob));
-    // knight-1..6 face right (+1) natively; teacher.png faces left (+1 = facing left toward spawn)
-    const dir = facing < 0 ? -1 : 1;
-    ctx.scale(dir * sx, sy);
-    if (tilt !== 0 && typeof ctx.rotate === 'function') {
-      ctx.rotate(tilt);
-    }
-
-    const left = -Math.round(targetW / 2);
-    const top = -targetH;
-    ctx.drawImage(img, left, top, targetW, targetH);
-
-    if (flash) {
-      const sil = getFlashSilhouette(img);
-      if (sil) {
-        ctx.globalAlpha = 0.86;
-        ctx.drawImage(sil, left, top, targetW, targetH);
-      }
+    ctx.translate(Math.round(x), Math.round(foot));
+    if (facing < 0) ctx.scale(-1, 1);
+    const left = -Math.round(width / 2);
+    if (sprite) {
+      ctx.drawImage(sprite.canvas, sprite.x, sprite.y, sprite.width, sprite.height,
+        left, pad - height, width, height);
+    } else {
+      const source = flash ? getFlashSilhouette(img) ?? img : img;
+      ctx.drawImage(source, left, -height, width, height);
     }
     ctx.restore();
     return;
@@ -161,15 +103,19 @@ export function knight(
   // Headless / SSR / initial-load procedural fallback
   const id = teacher ? 6 : /^knight-[1-6]$/.test(avatarId) ? Number(avatarId.slice(-1)) - 1 : 0;
   const [s, m, l, a] = classes[id];
-  const frame = Math.floor(time * (pose === 'run' ? 12 : 3)) % (pose === 'run' ? 4 : 2);
-  const air = pose === 'jump' || pose === 'fall';
+  const motion = actorMotion(pose, frame);
+  const air = pose === 'jump' || pose === 'apex' || pose === 'fall';
   const run = pose === 'run';
   const attack = pose === 'attack';
-  const bob = air || attack ? 0 : frame % 2;
-  const lean = attack ? 2 : pose === 'hurt' ? -2 : run ? 1 : 0;
-  const stride = run ? [2, 0, -2, 0][frame] : attack ? 2 : 0;
+  // One source cell covers two screen pixels in the procedural sprite.
+  const cell = (n: number) => Math.sign(n) * Math.round(Math.abs(n) / 2);
+  const bob = cell(motion.torso[1]);
+  const lean = cell(motion.torso[0]);
+  const stride = motion.left[0];
   stamp(ctx, 'hero' + id + pose + frame, 32, x, foot, 64, { s, m, l, a }, paint => {
     const top = 2 + bob;
+    const headY = 2 + cell(motion.head[1]);
+    const headX = cell(motion.head[0]);
     const cape = id === 5 ? 'w' : 'm';
     const flap = air || run || attack;
     const cloth = flap ? [
@@ -179,9 +125,9 @@ export function knight(
     paint(flap ? 1 : 5, (flap ? 16 : 18) + bob + (pose === 'fall' ? -3 : 0) + (air ? frame : 0),
       cloth.map(row => row.replaceAll('m', cape)));
     for (const side of [-1, 1]) {
-      const lift = air ? (side === 1 ? 3 : 1) : run && (frame === 1 ? side < 0 : frame === 3 && side > 0) ? 2 : 0;
-      const boot = 13 + side * (3 + stride);
-      paint(boot, 25 - lift, ['sss', 'bvb', 'ogo', 'ddd', 'dood', 'kkkk']);
+      const [dx, dy] = side === -1 ? motion.left : motion.right;
+      const boot = 13 + side * 3 + cell(dx);
+      paint(boot, 24 + cell(dy), ['sss', 'bvb', 'ogo', 'ddd', 'dood', 'kkkk']);
     }
     paint(9 + lean, top + 14, [
       '..gwwwwg', '.ggmwwmgg', 'glymmymllg', 'ommlgymmmg', 'smmmgmlmms',
@@ -190,14 +136,14 @@ export function knight(
     if ([1, 5, 6].includes(id)) {
       paint(8 + lean, top + 20, ['..smmgmmms', '.smlmgmlmms', '.smmlglmmms', 'oggggygggggo']);
     }
-    paint(9 + lean, top + 8, [
+    paint(9 + headX, headY + 8, [
       '..dddddddd', '.doooddoood', 'dooffddffood', 'dodffffffffd', 'ddffkkfffkkf',
       'dfffwkfffwkf', 'ddfrfffrffrf', '.ddffffkkff', '...offffff',
     ]);
     if (teacher) {
-      paint(8 + lean, top + 11, ['...kkk..kkk', '..kwvvkkwvvk', '..kvkkvkvkkk', '...kkk..kkk', 'd..rfkkkkfrd', 'do..ffrrffd']);
+      paint(8 + headX, headY + 11, ['...kkk..kkk', '..kwvvkkwvvk', '..kvkkvkvkkk', '...kkk..kkk', 'd..rfkkkkfrd', 'do..ffrrffd']);
     }
-    paint(7 + lean, top - (run && frame === 2 ? 1 : 0), hats[id]);
+    paint(7 + headX, headY, hats[id]);
     if (id === 0 || id === 4) {
       paint(10 + lean, top + 13, ['sbbvvvvvvvbs', '.sbvbvbvbbs', '..svvvvvbs', '....bbbb']);
     }
@@ -210,7 +156,7 @@ export function knight(
       paint(5 + lean, top + 18, ['wwww.www', 'gywwgwwyg', 'gryygyyrg', 'grrrgrrrg', 'gggrgrggg', '...ggg']);
     }
     const gear = tools[teacher ? 1 : id];
-    paint(attack ? 24 : 21, hand - (teacher ? 13 + frame * 3 : [10, 12, 8, 5, 13, 11][id]), gear);
+    paint(attack ? 24 : 21 + lean, hand - (teacher ? 13 : [10, 12, 8, 5, 13, 11][id]), gear);
   }, facing, flash);
 }
 
@@ -289,67 +235,17 @@ export function monster(
   size: number,
   time: number,
   flash = false,
+  squash = 0,
 ): void {
+  ctx.imageSmoothingEnabled = false;
   const id = Object.hasOwn(beasts, spriteId) ? spriteId : 'chalk-golem';
   const img = getMonsterImage(id);
+  const baseHeight = monsterVisualHeight(size);
+  const height = baseHeight - squash;
   if (img && typeof ctx.drawImage === 'function') {
-    const targetH = monsterVisualHeight(size);
-    const targetW = Math.max(36, Math.round(img.naturalWidth * (targetH / img.naturalHeight)));
-    const floating = id === 'present-continuous-wizard';
-    const jelly = id === 'friendly-slime';
-    const winged = id === 'royal-boss' || id === 'present-simple-dragon';
-
-    let hover = 0;
-    let sx = 1;
-    let sy = 1;
-    let tilt = 0;
-
-    if (floating) {
-      hover = 7 + Math.sin(time * 3.6) * 4.5;
-      tilt = Math.sin(time * 2.2) * 0.03;
-    } else if (jelly) {
-      const bounce = Math.sin(time * 5.2);
-      sx = 1 + bounce * 0.065;
-      sy = 1 - bounce * 0.065;
-      hover = Math.max(0, -bounce) * 3;
-    } else if (winged) {
-      const breath = Math.sin(time * 3.8);
-      sx = 1 - breath * 0.02;
-      sy = 1 + breath * 0.032;
-      hover = Math.max(0, breath) * 3;
-    } else {
-      const prowl = Math.sin(time * 4.4);
-      hover = Math.abs(prowl) * 2.5;
-      tilt = prowl * 0.025;
-      sx = 1 + Math.cos(time * 8.8) * 0.02;
-      sy = 1 - Math.cos(time * 8.8) * 0.02;
-    }
-
-    if (flash) {
-      sx *= 1.07;
-      sy *= 0.93;
-      tilt = 0.08;
-    }
-
-    ctx.save();
-    ctx.translate(Math.round(x), Math.round(foot - hover));
-    ctx.scale(sx, sy);
-    if (tilt !== 0 && typeof ctx.rotate === 'function') {
-      ctx.rotate(tilt);
-    }
-
-    const left = -Math.round(targetW / 2);
-    const top = -targetH;
-    ctx.drawImage(img, left, top, targetW, targetH);
-
-    if (flash) {
-      const sil = getFlashSilhouette(img);
-      if (sil) {
-        ctx.globalAlpha = 0.88;
-        ctx.drawImage(sil, left, top, targetW, targetH);
-      }
-    }
-    ctx.restore();
+    const width = Math.max(36, Math.round(img.naturalWidth * baseHeight / img.naturalHeight) + squash);
+    const source = flash ? getFlashSilhouette(img) ?? img : img;
+    ctx.drawImage(source, Math.round(x - width / 2), Math.round(foot) - height, width, height);
     return;
   }
 
@@ -360,10 +256,9 @@ export function monster(
   const floating = id === 'present-continuous-wizard';
   const jelly = id === 'friendly-slime';
   const palette: Record<string, string> = jelly ? { t: '#29c7a5dc', a: '#65f5ede6' } : {};
-  stamp(ctx, id + frame, 24, x, foot - (floating ? 4 + bob * 2 : 0), size, palette, paint => {
+  stamp(ctx, id + frame, 24, x, foot, size + squash, palette, paint => {
     appendages(id, paint, frame % 2);
-    const skip = jelly ? bob : frame % 2;
-    paint(1, 23 - rows.length + skip, rows.filter((_, i) => i < 6 || i >= 6 + skip));
+    paint(1, 23 - rows.length, rows);
     if (id === 'castle-goblin') {
       paint(17, 11, ['.tttt', 't...tg', '...ggg', '...g.g', '..ggggg', '..gyryg', '..gywyg', '..ggggg']);
     } else if (floating) {
@@ -375,5 +270,5 @@ export function monster(
     } else if (id === 'royal-boss') {
       paint(1, 14 + bob, ['r', 'gy.r', 'ryyg', '.ryg', '..r']);
     }
-  }, 1, flash);
+  }, 1, flash, height);
 }

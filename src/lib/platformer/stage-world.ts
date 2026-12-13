@@ -1,7 +1,9 @@
 import { MONSTER_SPRITE_LIST } from '@/lib/constants';
 import type { QuestionItem, StageSummary } from '@/types/kingdom';
 import { camera } from './camera';
-import { baseWorld, burst, center, clamp, platform, stepPhysics, timestep } from './physics';
+import {
+  baseWorld, burst, center, clamp, dust, monsterHop, platform, stepPhysics, syncPlayerPose, timestep,
+} from './physics';
 import { playCoinSfx, playGateOpenSfx, playPortalSfx } from './sfx';
 import type {
   AnswerBlock,
@@ -529,7 +531,6 @@ function completeBayWithStarBolt(world: StageWorldState, bay: QuestionBay, block
   };
   world.projectiles.push(bolt);
 
-  burst(world, startX, block.y, 10, ['#10b981', '#fbbf24', '#fef08a'], 'star');
   burst(world, targetX, targetY, 14, ['#fbbf24', '#fde047', '#ffffff', '#34d399'], 'star');
   world.floatingTexts.push({
     x: bay.gateX - 40,
@@ -539,6 +540,11 @@ function completeBayWithStarBolt(world: StageWorldState, bay: QuestionBay, block
     life: 1.0,
   });
   playGateOpenSfx();
+}
+
+function bumpBlock(world: StageWorldState, block: AnswerBlock) {
+  block.bumpTimer = 0.22;
+  burst(world, center(block), block.y - 6, 8, ['#ffb51b', '#fff3a6', '#ffdf48', '#fffde4'], 'prize');
 }
 
 function penalizeWrongBonk(world: StageWorldState, bay: QuestionBay, block: AnswerBlock): void {
@@ -626,7 +632,14 @@ export function stepStageWorld(
     m.hurtTimer = Math.max(0, m.hurtTimer - dt);
     m.counterAttackTimer = Math.max(0, m.counterAttackTimer - dt);
     if (!m.defeated) {
-      m.x = m.homeX + Math.sin((world.timeSec + dt) * 2.1 + bay.index) * 8;
+      m.x = m.homeX + Math.round(Math.sin((world.timeSec + dt) * 2.1 + bay.index) * 8);
+      if (bay.index === world.activeBayIndex && !m.hurtTimer && !m.counterAttackTimer) {
+        const time = world.timeSec + bay.index * 0.25;
+        const airborne = monsterHop(time).lift > 0;
+        if (airborne !== (monsterHop(time + dt).lift > 0)) {
+          dust(world, center(m), world.groundY, 0, 2);
+        }
+      }
     }
     for (const block of bay.blocks) {
       block.bumpTimer = Math.max(0, block.bumpTimer - dt);
@@ -660,7 +673,7 @@ export function stepStageWorld(
   const coinsCollectedDelta =
     dt > 0 ? stepPhysics(world, effectiveInput, dt, maxPlayerX, false) : 0;
 
-  // Headbutt collision against Mario [?] Answer Blocks while jumping upward
+  // Check the underside of answer blocks only while rising.
   const p = world.player;
   if (dt > 0 && (p.vy < 0 || (wasRisingBeforeStep && p.vy <= 20))) {
     const playerCenterX = center(p);
@@ -701,7 +714,8 @@ export function stepStageWorld(
       p.y = Math.max(p.y, closestBlock.y + closestBlock.height + 2);
       p.vy = 150;
       p.jumpsRemaining = 0;
-      closestBlock.bumpTimer = 0.22;
+      if (closestBlock.state === 'active') bumpBlock(world, closestBlock);
+      else closestBlock.bumpTimer = 0.22;
 
       if (closestBlock.state === 'correct' || closestBlock.state === 'wrong') {
         // Already locked green or disabled grey — rebound cleanly with zero duplicate penalty
@@ -799,6 +813,7 @@ export function stepStageWorld(
           });
         }
       }
+      syncPlayerPose(world);
     }
   }
 
@@ -839,7 +854,7 @@ export function stepStageWorld(
 }
 
 /**
- * Direct touch/click assist: tapping any active `[?]` Answer Block sets `world.autoBonkBlockId`
+ * Direct touch/click assist: tapping an active answer block sets `world.autoBonkBlockId`
  * so the Knight smoothly runs beneath that block and jumps up to bonk it!
  */
 export function tapStageCanvasBlock(
@@ -876,6 +891,7 @@ export function tapStageCanvasBlock(
   }
 
   if (hit) {
+    if (!hit.bumpTimer) bumpBlock(world, hit);
     world.autoBonkBlockId = hit.id;
   }
   return hit;
@@ -893,6 +909,7 @@ export function triggerPlayerAttackOnMonster(
   const m = bay?.monster ?? world.monsters.find((item) => item.id === monsterId);
   if (!m || m.defeated) return { monsterDefeated: true };
   world.player.attackTimer = 0.28;
+  syncPlayerPose(world);
   m.hurtTimer = 0.3;
   m.currentHp = Math.max(0, m.currentHp - 1);
   if (m.currentHp <= 0) {
@@ -918,5 +935,6 @@ export function triggerMonsterCounterAttack(world: StageWorldState, monsterId: s
   if (!m || m.defeated) return;
   m.counterAttackTimer = 0.36;
   world.player.hurtTimer = 0.5;
+  syncPlayerPose(world);
   burst(world, center(world.player), world.player.y + 18, 10, ['#ef4444', '#fb7185'], 'spark');
 }
