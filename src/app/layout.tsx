@@ -4,7 +4,7 @@ import './globals.css';
 
 const fontPixel = VT323({
   weight: '400',
-  subsets: ['latin', 'vietnamese'],
+  subsets: ['latin'],
   variable: '--font-pixel',
   display: 'swap',
 });
@@ -39,7 +39,7 @@ export default function RootLayout({
       lang="vi"
       className={`${fontPixel.variable} ${fontHeading.variable} ${fontBody.variable}`}
     >
-      <body className="min-h-screen bg-[#0f1526] font-sans text-slate-100 antialiased selection:bg-amber-400/30 selection:text-amber-100">
+      <body className="min-h-dvh bg-[#0f1526] font-sans text-slate-100 antialiased selection:bg-amber-400/30 selection:text-amber-100">
         {children}
       </body>
     </html>

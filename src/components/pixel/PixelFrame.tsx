@@ -13,10 +13,12 @@ export type PixelFrameVariant =
   | 'emerald'
   | 'crimson';
 
-interface PixelFrameProps extends React.HTMLAttributes<HTMLDivElement> {
+export interface PixelFrameProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: PixelFrameVariant;
   glowBoss?: boolean;
   withCorners?: boolean;
+  /** Overrides withCorners when both are supplied. */
+  pins?: boolean;
 }
 
 const FRAME_CLASSES: Record<PixelFrameVariant, string> = {
@@ -43,18 +45,19 @@ export function PixelFrame({
   variant = 'royal',
   glowBoss = false,
   withCorners = true,
+  pins = withCorners,
   className = '',
   children,
   ...rest
 }: PixelFrameProps) {
   return (
     <div
-      className={`relative rounded-[2px] ${FRAME_CLASSES[variant]} ${
+      className={`rounded-[2px] ${FRAME_CLASSES[variant]} ${
         glowBoss ? 'outline-2 outline-offset-2 outline-amber-400' : ''
       } ${className}`}
       {...rest}
     >
-      {withCorners && <BrassCornerPins />}
+      {pins && <BrassCornerPins />}
       {children}
     </div>
   );
@@ -71,7 +74,7 @@ export type PixelButtonVariant =
 
 export type PixelButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 
-interface PixelButtonProps
+export interface PixelButtonProps
   extends React.ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: PixelButtonVariant;
   size?: PixelButtonSize;
@@ -89,41 +92,229 @@ const BUTTON_VARIANTS: Record<PixelButtonVariant, string> = {
 };
 
 const BUTTON_SIZES: Record<PixelButtonSize, string> = {
-  sm: 'h-9 px-3 text-xs font-extrabold tracking-wide',
-  md: 'h-10 px-4 text-sm font-extrabold tracking-wide',
-  lg: 'h-11 px-5 text-sm font-extrabold tracking-wide',
-  xl: 'h-12 px-6 text-base font-extrabold tracking-wide',
+  sm: 'min-h-10 px-3 text-[13px] leading-[1.35]',
+  md: 'min-h-11 px-4 text-sm leading-[1.35]',
+  lg: 'min-h-12 px-5 text-sm leading-[1.35]',
+  xl: 'min-h-13 px-6 text-base leading-[1.35]',
 };
 
-export function PixelButton({
-  variant = 'royal',
-  size = 'md',
-  silent = false,
-  className = '',
-  onClick,
-  disabled,
-  children,
-  type = 'button',
-  ...rest
-}: PixelButtonProps) {
-  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
-    if (disabled) return;
-    if (!silent) {
-      playClick();
-    }
-    onClick?.(e);
-  };
+export const PixelButton = React.forwardRef<HTMLButtonElement, PixelButtonProps>(
+  function PixelButton(
+    {
+      variant = 'royal',
+      size = 'md',
+      silent = false,
+      className = '',
+      onClick,
+      disabled,
+      children,
+      type = 'button',
+      ...rest
+    },
+    ref,
+  ) {
+    const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+      if (disabled) return;
+      if (!silent) {
+        playClick();
+      }
+      onClick?.(e);
+    };
 
+    return (
+      <button
+        ref={ref}
+        type={type}
+        disabled={disabled}
+        onClick={handleClick}
+        className={`pixel-arcade-btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-[2px] font-heading font-extrabold tracking-wide select-none disabled:cursor-not-allowed disabled:opacity-55 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+        {...rest}
+      >
+        {children}
+      </button>
+    );
+  },
+);
+
+export type PixelBadgeVariant =
+  | 'gold'
+  | 'wood'
+  | 'emerald'
+  | 'crimson'
+  | 'royal'
+  | 'slate'
+  | 'parchment';
+
+export type PixelBadgeSize = 'sm' | 'md';
+
+export interface PixelBadgeProps extends React.HTMLAttributes<HTMLSpanElement> {
+  variant?: PixelBadgeVariant;
+  size?: PixelBadgeSize;
+  icon?: React.ReactNode;
+}
+
+const BADGE_VARIANTS: Record<PixelBadgeVariant, string> = {
+  gold: 'bg-[#fbbf24] text-[#2a170e] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309]',
+  wood: 'bg-[#5c351f] text-[#fff8e7] shadow-[inset_2px_2px_0_#99603d,inset_-2px_-2px_0_#2a170e]',
+  emerald: 'bg-[#065f46] text-[#ecfdf5] shadow-[inset_2px_2px_0_#10b981,inset_-2px_-2px_0_#022c22]',
+  crimson: 'bg-[#9f1239] text-[#fff1f2] shadow-[inset_2px_2px_0_#f43f5e,inset_-2px_-2px_0_#4c0519]',
+  royal: 'bg-[#1e40af] text-[#eff6ff] shadow-[inset_2px_2px_0_#60a5fa,inset_-2px_-2px_0_#172554]',
+  slate: 'bg-[#334155] text-[#f8fafc] shadow-[inset_2px_2px_0_#64748b,inset_-2px_-2px_0_#0f172a]',
+  parchment: 'bg-[#fff8e7] text-[#2a170e] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d4b483]',
+};
+
+const BADGE_SIZES: Record<PixelBadgeSize, string> = {
+  sm: 'text-xs leading-[1.35] py-0.5 px-2',
+  md: 'text-[13px] leading-[1.35] py-1 px-2.5',
+};
+
+export function PixelBadge({
+  variant = 'parchment',
+  size = 'md',
+  icon,
+  className = '',
+  children,
+  ...rest
+}: PixelBadgeProps) {
   return (
-    <button
-      type={type}
-      disabled={disabled}
-      onClick={handleClick}
-      className={`pixel-arcade-btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-[2px] font-heading select-none disabled:cursor-not-allowed disabled:opacity-55 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+    <span
+      className={`inline-flex items-center gap-1.5 rounded-[2px] border-2 border-[#1b120c] font-heading font-bold ${BADGE_VARIANTS[variant]} ${BADGE_SIZES[size]} ${className}`}
       {...rest}
     >
+      {icon != null && <span className="shrink-0">{icon}</span>}
       {children}
-    </button>
+    </span>
+  );
+}
+
+export interface PixelInputProps
+  extends React.InputHTMLAttributes<HTMLInputElement> {
+  hasError?: boolean;
+}
+
+export interface PixelSelectProps
+  extends React.SelectHTMLAttributes<HTMLSelectElement> {
+  hasError?: boolean;
+}
+
+export interface PixelTextareaProps
+  extends React.TextareaHTMLAttributes<HTMLTextAreaElement> {
+  hasError?: boolean;
+}
+
+const CONTROL_CLASSES =
+  'pixel-carved-well w-full rounded-[2px] px-3.5 py-2 font-sans text-[15px] leading-[1.45] text-[#1c130d] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#f59e0b] focus-visible:border-[#92400e] disabled:cursor-not-allowed disabled:opacity-60';
+
+function controlProps<T extends PixelInputProps | PixelSelectProps | PixelTextareaProps>(
+  { hasError, className = '', ...props }: T,
+  sizing: string,
+) {
+  const error = hasError ? 'border-[#e11d48] ring-2 ring-[#e11d48]' : '';
+  return {
+    ...props,
+    'aria-invalid': hasError || props['aria-invalid'],
+    className: `${CONTROL_CLASSES} ${sizing} ${error} ${className}`,
+  };
+}
+
+export const PixelInput = React.forwardRef<HTMLInputElement, PixelInputProps>(
+  function PixelInput(props, ref) {
+    return <input ref={ref} {...controlProps(props, 'min-h-11')} />;
+  },
+);
+
+export const PixelSelect = React.forwardRef<HTMLSelectElement, PixelSelectProps>(
+  function PixelSelect(props, ref) {
+    return <select ref={ref} {...controlProps(props, 'min-h-11 pr-9')} />;
+  },
+);
+
+export const PixelTextarea = React.forwardRef<HTMLTextAreaElement, PixelTextareaProps>(
+  function PixelTextarea(props, ref) {
+    return <textarea ref={ref} {...controlProps(props, 'min-h-24 resize-y')} />;
+  },
+);
+
+export interface PixelFieldProps {
+  label?: React.ReactNode;
+  htmlFor?: string;
+  hint?: React.ReactNode;
+  error?: React.ReactNode;
+  badge?: React.ReactNode;
+  className?: string;
+  children: React.ReactNode;
+}
+
+export function PixelField({
+  label,
+  htmlFor,
+  hint,
+  error,
+  badge,
+  className = '',
+  children,
+}: PixelFieldProps) {
+  return (
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      {(label || badge) && (
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {label && (
+            <label
+              htmlFor={htmlFor}
+              className="font-heading text-sm font-bold leading-[1.35] text-[#2a170e]"
+            >
+              {label}
+            </label>
+          )}
+          {badge}
+        </div>
+      )}
+      {children}
+      {error ? (
+        <div role="alert" className="text-[13px] leading-[1.35] font-bold text-[#9f1239]">
+          {error}
+        </div>
+      ) : hint ? (
+        <div className="text-[13px] leading-[1.4] text-[#5c4028]">{hint}</div>
+      ) : null}
+    </div>
+  );
+}
+
+export interface PixelSectionHeaderProps {
+  eyebrow?: React.ReactNode;
+  title: React.ReactNode;
+  description?: React.ReactNode;
+  actions?: React.ReactNode;
+  className?: string;
+}
+
+export function PixelSectionHeader({
+  eyebrow,
+  title,
+  description,
+  actions,
+  className = '',
+}: PixelSectionHeaderProps) {
+  return (
+    <div
+      className={`flex flex-col gap-2.5 border-b-2 border-[#c8a064]/80 pb-3 sm:flex-row sm:items-end sm:justify-between ${className}`}
+    >
+      <div className="min-w-0 space-y-1">
+        {eyebrow && (
+          <div className="font-heading text-xs font-bold uppercase tracking-wider text-[#78472a]">
+            {eyebrow}
+          </div>
+        )}
+        <h2 className="font-heading text-base font-bold leading-[1.35] text-[#1c130d] sm:text-lg">
+          {title}
+        </h2>
+        {description && (
+          <div className="text-sm leading-[1.45] text-[#4a3321]">{description}</div>
+        )}
+      </div>
+      {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+    </div>
   );
 }
 
@@ -185,7 +376,7 @@ export function RoyalRankBadge({
   return (
     <span
       title={rank.subtitleVi}
-      className={`inline-flex items-center gap-1 rounded-[2px] border-2 border-[#1b120c] font-heading leading-tight font-extrabold ${
+      className={`inline-flex items-center gap-1 rounded-[2px] border-2 border-[#1b120c] font-heading leading-[1.35] font-extrabold ${
         isKing
           ? 'bg-[#fbbf24] text-[#1b120c] shadow-[inset_1px_1px_0_#fef08a,inset_-1px_-1px_0_#b45309,0_2px_0_#1b120c]'
           : 'bg-[#fff3d1] text-[#2c1810] shadow-[inset_1px_1px_0_#ffffff,inset_-1px_-1px_0_#cfa972,0_2px_0_#1b120c]'
@@ -197,7 +388,7 @@ export function RoyalRankBadge({
       />
       <span className="truncate">{rank.titleVi}</span>
       {position != null && position > 0 && (
-        <span className="font-pixel text-sm leading-none text-[#78350f]">
+        <span className="font-pixel text-sm leading-none text-[#78350f] tabular-nums">
           #{position}
         </span>
       )}

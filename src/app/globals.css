@@ -3,10 +3,14 @@
 @theme inline {
   --font-sans: var(--font-body), ui-sans-serif, system-ui, sans-serif;
   --font-heading: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
-  --font-pixel: var(--font-pixel), ui-monospace, monospace;
+  --font-pixel: var(--font-pixel), var(--font-heading), ui-monospace, monospace;
 }
 
 :root {
+  --hud-height: 3.75rem;
+  --shell-max-w: 72rem;
+  --admin-max-w: 80rem;
+
   --pixel-ink: #1b120c;
   --pixel-ink-soft: #2e1d12;
   --pixel-wood-dark: #2a170e;
@@ -41,481 +45,484 @@
   h1,
   h2,
   h3,
-  h4 {
+  h4,
+  h5,
+  h6 {
     font-family: var(--font-heading), ui-sans-serif, system-ui, sans-serif;
   }
 }
 
-/* Crisp integer pixel-art sprite rendering */
-.pixel-art,
-.pixel-sprite {
-  image-rendering: pixelated;
-  image-rendering: crisp-edges;
-  -ms-interpolation-mode: nearest-neighbor;
-}
-
-/* 16-bit Pixel Surface Primitives (Top-Left 45° Directional Bevel Lighting, Zero Blur) */
-.pastel-card {
-  background-color: var(--pixel-parchment);
-  border: 3px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 2px 2px 0 #ffffff,
-    inset -2px -2px 0 var(--pixel-parchment-shadow),
-    0 4px 0 var(--pixel-ink);
-  color: var(--pixel-ink);
-}
-
-.pastel-card-warm {
-  background-color: #fff5dc;
-  border: 3px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 2px 2px 0 #fffdf7,
-    inset -2px -2px 0 #cfa972,
-    0 4px 0 var(--pixel-ink);
-  color: var(--pixel-ink);
-}
-
-.rpg-tapestry-bg,
-.kingdom-starfield {
-  background-color: #141829;
-  background-image:
-    radial-gradient(#2a3356 2px, transparent 2px),
-    linear-gradient(180deg, #1b223b 0%, #101526 100%);
-  background-size: 24px 24px, 100% 100%;
-}
-
-/* Carved 16-bit Dark Wood Plaque */
-.rpg-wood,
-.pixel-frame-wood {
-  position: relative;
-  background-color: var(--pixel-wood-mid);
-  border: 3px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 2px 2px 0 var(--pixel-wood-light),
-    inset -2px -2px 0 var(--pixel-wood-dark),
-    0 4px 0 var(--pixel-ink);
-  color: #fef3c7;
-}
-
-.rpg-wood-slim {
-  position: relative;
-  background-color: var(--pixel-wood-dark);
-  border: 2px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 2px 2px 0 var(--pixel-wood-light),
-    inset -2px -2px 0 #170c07,
-    0 3px 0 var(--pixel-ink);
-  color: #fef3c7;
-}
-
-/* Royal Parchment & Quest Scroll Frames (High Contrast Dark Ink for Vietnamese Text) */
-.rpg-parchment,
-.pixel-frame-royal {
-  position: relative;
-  background-color: var(--pixel-parchment);
-  border: 3px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 3px 3px 0 #ffffff,
-    inset -3px -3px 0 var(--pixel-parchment-shadow),
-    0 0 0 2px var(--pixel-wood-mid),
-    0 5px 0 var(--pixel-ink);
-  color: var(--pixel-ink);
-}
-
-.rpg-parchment-gold,
-.pixel-frame-gold {
-  position: relative;
-  background-color: #fffbeb;
-  border: 3px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 3px 3px 0 var(--pixel-gold-bright),
-    inset -3px -3px 0 #d97706,
-    0 5px 0 var(--pixel-ink);
-  color: var(--pixel-ink);
-}
-
-.pixel-frame-emerald {
-  position: relative;
-  background-color: #ecfdf5;
-  border: 3px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 3px 3px 0 #a7f3d0,
-    inset -3px -3px 0 #059669,
-    0 5px 0 var(--pixel-ink);
-  color: #064e3b;
-}
-
-.pixel-frame-crimson {
-  position: relative;
-  background-color: #fff1f2;
-  border: 3px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 3px 3px 0 #fecdd3,
-    inset -3px -3px 0 #e11d48,
-    0 5px 0 var(--pixel-ink);
-  color: #881337;
-}
-
-/* Carved Recessed Input & Counter Wells */
-.rpg-parchment-well,
-.pixel-carved-well {
-  background-color: #f3e2c0;
-  border: 2px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 3px 3px 0 rgba(27, 18, 12, 0.25),
-    inset -2px -2px 0 rgba(255, 255, 255, 0.75);
-  color: var(--pixel-ink);
-}
-
-.pixel-carved-dark {
-  background-color: #1c1009;
-  border: 2px solid #0f0804;
-  border-radius: 2px;
-  box-shadow:
-    inset 2px 2px 0 #090502,
-    inset -1px -1px 0 #5c3620;
-  color: #fef08a;
-}
-
-/* Crisp 16-bit Square Brass Corner Rivets */
-.rpg-brass-pin {
-  position: absolute;
-  display: block;
-  width: 7px;
-  height: 7px;
-  pointer-events: none;
-  background-color: #f59e0b;
-  border: 1px solid var(--pixel-ink);
-  border-radius: 0;
-  box-shadow:
-    inset 2px 2px 0 #fef08a,
-    inset -1px -1px 0 #92400e;
-}
-
-/* Tactile 3D Retro Keyboard / Gamepad Keycap */
-.pixel-keycap {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 1.75rem;
-  height: 1.65rem;
-  padding: 0 0.42rem;
-  font-family: var(--font-heading), ui-monospace, monospace;
-  font-size: 0.75rem;
-  font-weight: 800;
-  line-height: 1;
-  letter-spacing: 0.02em;
-  color: var(--pixel-ink);
-  background-color: #fffdf5;
-  border: 2px solid var(--pixel-ink);
-  border-radius: 2px;
-  box-shadow:
-    inset 1px 1px 0 #ffffff,
-    inset -1px -1px 0 #d6c3a3,
-    0 3px 0 var(--pixel-ink);
-  user-select: none;
-}
-
-/* Subtle Pixel Checkerboard Backdrop Pattern */
-.pixel-dither-backdrop {
-  background-color: rgba(15, 11, 8, 0.72);
-  background-image:
-    linear-gradient(45deg, rgba(27, 18, 12, 0.32) 25%, transparent 25%),
-    linear-gradient(-45deg, rgba(27, 18, 12, 0.32) 25%, transparent 25%),
-    linear-gradient(45deg, transparent 75%, rgba(27, 18, 12, 0.32) 75%),
-    linear-gradient(-45deg, transparent 75%, rgba(27, 18, 12, 0.32) 75%);
-  background-size: 8px 8px;
-  background-position:
-    0 0,
-    0 4px,
-    4px -4px,
-    -4px 0;
-}
-
-/* Tactile 3D Arcade Buttons (Hard Ledge + Instant Press Snap) */
-.rpg-btn-gold,
-.rpg-btn-emerald,
-.rpg-btn-wood,
-.rpg-btn-royal,
-.rpg-btn-crimson,
-.rpg-btn-tile,
-.pixel-arcade-btn {
-  position: relative;
-  border-radius: 2px;
-  transition:
-    transform 40ms steps(2, end),
-    box-shadow 40ms steps(2, end),
-    background-color 90ms linear;
-}
-
-.rpg-btn-gold:focus-visible,
-.rpg-btn-emerald:focus-visible,
-.rpg-btn-wood:focus-visible,
-.rpg-btn-royal:focus-visible,
-.rpg-btn-crimson:focus-visible,
-.rpg-btn-tile:focus-visible,
-.pixel-arcade-btn:focus-visible {
-  outline: 3px solid #fef08a;
-  outline-offset: 2px;
-}
-
-.rpg-btn-gold {
-  background-color: #fbbf24;
-  border: 2px solid var(--pixel-ink);
-  box-shadow:
-    inset 2px 2px 0 #fef08a,
-    inset -2px -2px 0 #d97706,
-    0 4px 0 var(--pixel-ink);
-  color: var(--pixel-ink);
-}
-
-.rpg-btn-gold:hover:not(:disabled) {
-  background-color: #fcd34d;
-}
-
-.rpg-btn-gold:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 2px 2px 0 #fde68a,
-    0 1px 0 var(--pixel-ink);
-}
-
-.rpg-btn-emerald {
-  background-color: #10b981;
-  border: 2px solid var(--pixel-ink);
-  box-shadow:
-    inset 2px 2px 0 #6ee7b7,
-    inset -2px -2px 0 #047857,
-    0 4px 0 var(--pixel-ink);
-  color: #ffffff;
-  text-shadow: 0 1px 0 rgba(27, 18, 12, 0.65);
-}
-
-.rpg-btn-emerald:hover:not(:disabled) {
-  background-color: #34d399;
-}
-
-.rpg-btn-emerald:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 2px 2px 0 #6ee7b7,
-    0 1px 0 var(--pixel-ink);
-}
-
-.rpg-btn-wood {
-  background-color: #5c351f;
-  border: 2px solid var(--pixel-ink);
-  box-shadow:
-    inset 2px 2px 0 #8a5332,
-    inset -2px -2px 0 #331b0e,
-    0 3px 0 var(--pixel-ink);
-  color: #fff8e7;
-  text-shadow: 0 1px 0 rgba(15, 8, 4, 0.8);
-}
-
-.rpg-btn-wood:hover:not(:disabled) {
-  background-color: #6e4127;
-}
-
-.rpg-btn-wood:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow:
-    inset 2px 2px 0 #8a5332,
-    0 1px 0 var(--pixel-ink);
-}
-
-.rpg-btn-royal {
-  background-color: #2563eb;
-  border: 2px solid var(--pixel-ink);
-  box-shadow:
-    inset 2px 2px 0 #93c5fd,
-    inset -2px -2px 0 #1e3a8a,
-    0 4px 0 var(--pixel-ink);
-  color: #ffffff;
-  text-shadow: 0 1px 0 rgba(15, 23, 42, 0.8);
-}
-
-.rpg-btn-royal:hover:not(:disabled) {
-  background-color: #3b82f6;
-}
-
-.rpg-btn-royal:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 2px 2px 0 #93c5fd,
-    0 1px 0 var(--pixel-ink);
-}
-
-.rpg-btn-crimson {
-  background-color: #e11d48;
-  border: 2px solid var(--pixel-ink);
-  box-shadow:
-    inset 2px 2px 0 #fda4af,
-    inset -2px -2px 0 #9f1239,
-    0 4px 0 var(--pixel-ink);
-  color: #ffffff;
-  text-shadow: 0 1px 0 rgba(27, 18, 12, 0.75);
-}
-
-.rpg-btn-crimson:hover:not(:disabled) {
-  background-color: #f43f5e;
-}
-
-.rpg-btn-crimson:active:not(:disabled) {
-  transform: translateY(3px);
-  box-shadow:
-    inset 2px 2px 0 #fda4af,
-    0 1px 0 var(--pixel-ink);
-}
-
-.rpg-btn-tile {
-  background-color: #fff8e7;
-  border: 2px solid var(--pixel-ink);
-  box-shadow:
-    inset 2px 2px 0 #ffffff,
-    inset -2px -2px 0 #cfb386,
-    0 3px 0 var(--pixel-ink);
-  color: var(--pixel-ink);
-}
-
-.rpg-btn-tile:hover:not(:disabled) {
-  background-color: #fef3c7;
-}
-
-.rpg-btn-tile:active:not(:disabled) {
-  transform: translateY(2px);
-  box-shadow:
-    inset 2px 2px 0 #ffffff,
-    0 1px 0 var(--pixel-ink);
-}
-
-/* Stepped Pixel Keyframe Animations (Integer Pixel Snap — Zero Subpixel Float) */
-@keyframes rpgScrollRise {
-  0% {
-    opacity: 0;
-    transform: translateY(8px);
+@layer components {
+  /* Legacy labels also use font-pixel. Reserve VT323 for marked counters. */
+  .font-pixel:not(.tabular-nums) {
+    --font-pixel: var(--font-heading);
   }
-  100% {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
 
-.animate-scroll-rise {
-  animation: rpgScrollRise 140ms steps(3, end) both;
-}
+  /* Crisp integer pixel-art sprite rendering */
+  .pixel-art,
+  .pixel-sprite {
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    -ms-interpolation-mode: nearest-neighbor;
+  }
 
-@keyframes pixelIdleBob {
-  0% {
-    transform: translateY(0);
+  /* 16-bit Pixel Surface Primitives (Top-Left 45° Directional Bevel Lighting, Zero Blur) */
+  .pastel-card {
+    background-color: var(--pixel-parchment);
+    border: 3px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 2px 2px 0 #ffffff,
+      inset -2px -2px 0 var(--pixel-parchment-shadow),
+      0 4px 0 var(--pixel-ink);
+    color: var(--pixel-ink);
   }
-  50% {
-    transform: translateY(-3px);
-  }
-  100% {
-    transform: translateY(0);
-  }
-}
 
-.animate-pixel-bob,
-.animate-rpg-float {
-  animation: pixelIdleBob 760ms steps(2, end) infinite;
-}
+  .pastel-card-warm {
+    background-color: #fff5dc;
+    border: 3px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 2px 2px 0 #fffdf7,
+      inset -2px -2px 0 #cfa972,
+      0 4px 0 var(--pixel-ink);
+    color: var(--pixel-ink);
+  }
 
-@keyframes pixelQuestFloat {
-  0% {
-    transform: translateY(0);
+  .rpg-tapestry-bg,
+  .kingdom-starfield {
+    background-color: #141829;
+    background-image:
+      radial-gradient(#2a3356 2px, transparent 2px),
+      linear-gradient(180deg, #1b223b 0%, #101526 100%);
+    background-size: 24px 24px, 100% 100%;
   }
-  25% {
-    transform: translateY(-3px);
-  }
-  50% {
-    transform: translateY(-6px);
-  }
-  75% {
-    transform: translateY(-3px);
-  }
-  100% {
-    transform: translateY(0);
-  }
-}
 
-.animate-pixel-quest {
-  animation: pixelQuestFloat 880ms steps(4, end) infinite;
-}
+  /* Carved 16-bit Dark Wood Plaque */
+  .rpg-wood,
+  .pixel-frame-wood {
+    position: relative;
+    background-color: var(--pixel-wood-mid);
+    border: 3px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 2px 2px 0 var(--pixel-wood-light),
+      inset -2px -2px 0 var(--pixel-wood-dark),
+      0 4px 0 var(--pixel-ink);
+    color: #fef3c7;
+  }
 
-@keyframes pixelCoinGlint {
-  0%,
-  50% {
-    filter: brightness(1);
+  .rpg-wood-slim {
+    background-color: var(--pixel-wood-dark);
+    border: 2px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 2px 2px 0 var(--pixel-wood-light),
+      inset -2px -2px 0 #170c07,
+      0 3px 0 var(--pixel-ink);
+    color: #fef3c7;
   }
-  75% {
-    filter: brightness(1.26) contrast(1.06);
-  }
-  100% {
-    filter: brightness(1);
-  }
-}
 
-.animate-pixel-glint {
-  animation: pixelCoinGlint 1.4s steps(4, end) infinite;
-}
+  /* Royal Parchment & Quest Scroll Frames (High Contrast Dark Ink for Vietnamese Text) */
+  .rpg-parchment,
+  .pixel-frame-royal {
+    position: relative;
+    background-color: var(--pixel-parchment);
+    border: 3px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 3px 3px 0 #ffffff,
+      inset -3px -3px 0 var(--pixel-parchment-shadow),
+      0 0 0 2px var(--pixel-wood-mid),
+      0 5px 0 var(--pixel-ink);
+    color: var(--pixel-ink);
+  }
 
-@keyframes pixelCursorStep {
-  0% {
-    transform: translateX(0);
+  .rpg-parchment-gold,
+  .pixel-frame-gold {
+    position: relative;
+    background-color: #fffbeb;
+    border: 3px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 3px 3px 0 var(--pixel-gold-bright),
+      inset -3px -3px 0 #d97706,
+      0 5px 0 var(--pixel-ink);
+    color: var(--pixel-ink);
   }
-  50% {
-    transform: translateX(3px);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
 
-.animate-pixel-cursor {
-  animation: pixelCursorStep 640ms steps(2, end) infinite;
-}
+  .pixel-frame-emerald {
+    position: relative;
+    background-color: #ecfdf5;
+    border: 3px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 3px 3px 0 #a7f3d0,
+      inset -3px -3px 0 #059669,
+      0 5px 0 var(--pixel-ink);
+    color: #064e3b;
+  }
 
-@keyframes pixelHurtShake {
-  0% {
-    transform: translateX(0);
+  .pixel-frame-crimson {
+    position: relative;
+    background-color: #fff1f2;
+    border: 3px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 3px 3px 0 #fecdd3,
+      inset -3px -3px 0 #e11d48,
+      0 5px 0 var(--pixel-ink);
+    color: #881337;
   }
-  25% {
-    transform: translateX(-3px);
-  }
-  50% {
-    transform: translateX(3px);
-  }
-  75% {
-    transform: translateX(-2px);
-  }
-  100% {
-    transform: translateX(0);
-  }
-}
 
-.animate-hurt-shake {
-  animation: pixelHurtShake 240ms steps(4, end);
-}
+  /* Carved Recessed Input & Counter Wells */
+  .rpg-parchment-well,
+  .pixel-carved-well {
+    background-color: #f3e2c0;
+    border: 2px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 3px 3px 0 rgba(27, 18, 12, 0.25),
+      inset -2px -2px 0 rgba(255, 255, 255, 0.75);
+    color: var(--pixel-ink);
+  }
 
-@media (prefers-reduced-motion: reduce) {
-  .animate-scroll-rise,
+  .pixel-carved-dark {
+    background-color: #1c1009;
+    border: 2px solid #0f0804;
+    border-radius: 2px;
+    box-shadow:
+      inset 2px 2px 0 #090502,
+      inset -1px -1px 0 #5c3620;
+    color: #fef08a;
+  }
+
+  /* Crisp 16-bit Square Brass Corner Rivets */
+  .rpg-brass-pin {
+    position: absolute;
+    display: block;
+    width: 7px;
+    height: 7px;
+    pointer-events: none;
+    background-color: #f59e0b;
+    border: 1px solid var(--pixel-ink);
+    border-radius: 0;
+    box-shadow:
+      inset 2px 2px 0 #fef08a,
+      inset -1px -1px 0 #92400e;
+  }
+
+  /* Tactile 3D Retro Keyboard / Gamepad Keycap */
+  .pixel-keycap {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 1.75rem;
+    height: 1.65rem;
+    padding: 0 0.42rem;
+    font-family: var(--font-heading), ui-monospace, monospace;
+    font-size: 0.75rem;
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: 0.02em;
+    color: var(--pixel-ink);
+    background-color: #fffdf5;
+    border: 2px solid var(--pixel-ink);
+    border-radius: 2px;
+    box-shadow:
+      inset 1px 1px 0 #ffffff,
+      inset -1px -1px 0 #d6c3a3,
+      0 3px 0 var(--pixel-ink);
+    user-select: none;
+  }
+
+  /* Subtle Pixel Checkerboard Backdrop Pattern */
+  .pixel-dither-backdrop {
+    background-color: rgba(15, 11, 8, 0.72);
+    background-image:
+      linear-gradient(45deg, rgba(27, 18, 12, 0.32) 25%, transparent 25%),
+      linear-gradient(-45deg, rgba(27, 18, 12, 0.32) 25%, transparent 25%),
+      linear-gradient(45deg, transparent 75%, rgba(27, 18, 12, 0.32) 75%),
+      linear-gradient(-45deg, transparent 75%, rgba(27, 18, 12, 0.32) 75%);
+    background-size: 8px 8px;
+    background-position:
+      0 0,
+      0 4px,
+      4px -4px,
+      -4px 0;
+  }
+
+  /* Tactile 3D Arcade Buttons (Hard Ledge + Instant Press Snap) */
+  .rpg-btn-gold,
+  .rpg-btn-emerald,
+  .rpg-btn-wood,
+  .rpg-btn-royal,
+  .rpg-btn-crimson,
+  .rpg-btn-tile,
+  .pixel-arcade-btn {
+    position: relative;
+    border-radius: 2px;
+    transition: background-color 90ms steps(2, end);
+  }
+
+  .rpg-btn-gold:focus-visible,
+  .rpg-btn-emerald:focus-visible,
+  .rpg-btn-wood:focus-visible,
+  .rpg-btn-royal:focus-visible,
+  .rpg-btn-crimson:focus-visible,
+  .rpg-btn-tile:focus-visible,
+  .pixel-arcade-btn:focus-visible {
+    outline: 3px solid #fef08a;
+    outline-offset: 2px;
+  }
+
+  .rpg-btn-gold {
+    background-color: #fbbf24;
+    border: 2px solid var(--pixel-ink);
+    box-shadow:
+      inset 2px 2px 0 #fef08a,
+      inset -2px -2px 0 #d97706,
+      0 4px 0 var(--pixel-ink);
+    color: var(--pixel-ink);
+  }
+
+  .rpg-btn-gold:hover:not(:disabled) {
+    background-color: #fcd34d;
+  }
+
+  .rpg-btn-gold:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow:
+      inset 2px 2px 0 #fde68a,
+      0 1px 0 var(--pixel-ink);
+  }
+
+  .rpg-btn-emerald {
+    background-color: #10b981;
+    border: 2px solid var(--pixel-ink);
+    box-shadow:
+      inset 2px 2px 0 #6ee7b7,
+      inset -2px -2px 0 #047857,
+      0 4px 0 var(--pixel-ink);
+    color: #ffffff;
+    text-shadow: 0 1px 0 rgba(27, 18, 12, 0.65);
+  }
+
+  .rpg-btn-emerald:hover:not(:disabled) {
+    background-color: #34d399;
+  }
+
+  .rpg-btn-emerald:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow:
+      inset 2px 2px 0 #6ee7b7,
+      0 1px 0 var(--pixel-ink);
+  }
+
+  .rpg-btn-wood {
+    background-color: #5c351f;
+    border: 2px solid var(--pixel-ink);
+    box-shadow:
+      inset 2px 2px 0 #8a5332,
+      inset -2px -2px 0 #331b0e,
+      0 3px 0 var(--pixel-ink);
+    color: #fff8e7;
+    text-shadow: 0 1px 0 rgba(15, 8, 4, 0.8);
+  }
+
+  .rpg-btn-wood:hover:not(:disabled) {
+    background-color: #6e4127;
+  }
+
+  .rpg-btn-wood:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      inset 2px 2px 0 #8a5332,
+      0 1px 0 var(--pixel-ink);
+  }
+
+  .rpg-btn-royal {
+    background-color: #2563eb;
+    border: 2px solid var(--pixel-ink);
+    box-shadow:
+      inset 2px 2px 0 #93c5fd,
+      inset -2px -2px 0 #1e3a8a,
+      0 4px 0 var(--pixel-ink);
+    color: #ffffff;
+    text-shadow: 0 1px 0 rgba(15, 23, 42, 0.8);
+  }
+
+  .rpg-btn-royal:hover:not(:disabled) {
+    background-color: #3b82f6;
+  }
+
+  .rpg-btn-royal:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow:
+      inset 2px 2px 0 #93c5fd,
+      0 1px 0 var(--pixel-ink);
+  }
+
+  .rpg-btn-crimson {
+    background-color: #e11d48;
+    border: 2px solid var(--pixel-ink);
+    box-shadow:
+      inset 2px 2px 0 #fda4af,
+      inset -2px -2px 0 #9f1239,
+      0 4px 0 var(--pixel-ink);
+    color: #ffffff;
+    text-shadow: 0 1px 0 rgba(27, 18, 12, 0.75);
+  }
+
+  .rpg-btn-crimson:hover:not(:disabled) {
+    background-color: #f43f5e;
+  }
+
+  .rpg-btn-crimson:active:not(:disabled) {
+    transform: translateY(3px);
+    box-shadow:
+      inset 2px 2px 0 #fda4af,
+      0 1px 0 var(--pixel-ink);
+  }
+
+  .rpg-btn-tile {
+    background-color: #fff8e7;
+    border: 2px solid var(--pixel-ink);
+    box-shadow:
+      inset 2px 2px 0 #ffffff,
+      inset -2px -2px 0 #cfb386,
+      0 3px 0 var(--pixel-ink);
+    color: var(--pixel-ink);
+  }
+
+  .rpg-btn-tile:hover:not(:disabled) {
+    background-color: #fef3c7;
+  }
+
+  .rpg-btn-tile:active:not(:disabled) {
+    transform: translateY(2px);
+    box-shadow:
+      inset 2px 2px 0 #ffffff,
+      0 1px 0 var(--pixel-ink);
+  }
+
+  /* Stepped Pixel Keyframe Animations (Integer Pixel Snap — Zero Subpixel Float) */
+  @keyframes rpgScrollRise {
+    0% {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+    100% {
+      opacity: 1;
+      transform: translateY(0);
+    }
+  }
+
+  .animate-scroll-rise {
+    animation: rpgScrollRise 140ms steps(4, end) both;
+  }
+
+  @keyframes pixelIdleBob {
+    0% {
+      transform: translateY(0);
+    }
+    50% {
+      transform: translateY(-2px);
+    }
+    100% {
+      transform: translateY(0);
+    }
+  }
+
   .animate-pixel-bob,
-  .animate-rpg-float,
-  .animate-pixel-quest,
-  .animate-pixel-glint,
-  .animate-pixel-cursor,
+  .animate-rpg-float {
+    animation: pixelIdleBob 760ms steps(2, end) infinite;
+  }
+
+  @keyframes pixelQuestFloat {
+    0% {
+      transform: translateY(0);
+    }
+    25% {
+      transform: translateY(-2px);
+    }
+    50% {
+      transform: translateY(-4px);
+    }
+    75% {
+      transform: translateY(-2px);
+    }
+    100% {
+      transform: translateY(0);
+    }
+  }
+
+  .animate-pixel-quest {
+    animation: pixelQuestFloat 880ms steps(2, end) infinite;
+  }
+
+  @keyframes pixelCoinGlint {
+    0%,
+    50% {
+      filter: brightness(1);
+    }
+    75% {
+      filter: brightness(1.26) contrast(1.06);
+    }
+    100% {
+      filter: brightness(1);
+    }
+  }
+
+  .animate-pixel-glint {
+    animation: pixelCoinGlint 1.4s steps(4, end) infinite;
+  }
+
+  @keyframes pixelCursorStep {
+    0% {
+      transform: translateX(0);
+    }
+    50% {
+      transform: translateX(2px);
+    }
+    100% {
+      transform: translateX(0);
+    }
+  }
+
+  .animate-pixel-cursor {
+    animation: pixelCursorStep 640ms steps(2, end) infinite;
+  }
+
+  @keyframes pixelHurtShake {
+    0% {
+      transform: translateX(0);
+    }
+    25% {
+      transform: translateX(-2px);
+    }
+    50% {
+      transform: translateX(2px);
+    }
+    75% {
+      transform: translateX(-2px);
+    }
+    100% {
+      transform: translateX(0);
+    }
+  }
+
   .animate-hurt-shake {
-    animation: none !important;
+    animation: pixelHurtShake 240ms steps(2, end);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation: none !important;
+      transition: none !important;
+      scroll-behavior: auto !important;
+    }
   }
 }
