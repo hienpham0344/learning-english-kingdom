@@ -72,6 +72,9 @@ export function QuestionEditorDrawer({
       }
     } else if (type === 'word_order') {
       if (!/\S+\s+\S+/.test(correctAnswer)) return setError('Câu sắp xếp cần ít nhất hai từ.');
+      if (question?.questionType === type && question.correctAnswer === correctAnswer) {
+        options = question.options ?? null;
+      }
     }
 
     const payload = {

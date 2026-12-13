@@ -224,9 +224,9 @@ export async function POST(request: NextRequest) {
           ? (body.question as Record<string, unknown>)
           : body;
 
-      if (action === 'add_question' && !stageId) {
+      if (!stageId) {
         return NextResponse.json(
-          { error: 'Thiếu mã ải (stageId) để thêm câu hỏi.' },
+          { error: 'Thiếu mã ải (stageId).' },
           { status: 400 },
         );
       }
@@ -258,6 +258,11 @@ export async function POST(request: NextRequest) {
           );
         }
         options = rawOpts;
+      } else if (questionType === 'word_order' && Array.isArray(qInput.options)) {
+        const rawOpts = qInput.options
+          .map((o) => (typeof o === 'string' ? o.trim() : ''))
+          .filter(Boolean);
+        if (rawOpts.length >= 2) options = rawOpts;
       }
 
       const ttsText = String(qInput.ttsText ?? '').trim() || correctAnswer;
@@ -287,8 +292,7 @@ export async function POST(request: NextRequest) {
                 correct_answer = ${correctAnswer},
                 explanation_vi = ${explanationVi},
                 points = ${points}
-            WHERE id = ${questionId}::uuid
-              AND (${stageId}::text = '' OR stage_id = ${stageId})
+            WHERE id = ${questionId}::uuid AND stage_id = ${stageId}
             RETURNING *
           ), cleared_cache AS (
             DELETE FROM ai_explanation_cache

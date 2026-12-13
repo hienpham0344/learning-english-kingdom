@@ -225,20 +225,18 @@ export function StageSelectMap({
         event.isComposing ||
         event.metaKey ||
         event.ctrlKey ||
-        event.altKey
+        event.altKey ||
+        event.shiftKey
       )
         return;
-      const digit = /^[1-9]$/.test(event.key)
-        ? event.key
-        : /^(?:Digit|Numpad)([1-9])$/.exec(event.code)?.[1];
       if (
-        !digit ||
+        !/^[1-9]$/.test(event.key) ||
         isEditableTarget(document.activeElement) ||
         isEditableTarget(event.target) ||
         document.querySelector('[role="dialog"][aria-modal="true"]')
       )
         return;
-      const stage = orderedStages[Number(digit) - 1];
+      const stage = orderedStages[Number(event.key) - 1];
       if (!stage || stage.isPublished === false) return;
       event.preventDefault();
       launch(stage);

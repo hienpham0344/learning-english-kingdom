@@ -594,6 +594,12 @@ export function SideScrollerLevel({
         };
       };
 
+      let timedOut = false;
+      const timeoutId = window.setTimeout(() => {
+        timedOut = true;
+        controller.abort();
+      }, 15_000);
+
       try {
         const res = await fetch('/api/battle/complete', {
           method: 'POST',
@@ -626,8 +632,9 @@ export function SideScrollerLevel({
       } catch (err) {
         if (
           !mountedRef.current ||
-          controller.signal.aborted ||
-          (err instanceof DOMException && err.name === 'AbortError')
+          (!timedOut &&
+            (controller.signal.aborted ||
+              (err instanceof DOMException && err.name === 'AbortError')))
         ) {
           return;
         }
@@ -639,6 +646,8 @@ export function SideScrollerLevel({
           isVictory && fallback.cleared ? 'victory' : 'defeat';
         setRunStatus(nextStatus);
         runStatusRef.current = nextStatus;
+      } finally {
+        window.clearTimeout(timeoutId);
       }
     },
     [
