@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 
 export interface TouchGamepadProps {
   onLeftChange: (pressed: boolean) => void;
@@ -73,8 +73,13 @@ export function TouchGamepad({
   disabled = false,
   forceVisible = false,
 }: TouchGamepadProps) {
-  const [leftActive, setLeftActive] = useState(false);
-  const [rightActive, setRightActive] = useState(false);
+  type Direction = 'left' | 'right' | null;
+  const dpadRef = useRef<HTMLDivElement>(null);
+  const jumpRef = useRef<HTMLButtonElement>(null);
+  const activeDpadPointerIdRef = useRef<number | null>(null);
+  const activeJumpPointerIdRef = useRef<number | null>(null);
+  const directionRef = useRef<Direction>(null);
+  const [direction, setDirection] = useState<Direction>(null);
   const [jumpActive, setJumpActive] = useState(false);
   const [isTouchViewport, setIsTouchViewport] = useState(false);
 
@@ -96,37 +101,73 @@ export function TouchGamepad({
     };
   }, []);
 
-  useEffect(() => {
+  // The level passes inline callbacks. A HUD update must not release a held thumb.
+  const releases = useRef({ onLeftChange, onRightChange, onJumpRelease });
+  useLayoutEffect(() => {
+    releases.current = { onLeftChange, onRightChange, onJumpRelease };
+  }, [onLeftChange, onRightChange, onJumpRelease]);
+
+  const releaseDpad = useCallback((event?: React.PointerEvent<HTMLDivElement>) => {
+    const id = activeDpadPointerIdRef.current;
+    if (id === null || (event && event.pointerId !== id)) return;
+    activeDpadPointerIdRef.current = null;
+    if (dpadRef.current?.hasPointerCapture(id)) {
+      dpadRef.current.releasePointerCapture(id);
+    }
+    directionRef.current = null;
+    setDirection(null);
+    releases.current.onLeftChange(false);
+    releases.current.onRightChange(false);
+  }, []);
+
+  const releaseJump = useCallback((event?: React.PointerEvent<HTMLButtonElement>) => {
+    const id = activeJumpPointerIdRef.current;
+    if (id === null || (event && event.pointerId !== id)) return;
+    activeJumpPointerIdRef.current = null;
+    if (jumpRef.current?.hasPointerCapture(id)) {
+      jumpRef.current.releasePointerCapture(id);
+    }
+    setJumpActive(false);
+    releases.current.onJumpRelease();
+  }, []);
+
+  useLayoutEffect(() => {
+    const releaseAll = () => {
+      releaseDpad();
+      releaseJump();
+    };
     if (disabled) {
-      setLeftActive(false);
-      setRightActive(false);
-      setJumpActive(false);
-      onLeftChange(false);
-      onRightChange(false);
-      onJumpRelease();
+      releaseAll();
+      return;
     }
-  }, [disabled, onLeftChange, onRightChange, onJumpRelease]);
+    window.addEventListener('blur', releaseAll);
+    document.addEventListener('visibilitychange', releaseAll);
+    return () => {
+      window.removeEventListener('blur', releaseAll);
+      document.removeEventListener('visibilitychange', releaseAll);
+      releaseAll();
+    };
+  }, [disabled, releaseDpad, releaseJump]);
 
-  const setLeft = (pressed: boolean) => {
-    if (disabled && pressed) return;
-    setLeftActive(pressed);
-    onLeftChange(pressed);
-  };
-
-  const setRight = (pressed: boolean) => {
-    if (disabled && pressed) return;
-    setRightActive(pressed);
-    onRightChange(pressed);
-  };
-
-  const setJump = (pressed: boolean) => {
-    if (disabled && pressed) return;
-    setJumpActive(pressed);
-    if (pressed) {
-      onJumpPress();
-    } else {
-      onJumpRelease();
-    }
+  const trackDirection = (event: React.PointerEvent<HTMLDivElement>) => {
+    if (disabled || activeDpadPointerIdRef.current !== event.pointerId) return;
+    const { left, width } = event.currentTarget.getBoundingClientRect();
+    const x = event.clientX - left;
+    const offset = x - width / 2;
+    // The 4px center gap is neutral, even while the thumb is captured.
+    const next =
+      x < 0 || x > width || Math.abs(offset) <= 2
+        ? null
+        : offset < 0
+          ? 'left'
+          : 'right';
+    if (directionRef.current === next) return;
+    if (directionRef.current === 'left') onLeftChange(false);
+    if (directionRef.current === 'right') onRightChange(false);
+    directionRef.current = next;
+    setDirection(next);
+    if (next === 'left') onLeftChange(true);
+    if (next === 'right') onRightChange(true);
   };
 
   return (
@@ -135,89 +176,68 @@ export function TouchGamepad({
         forceVisible || isTouchViewport
           ? 'flex'
           : 'hidden max-md:flex [@media(pointer:coarse)]:flex'
-      } pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-30 items-end justify-between px-[max(0.875rem,env(safe-area-inset-left,0px))] select-none`}
+      } pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 items-end justify-between pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Bottom-Left: 16-bit Retro Handheld Pixel D-Pad (◀ ▶) */}
-      <div className="pointer-events-auto flex items-center gap-2.5 border-[3px] border-[#090d16] bg-[#141c2b]/95 p-1.5 shadow-[inset_2px_2px_0_#334155,inset_-2px_-2px_0_#090d16,0_4px_0_#090d16]">
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label="Chạy sang trái"
-          style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-            setLeft(true);
-          }}
-          onPointerUp={() => setLeft(false)}
-          onPointerCancel={() => setLeft(false)}
-          onLostPointerCapture={() => setLeft(false)}
-          className={`flex h-14 w-14 cursor-pointer items-center justify-center border-[3px] border-[#090d16] select-none disabled:opacity-40 sm:h-15 sm:w-15 ${
-            leftActive
-              ? 'translate-y-[3px] bg-[#fbbf24] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_1px_0_#090d16]'
-              : 'bg-[#273449] text-[#f8fafc] shadow-[inset_2px_2px_0_#64748b,inset_-2px_-2px_0_#0f172a,0_4px_0_#090d16]'
-          }`}
-        >
-          <PixelDpadArrow direction="left" active={leftActive} />
-        </button>
-
-        <div
-          aria-hidden="true"
-          className="h-6 w-1.5 border border-[#090d16] bg-[#0f172a] shadow-[inset_0_1px_0_#334155]"
-        />
-
-        <button
-          type="button"
-          disabled={disabled}
-          aria-label="Chạy sang phải"
-          style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
-          onPointerDown={(e) => {
-            e.preventDefault();
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-            setRight(true);
-          }}
-          onPointerUp={() => setRight(false)}
-          onPointerCancel={() => setRight(false)}
-          onLostPointerCapture={() => setRight(false)}
-          className={`flex h-14 w-14 cursor-pointer items-center justify-center border-[3px] border-[#090d16] select-none disabled:opacity-40 sm:h-15 sm:w-15 ${
-            rightActive
-              ? 'translate-y-[3px] bg-[#fbbf24] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_1px_0_#090d16]'
-              : 'bg-[#273449] text-[#f8fafc] shadow-[inset_2px_2px_0_#64748b,inset_-2px_-2px_0_#0f172a,0_4px_0_#090d16]'
-          }`}
-        >
-          <PixelDpadArrow direction="right" active={rightActive} />
-        </button>
+      <div
+        ref={dpadRef}
+        className="pointer-events-auto flex touch-none items-center gap-1 rounded-[2px] border-[3px] border-[#090d16] bg-[#141c2b] p-1.5 shadow-[inset_2px_2px_0_#334155,inset_-2px_-2px_0_#090d16,0_4px_0_#090d16]"
+        onPointerDown={(e) => {
+          if (disabled || e.button !== 0 || activeDpadPointerIdRef.current !== null) return;
+          e.preventDefault();
+          e.currentTarget.setPointerCapture(e.pointerId);
+          activeDpadPointerIdRef.current = e.pointerId;
+          trackDirection(e);
+        }}
+        onPointerMove={trackDirection}
+        onPointerUp={releaseDpad}
+        onPointerCancel={releaseDpad}
+        onLostPointerCapture={releaseDpad}
+      >
+        {(['left', 'right'] as const).map((side) => (
+          <button
+            key={side}
+            type="button"
+            disabled={disabled}
+            aria-label={side === 'left' ? 'Chạy sang trái' : 'Chạy sang phải'}
+            aria-pressed={direction === side}
+            className={`flex h-14 w-14 cursor-pointer touch-none items-center justify-center rounded-[2px] border-[3px] border-[#090d16] select-none disabled:opacity-40 sm:h-16 sm:w-16 ${
+              direction === side
+                ? 'translate-y-[2px] bg-[#fbbf24] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_2px_0_#090d16]'
+                : 'bg-[#273449] shadow-[inset_2px_2px_0_#64748b,inset_-2px_-2px_0_#0f172a,0_4px_0_#090d16]'
+            }`}
+          >
+            <PixelDpadArrow direction={side} active={direction === side} />
+          </button>
+        ))}
       </div>
 
-      {/* Bottom-Right: Tactile Crimson & Gold 16-bit Arcade JUMP Plunger */}
-      <div className="pointer-events-auto border-[3px] border-[#1e0f07] bg-[#4a2511]/95 p-1.5 shadow-[inset_2px_2px_0_#92400e,inset_-2px_-2px_0_#271206,0_4px_0_#1e0f07]">
+      <div className="pointer-events-auto rounded-[2px] border-[3px] border-[#1e0f07] bg-[#4a2511] p-1.5 shadow-[inset_2px_2px_0_#92400e,inset_-2px_-2px_0_#271206,0_4px_0_#1e0f07]">
         <button
+          ref={jumpRef}
           type="button"
           disabled={disabled}
           aria-label="Nhảy húc đáp án"
-          style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
+          aria-pressed={jumpActive}
           onPointerDown={(e) => {
+            if (disabled || e.button !== 0 || activeJumpPointerIdRef.current !== null) return;
             e.preventDefault();
-            e.currentTarget.setPointerCapture?.(e.pointerId);
-            setJump(true);
+            e.currentTarget.setPointerCapture(e.pointerId);
+            activeJumpPointerIdRef.current = e.pointerId;
+            setJumpActive(true);
+            onJumpPress();
           }}
-          onPointerUp={() => setJump(false)}
-          onPointerCancel={() => setJump(false)}
-          onLostPointerCapture={() => setJump(false)}
-          className={`flex h-15 min-w-[4.75rem] cursor-pointer flex-col items-center justify-center gap-0.5 border-[3px] border-[#1e0f07] px-3 select-none disabled:opacity-40 sm:h-16 sm:min-w-[5.25rem] ${
+          onPointerUp={releaseJump}
+          onPointerCancel={releaseJump}
+          onLostPointerCapture={releaseJump}
+          className={`flex h-14 w-14 cursor-pointer touch-none flex-col items-center justify-center gap-0.5 rounded-[2px] border-[3px] border-[#1e0f07] select-none disabled:opacity-40 sm:h-16 sm:w-16 ${
             jumpActive
-              ? 'translate-y-[3px] bg-[#fbbf24] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_1px_0_#1e0f07]'
+              ? 'translate-y-[2px] bg-[#fbbf24] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_2px_0_#1e0f07]'
               : 'bg-[#dc2626] text-[#fffbeb] shadow-[inset_2px_2px_0_#fca5a5,inset_-2px_-2px_0_#991b1b,0_4px_0_#450a0a]'
           }`}
         >
           <PixelJumpArrow active={jumpActive} />
-          <span className="font-[var(--font-pixel)] text-[9px] leading-none font-bold tracking-wider uppercase">
-            JUMP
-          </span>
-          <span className="text-[10px] leading-tight font-extrabold">
-            NHẢY
-          </span>
+          <span className="font-heading text-xs leading-tight font-extrabold">NHẢY</span>
         </button>
       </div>
     </div>

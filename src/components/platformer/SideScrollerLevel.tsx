@@ -10,7 +10,6 @@ import {
   Trophy,
   Volume2,
   VolumeX,
-  X,
 } from 'lucide-react';
 import {
   DEFAULT_NPC_NAME,
@@ -49,6 +48,15 @@ import type {
   QuestionItem,
   StageSummary,
 } from '@/types/kingdom';
+import { ModalShell } from '@/components/layout/ModalShell';
+import {
+  PixelBadge,
+  PixelButton,
+  PixelCoinIcon,
+  PixelFrame,
+  PixelHearts,
+  PixelStars,
+} from '@/components/pixel/PixelFrame';
 import { TouchGamepad } from '@/components/platformer/TouchGamepad';
 
 export interface SideScrollerLevelProps {
@@ -114,214 +122,6 @@ function PixelCornerRivets() {
         className="pointer-events-none absolute right-1 bottom-1 h-1.5 w-1.5 border border-[#451a03] bg-[#fbbf24]"
       />
     </>
-  );
-}
-
-function PixelHeartBadge({ alive }: { alive: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 11 10"
-      aria-hidden="true"
-      shapeRendering="crispEdges"
-      className="h-4 w-4.5 shrink-0 sm:h-4.5 sm:w-5"
-    >
-      {/* 16-bit dark pixel outline */}
-      <rect x="1" y="0" width="3" height="1" fill="#120907" />
-      <rect x="7" y="0" width="3" height="1" fill="#120907" />
-      <rect x="0" y="1" width="1" height="3" fill="#120907" />
-      <rect x="4" y="1" width="3" height="1" fill="#120907" />
-      <rect x="10" y="1" width="1" height="3" fill="#120907" />
-      <rect x="1" y="4" width="1" height="2" fill="#120907" />
-      <rect x="9" y="4" width="1" height="2" fill="#120907" />
-      <rect x="2" y="6" width="1" height="1" fill="#120907" />
-      <rect x="8" y="6" width="1" height="1" fill="#120907" />
-      <rect x="3" y="7" width="1" height="1" fill="#120907" />
-      <rect x="7" y="7" width="1" height="1" fill="#120907" />
-      <rect x="4" y="8" width="1" height="1" fill="#120907" />
-      <rect x="6" y="8" width="1" height="1" fill="#120907" />
-      <rect x="5" y="9" width="1" height="1" fill="#120907" />
-
-      {/* Core heart fill */}
-      <rect
-        x="1"
-        y="1"
-        width="3"
-        height="3"
-        fill={alive ? '#e11d48' : '#273449'}
-      />
-      <rect
-        x="7"
-        y="1"
-        width="3"
-        height="3"
-        fill={alive ? '#e11d48' : '#273449'}
-      />
-      <rect
-        x="4"
-        y="2"
-        width="3"
-        height="2"
-        fill={alive ? '#e11d48' : '#273449'}
-      />
-      <rect
-        x="2"
-        y="4"
-        width="7"
-        height="2"
-        fill={alive ? '#e11d48' : '#1e293b'}
-      />
-      <rect
-        x="3"
-        y="6"
-        width="5"
-        height="1"
-        fill={alive ? '#be123c' : '#1e293b'}
-      />
-      <rect
-        x="4"
-        y="7"
-        width="3"
-        height="1"
-        fill={alive ? '#be123c' : '#1e293b'}
-      />
-      <rect
-        x="5"
-        y="8"
-        width="1"
-        height="1"
-        fill={alive ? '#9f1239' : '#0f172a'}
-      />
-
-      {/* Top-left 45° specular pixel highlight */}
-      {alive ? (
-        <>
-          <rect x="1" y="1" width="2" height="1" fill="#fecdd3" />
-          <rect x="1" y="2" width="1" height="1" fill="#fecdd3" />
-        </>
-      ) : (
-        <rect x="1" y="1" width="2" height="1" fill="#475569" />
-      )}
-    </svg>
-  );
-}
-
-function PixelCoinBadge({ pulse }: { pulse?: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 10 10"
-      aria-hidden="true"
-      shapeRendering="crispEdges"
-      className={`h-4 w-4 shrink-0 ${pulse ? '-translate-y-[1px]' : ''}`}
-    >
-      <rect x="2" y="0" width="6" height="1" fill="#1e0f07" />
-      <rect x="1" y="1" width="1" height="1" fill="#1e0f07" />
-      <rect x="8" y="1" width="1" height="1" fill="#1e0f07" />
-      <rect x="0" y="2" width="1" height="6" fill="#1e0f07" />
-      <rect x="9" y="2" width="1" height="6" fill="#1e0f07" />
-      <rect x="1" y="8" width="1" height="1" fill="#1e0f07" />
-      <rect x="8" y="8" width="1" height="1" fill="#1e0f07" />
-      <rect x="2" y="9" width="6" height="1" fill="#1e0f07" />
-      <rect x="2" y="1" width="6" height="8" fill="#fbbf24" />
-      <rect x="1" y="2" width="8" height="6" fill="#fbbf24" />
-      <rect x="2" y="1" width="3" height="1" fill="#fef9c3" />
-      <rect x="1" y="2" width="2" height="2" fill="#fef9c3" />
-      <rect x="4" y="3" width="2" height="4" fill="#b45309" />
-      <rect x="7" y="3" width="1" height="5" fill="#d97706" />
-    </svg>
-  );
-}
-
-function PixelStarMedal({ earned }: { earned: boolean }) {
-  return (
-    <svg
-      viewBox="0 0 15 15"
-      aria-hidden="true"
-      shapeRendering="crispEdges"
-      className={`h-10 w-10 shrink-0 ${earned ? '-translate-y-[1px]' : 'opacity-75'}`}
-    >
-      {/* Outer pixel star silhouette */}
-      <rect x="6" y="0" width="3" height="2" fill="#1e0f07" />
-      <rect x="5" y="2" width="5" height="2" fill="#1e0f07" />
-      <rect x="0" y="4" width="15" height="3" fill="#1e0f07" />
-      <rect x="2" y="7" width="11" height="2" fill="#1e0f07" />
-      <rect x="3" y="9" width="9" height="2" fill="#1e0f07" />
-      <rect x="2" y="11" width="4" height="2" fill="#1e0f07" />
-      <rect x="9" y="11" width="4" height="2" fill="#1e0f07" />
-      <rect x="1" y="13" width="3" height="2" fill="#1e0f07" />
-      <rect x="11" y="13" width="3" height="2" fill="#1e0f07" />
-
-      {/* Inner gold or stone fill */}
-      <rect
-        x="7"
-        y="1"
-        width="1"
-        height="3"
-        fill={earned ? '#fef08a' : '#334155'}
-      />
-      <rect
-        x="6"
-        y="3"
-        width="3"
-        height="2"
-        fill={earned ? '#facc15' : '#334155'}
-      />
-      <rect
-        x="1"
-        y="5"
-        width="13"
-        height="1"
-        fill={earned ? '#facc15' : '#273449'}
-      />
-      <rect
-        x="3"
-        y="6"
-        width="9"
-        height="2"
-        fill={earned ? '#facc15' : '#1e293b'}
-      />
-      <rect
-        x="4"
-        y="8"
-        width="7"
-        height="2"
-        fill={earned ? '#eab308' : '#1e293b'}
-      />
-      <rect
-        x="3"
-        y="10"
-        width="3"
-        height="2"
-        fill={earned ? '#eab308' : '#1e293b'}
-      />
-      <rect
-        x="9"
-        y="10"
-        width="3"
-        height="2"
-        fill={earned ? '#ca8a04' : '#0f172a'}
-      />
-      <rect
-        x="2"
-        y="12"
-        width="2"
-        height="2"
-        fill={earned ? '#ca8a04' : '#0f172a'}
-      />
-      <rect
-        x="11"
-        y="12"
-        width="2"
-        height="2"
-        fill={earned ? '#a16207' : '#0f172a'}
-      />
-
-      {earned && (
-        <>
-          <rect x="2" y="5" width="4" height="1" fill="#fef9c3" />
-          <rect x="6" y="3" width="1" height="2" fill="#fef9c3" />
-        </>
-      )}
-    </svg>
   );
 }
 
@@ -448,7 +248,7 @@ export function SideScrollerLevel({
   player,
   npcName = DEFAULT_NPC_NAME,
   npcAvatarUrl = NPC_TEACHER_SPRITE,
-  isModalOpen = false,
+  isModalOpen: isExternalModalOpen = false,
   nextStageTitle = null,
   onNextStage,
   onExitToMap,
@@ -465,6 +265,7 @@ export function SideScrollerLevel({
   const [combo, setCombo] = useState<number>(0);
   const [activeBayIndex, setActiveBayIndex] = useState<number>(0);
   const [clearedBaysCount, setClearedBaysCount] = useState<number>(0);
+  const [answerBadges, setAnswerBadges] = useState<string[]>([]);
   const [activeBayIsBoss, setActiveBayIsBoss] = useState<boolean>(false);
   const [activeBayCompleted, setActiveBayCompleted] = useState<boolean>(false);
   const [wordOrderHud, setWordOrderHud] = useState<WordOrderHudState | null>(
@@ -476,6 +277,8 @@ export function SideScrollerLevel({
   const [teacherImgFailed, setTeacherImgFailed] = useState<boolean>(false);
 
   const [hintBubble, setHintBubble] = useState<HintBubbleState | null>(null);
+  const isExplanationModalOpen = Boolean(hintBubble) && runStatus === 'playing';
+  const isModalOpen = isExternalModalOpen || isExplanationModalOpen;
   const [finalResult, setFinalResult] = useState<BattleCompleteResponse | null>(
     null,
   );
@@ -539,9 +342,14 @@ export function SideScrollerLevel({
     jumpQueuedRef.current = false;
   }, []);
 
+  useEffect(() => {
+    if (isModalOpen) clearMovementInputs();
+  }, [clearMovementInputs, isModalOpen]);
+
   const dismissHintBubble = useCallback(() => {
     aiAbortRef.current?.abort();
     aiSeqRef.current += 1;
+    hintBubbleRef.current = null;
     setHintBubble(null);
   }, []);
 
@@ -581,6 +389,7 @@ export function SideScrollerLevel({
   const syncBayHud = useCallback(
     (world: StageWorldState | null, bayIdx: number) => {
       if (!world || world.bays.length === 0) {
+        setAnswerBadges([]);
         setActiveBayIsBoss(false);
         setActiveBayCompleted(false);
         setWordOrderHud(null);
@@ -591,6 +400,7 @@ export function SideScrollerLevel({
         Math.min(world.bays.length - 1, bayIdx),
       );
       const bay = world.bays[clampedIdx];
+      setAnswerBadges(bay.blocks.map((block) => block.badge));
       setActiveBayIsBoss(Boolean(bay?.monster?.isBoss));
       setActiveBayCompleted(Boolean(bay?.completed));
       if (bay && bay.question.questionType === 'word_order') {
@@ -863,9 +673,9 @@ export function SideScrollerLevel({
   }, []);
 
   const handleAskTeacherAi = useCallback(async () => {
-    if (runStatusRef.current !== 'playing' || isModalOpenRef.current) return;
+    if (runStatusRef.current !== 'playing' || isExternalModalOpen) return;
     const currentHint = hintBubbleRef.current;
-    if (!currentHint || currentHint.loadingAi) return;
+    if (!currentHint || currentHint.loadingAi || currentHint.isAi) return;
     playClick();
 
     aiAbortRef.current?.abort();
@@ -935,9 +745,9 @@ export function SideScrollerLevel({
           : prev,
       );
     }
-  }, [player.playerToken]);
+  }, [isExternalModalOpen, player.playerToken]);
 
-  // Continuous 100% Keyboard Controls (Left/Right/A/D, Space/Up/W, R for TTS, H for Cô Giáo AI)
+  // Route dialog shortcuts before gameplay controls.
   useEffect(() => {
     const isLeftKey = (e: KeyboardEvent) =>
       e.code === 'ArrowLeft' ||
@@ -966,9 +776,34 @@ export function SideScrollerLevel({
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (isModalOpenRef.current || isEditableElement(e.target)) return;
+      if (isExternalModalOpen || isEditableElement(e.target)) return;
 
       const status = runStatusRef.current;
+      if (isExplanationModalOpen) {
+        const resume = e.key === 'Enter' || e.code === 'Space' || e.key === ' ';
+        const askTeacher = e.code === 'KeyH' || e.key === 'h' || e.key === 'H';
+        if (resume && e.target instanceof Element && e.target.closest('button, a')) {
+          return;
+        }
+        if (resume || askTeacher) {
+          e.preventDefault();
+          e.stopPropagation();
+          if (e.repeat) return;
+          if (resume) dismissHintBubble();
+          else handleAskTeacherAi();
+        }
+        return;
+      }
+      if (isModalOpenRef.current) return;
+
+      // Let a focused result action handle its own Enter/Space activation.
+      if (
+        status !== 'playing' &&
+        e.target instanceof Element &&
+        e.target.closest('button, a')
+      ) {
+        return;
+      }
 
       if (status === 'defeat') {
         if (e.key === 'Enter' || e.code === 'Space' || e.key === ' ') {
@@ -992,6 +827,11 @@ export function SideScrollerLevel({
       }
 
       if (status !== 'playing') return;
+      // A key held across a pause must be released before it can move the hero.
+      if (e.repeat && (isLeftKey(e) || isRightKey(e) || isJumpKey(e))) {
+        e.preventDefault();
+        return;
+      }
 
       if (isLeftKey(e)) {
         e.preventDefault();
@@ -1007,7 +847,7 @@ export function SideScrollerLevel({
 
       if (isJumpKey(e)) {
         e.preventDefault();
-        if (!keyJumpHeldRef.current && !e.repeat) {
+        if (!keyJumpHeldRef.current) {
           jumpQueuedRef.current = true;
         }
         keyJumpHeldRef.current = true;
@@ -1020,16 +860,6 @@ export function SideScrollerLevel({
       ) {
         e.preventDefault();
         handleSpeakCurrentQuestion();
-        return;
-      }
-
-      if (
-        !e.repeat &&
-        (e.code === 'KeyH' || e.key === 'h' || e.key === 'H') &&
-        hintBubbleRef.current
-      ) {
-        e.preventDefault();
-        handleAskTeacherAi();
         return;
       }
 
@@ -1084,20 +914,21 @@ export function SideScrollerLevel({
       }
     };
 
-    const onWindowBlur = () => {
-      clearMovementInputs();
-    };
-
     window.addEventListener('keydown', onKeyDown);
     window.addEventListener('keyup', onKeyUp);
-    window.addEventListener('blur', onWindowBlur);
+    window.addEventListener('blur', clearMovementInputs);
+    document.addEventListener('visibilitychange', clearMovementInputs);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('keyup', onKeyUp);
-      window.removeEventListener('blur', onWindowBlur);
+      window.removeEventListener('blur', clearMovementInputs);
+      document.removeEventListener('visibilitychange', clearMovementInputs);
     };
   }, [
     clearMovementInputs,
+    dismissHintBubble,
+    isExplanationModalOpen,
+    isExternalModalOpen,
     handleAskTeacherAi,
     handleRetryStage,
     handleSpeakCurrentQuestion,
@@ -1105,7 +936,7 @@ export function SideScrollerLevel({
     onNextStage,
   ]);
 
-  // 60fps Continuous Mario Canvas Loop (ZERO form popups!)
+  // Keep the RAF clock current while dialogs pause the simulation.
   useEffect(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
@@ -1150,10 +981,9 @@ export function SideScrollerLevel({
       const ctx = canvas.getContext('2d');
 
       if (world && ctx) {
-        const canStep =
-          runStatusRef.current === 'playing' && !isModalOpenRef.current;
-
-        if (runStatusRef.current === 'dying' && !isModalOpenRef.current) {
+        if (isModalOpenRef.current) {
+          clearMovementInputs();
+        } else if (runStatusRef.current === 'dying') {
           // logicalW/H are CSS pixels, independent of the backing canvas's device pixel ratio.
           const view = camera(world, logicalW, logicalH);
           const done = stepPlayerDeath(world, dtSec, view.y + logicalH + 96);
@@ -1161,7 +991,7 @@ export function SideScrollerLevel({
             deathSubmittedRef.current = true;
             submitRunCompletionRef.current(0, false);
           }
-        } else if (canStep) {
+        } else if (runStatusRef.current === 'playing') {
           const jumpJustPressed = jumpQueuedRef.current;
           jumpQueuedRef.current = false;
 
@@ -1197,6 +1027,11 @@ export function SideScrollerLevel({
             setCoinsCollected(coinsRef.current);
             setScore(scoreRef.current);
             triggerScorePulse();
+            triggerFeedbackToast(
+              'step',
+              `+${stepEvents.coinsCollectedDelta} xu`,
+              'Nhặt được xu!',
+            );
           }
 
           for (const ev of stepEvents.answerEvents) {
@@ -1248,7 +1083,7 @@ export function SideScrollerLevel({
               syncBayHud(world, activeBayIndexRef.current);
               triggerFeedbackToast(
                 'step',
-                'GHÉP ĐÚNG TỪ!',
+                'Ghép đúng từ!',
                 ev.submittedAnswer
                   ? `Đã khớp "${ev.submittedAnswer}" — đội tiếp từ kế!`
                   : 'Tiếp tục đội mảnh từ tiếp theo!',
@@ -1263,12 +1098,12 @@ export function SideScrollerLevel({
               syncBayHud(world, activeBayIndexRef.current);
               triggerFeedbackToast(
                 'wrong',
-                'CHƯA ĐÚNG! -1 TIM',
+                'Chưa đúng! -1 tim',
                 newHearts <= 0
                   ? 'Em đã hết tim!'
                   : ev.submittedAnswer
                     ? `"${ev.submittedAnswer}" chưa khớp câu hỏi`
-                    : 'Xem gợi ý của Cô Giáo bên dưới nhé!',
+                    : 'Xem gợi ý của Cô Giáo nhé!',
               );
 
               if (newHearts <= 0) {
@@ -1283,7 +1118,10 @@ export function SideScrollerLevel({
                 break;
               } else {
                 playHurt();
-                // Non-blocking floating Cô Giáo Hint Bubble — NEVER freezes movement!
+                // Block the next frame and pending tap assist before React commits the dialog.
+                isModalOpenRef.current = true;
+                clearMovementInputs();
+                world.autoBonkBlockId = null;
                 aiAbortRef.current?.abort();
                 aiSeqRef.current += 1;
                 setHintBubble({
@@ -1291,7 +1129,7 @@ export function SideScrollerLevel({
                   wrongAnswer: ev.submittedAnswer || '(Chưa đúng)',
                   tipText:
                     ev.question.explanationVi ||
-                    'Em đọc kỹ câu hỏi trên trời rồi nhảy húc khối [?] khác nhé!',
+                    'Em đọc kỹ câu hỏi rồi nhảy húc khối đáp án khác nhé!',
                   isAi: false,
                   loadingAi: false,
                 });
@@ -1300,6 +1138,7 @@ export function SideScrollerLevel({
           }
 
           if (
+            !isModalOpenRef.current &&
             stepEvents.reachedGoalFlag &&
             !goalHandledRef.current &&
             heartsRef.current > 0
@@ -1357,13 +1196,13 @@ export function SideScrollerLevel({
     setMuted(nextMuted);
   };
 
-  const useWorldTeacher =
-    (!npcAvatarUrl || npcAvatarUrl === NPC_TEACHER_SPRITE) && !teacherImgFailed;
-  const teacherSrc = useWorldTeacher
-    ? '/world/actors/teacher.png'
-    : npcAvatarUrl || NPC_TEACHER_SPRITE;
+  const teacherSrc = teacherImgFailed
+    ? NPC_TEACHER_SPRITE
+    : npcAvatarUrl && npcAvatarUrl !== NPC_TEACHER_SPRITE
+      ? npcAvatarUrl
+      : '/world/actors/teacher.png';
 
-  const totalQuestions = Math.max(1, questions.length);
+  const totalQuestions = questions.length;
   const displayQuestionNum = Math.min(totalQuestions, activeBayIndex + 1);
   const activeQuestion =
     questions[Math.min(Math.max(0, activeBayIndex), Math.max(0, questions.length - 1))] ??
@@ -1374,7 +1213,7 @@ export function SideScrollerLevel({
       ? `GHÉP CÂU (1 → ${wordOrderHud?.chunks.length || 4})`
       : activeQuestion?.questionType === 'fill_blank'
         ? 'ĐIỀN TỪ ĐÚNG'
-        : 'CHỌN ĐÁP ÁN A-D';
+        : 'CHỌN ĐÁP ÁN';
 
   const wordOrderLine =
     activeQuestion?.questionType === 'word_order' &&
@@ -1385,12 +1224,58 @@ export function SideScrollerLevel({
           .join(' ')
       : null;
 
+  const feedbackChip = feedbackToast && (
+    <PixelBadge
+      key={feedbackToast.id}
+      role="status"
+      aria-live="polite"
+      size="sm"
+      variant={
+        feedbackToast.tone === 'wrong'
+          ? 'crimson'
+          : feedbackToast.tone === 'combo'
+            ? 'gold'
+            : 'emerald'
+      }
+      title={feedbackToast.detail}
+      className="shrink-0 whitespace-nowrap max-sm:px-1!"
+    >
+      {feedbackToast.title}
+      <span className="sr-only">{feedbackToast.detail}</span>
+    </PixelBadge>
+  );
+
   const accuracyPercent = finalResult
     ? Math.round(
         (finalResult.correctCount / Math.max(1, finalResult.totalQuestions)) *
           100,
       )
     : 0;
+
+  const remainingGates = Math.max(0, totalQuestions - clearedBaysCount);
+  const nearGoal = totalQuestions > 0 && remainingGates > 0 && remainingGates <= 2;
+  const trackTotal = Math.max(1, Math.min(totalQuestions, 16));
+  const trackCleared =
+    totalQuestions > 16
+      ? Math.round((clearedBaysCount / totalQuestions) * 16)
+      : Math.min(clearedBaysCount, trackTotal);
+  const knightSprite =
+    player.avatarUrl || getAvatarSpriteUrl(player.avatarId);
+  const guardianSprite = getMonsterSpriteUrl(stage.monsterSprite);
+
+  const syncNotice = syncError && pendingSync && (
+    <div role="alert" className="mt-3 border-2 border-[#b45309] bg-[#fef3c7] p-2.5 text-sm font-bold text-[#78350f]">
+      <p>{syncError}</p>
+      <PixelButton
+        variant="gold"
+        size="sm"
+        className="mt-2"
+        onClick={() => submitRunCompletion(pendingSync.finalHearts, pendingSync.isVictory)}
+      >
+        Lưu lại điểm
+      </PixelButton>
+    </div>
+  );
 
   return (
     <div
@@ -1406,312 +1291,195 @@ export function SideScrollerLevel({
         style={{ imageRendering: 'pixelated' }}
       />
 
-      {/* 16-bit Pixel Arcade Top HUD Bar */}
-      <header className="pointer-events-none fixed inset-x-0 top-0 z-30 flex flex-nowrap items-center justify-between gap-1.5 px-2 pt-2 sm:gap-2 sm:px-3 sm:pt-2.5 [@media(max-height:520px)]:pt-1">
-        {/* Left Cluster: Back to Map + 5 Pixel Hearts + Animated Coin/Score + Combo Streak */}
-        <div className="pointer-events-auto flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            onClick={(e) => {
-              e.currentTarget.blur();
-              if (runStatusRef.current === 'dying') worldRef.current = null;
-              playClick();
-              onExitToMap();
-            }}
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 border-2 border-[#1e0f07] bg-[#4a2511] px-2.5 text-xs font-extrabold whitespace-nowrap text-[#fef3c7] shadow-[inset_2px_2px_0_#7c4322,inset_-2px_-2px_0_#2b1408,0_4px_0_#1e0f07] hover:bg-[#5c2f16] active:translate-y-[2px] active:shadow-[inset_2px_2px_0_#7c4322,0_2px_0_#1e0f07] sm:px-3 sm:text-sm [@media(max-height:520px)]:h-8"
-          >
-            <ArrowLeft className="h-4 w-4 shrink-0 text-[#fbbf24]" strokeWidth={2.6} />
-            <span className="hidden sm:inline">Chọn ải</span>
-          </button>
-
-          {/* 5 Crisp Pixel Heart Badges */}
-          <div
-            className="flex h-10 shrink-0 items-center gap-1 border-2 border-[#1e0f07] bg-[#1a1310] px-2.5 whitespace-nowrap shadow-[inset_2px_2px_0_#3f2e26,inset_-2px_-2px_0_#090605,0_4px_0_#1e0f07] [@media(max-height:520px)]:h-8"
-            aria-label={`${hearts} trên ${MAX_HEARTS} tim`}
-          >
-            {Array.from({ length: MAX_HEARTS }, (_, i) => (
-              <PixelHeartBadge key={i} alive={i < hearts} />
-            ))}
-          </div>
-
-          {/* Animated Coin & Score Counter Plaque */}
-          <div
-            className={`flex h-10 shrink-0 items-center gap-2 border-2 px-2.5 whitespace-nowrap shadow-[0_4px_0_#1e0f07] [@media(max-height:520px)]:h-8 ${
-              scorePulse
-                ? '-translate-y-[1px] border-[#fbbf24] bg-[#3b2506] text-[#fef08a] shadow-[inset_2px_2px_0_#fde68a,inset_-2px_-2px_0_#78350f,0_4px_0_#1e0f07]'
-                : 'border-[#1e0f07] bg-[#1e293b] text-[#fef3c7] shadow-[inset_2px_2px_0_#475569,inset_-2px_-2px_0_#0f172a,0_4px_0_#1e0f07]'
-            }`}
-          >
-            <span className="inline-flex items-center gap-1 text-xs font-extrabold text-[#fbbf24] tabular-nums">
-              <PixelCoinBadge pulse={scorePulse} />
-              <span>{coinsCollected}</span>
-            </span>
-            <span aria-hidden="true" className="h-4 w-[2px] bg-[#475569]" />
-            <span className="text-xs font-extrabold whitespace-nowrap tabular-nums sm:text-sm">
-              {score.toLocaleString('vi-VN')} đ
-            </span>
-          </div>
-
-          {/* Fiery 16-bit Combo Streak Badge */}
-          {combo >= 2 && (
-            <div className="inline-flex h-10 shrink-0 items-center gap-1 border-2 border-[#1e0f07] bg-[#f59e0b] px-2.5 text-xs font-extrabold whitespace-nowrap text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_4px_0_#1e0f07] [@media(max-height:520px)]:h-8">
-              <Sparkles className="h-3.5 w-3.5 shrink-0 text-[#7c2d12]" strokeWidth={2.6} />
-              <span>COMBO x{combo}</span>
+      <header className="fixed inset-x-0 top-0 z-30 pointer-events-none px-2 pt-2 sm:px-4">
+        <div className="mx-auto w-full max-w-4xl flex flex-col gap-1.5">
+          <div className="rpg-wood-slim pointer-events-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[2px] px-2.5 py-1.5 sm:px-3.5">
+            <div className="min-w-0 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
+              <div className="flex shrink-0 max-sm:[&>div]:gap-0.5 max-sm:[&_svg]:size-3 max-[360px]:[&_svg]:size-2.5">
+                <PixelHearts heartsLeft={hearts} maxHearts={MAX_HEARTS} />
+              </div>
+              <span
+                className={`flex shrink-0 items-center gap-1 font-bold ${scorePulse ? 'text-white' : 'text-[#fde68a]'}`}
+              >
+                <span className="sr-only sm:not-sr-only sm:text-xs">Điểm</span>
+                <span className="font-[family-name:var(--font-pixel)] text-xl leading-none tabular-nums sm:text-2xl sm:leading-none">
+                  {score}
+                </span>
+              </span>
+              <span
+                className={`hidden items-center gap-1 text-[#fbbf24] ${
+                  combo >= 2 ? 'min-[480px]:flex' : 'min-[390px]:flex'
+                }`}
+              >
+                <PixelCoinIcon className="h-4 w-4 shrink-0" />
+                <span className="font-[family-name:var(--font-pixel)] text-xl leading-none tabular-nums">
+                  {coinsCollected}
+                </span>
+                <span className="sr-only">xu</span>
+              </span>
+              {combo >= 2 && (
+                <PixelBadge variant="gold" size="sm" className="shrink-0 px-1! sm:px-2!">
+                  <span className="sr-only sm:not-sr-only">COMBO</span>
+                  <span className="font-[family-name:var(--font-pixel)] text-lg leading-none tabular-nums">
+                    x{combo}
+                  </span>
+                </PixelBadge>
+              )}
             </div>
-          )}
-        </div>
 
-        {/* Center Cluster: Stage Wave Pips (1/5) */}
-        {questions.length > 0 && (
-          <div className="pointer-events-none flex h-10 shrink-0 items-center gap-2 border-2 border-[#1e0f07] bg-[#1e293b] px-2.5 whitespace-nowrap text-[#fef3c7] shadow-[inset_2px_2px_0_#475569,inset_-2px_-2px_0_#0f172a,0_4px_0_#1e0f07] sm:px-3 [@media(max-height:520px)]:h-8">
-            <span className="text-xs font-extrabold tracking-wide whitespace-nowrap text-[#fde68a] tabular-nums">
-              <span className="hidden sm:inline">Ải </span>
-              {displayQuestionNum}/{totalQuestions}
-            </span>
-            <div
-              className="hidden items-center gap-1 lg:flex"
-              aria-label={`Tiến độ ải ${displayQuestionNum} trên ${totalQuestions}`}
-            >
-              {questions.map((q, idx) => {
-                const isDone = idx < clearedBaysCount;
-                const isCurrent = idx === activeBayIndex && !isDone;
-                return (
-                  <span
-                    key={q.id}
-                    style={
-                      isCurrent
-                        ? { animationTimingFunction: 'steps(2, end)' }
-                        : undefined
-                    }
-                    className={`h-3 border border-[#090d16] ${
-                      isDone
-                        ? 'w-3 bg-[#10b981] shadow-[inset_1px_1px_0_#a7f3d0]'
-                        : isCurrent
-                          ? 'w-4 animate-pulse border-[#fef08a] bg-[#fbbf24] shadow-[inset_1px_1px_0_#ffffff] motion-reduce:animate-none'
-                          : 'w-3 bg-[#0f172a] shadow-[inset_1px_1px_0_#1e293b]'
-                    }`}
-                  />
-                );
-              })}
+            {/* The 44px buttons extend through the padding of the 30px track. */}
+            <div className="flex h-[30px] items-center gap-1.5 shrink-0">
+              {totalQuestions > 0 && (
+                <span className="flex items-center gap-1 font-heading text-xs font-bold whitespace-nowrap sm:text-sm">
+                  Câu
+                  <span className="font-[family-name:var(--font-pixel)] text-xl leading-none text-[#fde68a] tabular-nums">
+                    {displayQuestionNum}/{totalQuestions}
+                  </span>
+                </span>
+              )}
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+                title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+                className="grid h-11 w-11 cursor-pointer place-items-center rounded-[2px] active:translate-y-[2px]"
+              >
+                <span className="rpg-btn-tile grid h-[30px] w-10 place-items-center">
+                  {muted ? <VolumeX size={18} className="text-[#9f1239]" /> : <Volume2 size={18} />}
+                </span>
+              </button>
+              <button
+                type="button"
+                aria-label="Thoát về bản đồ"
+                title="Thoát về bản đồ"
+                onClick={() => {
+                  if (runStatusRef.current === 'dying') worldRef.current = null;
+                  playClick();
+                  onExitToMap();
+                }}
+                className="grid h-11 w-11 cursor-pointer place-items-center rounded-[2px] active:translate-y-[2px]"
+              >
+                <span className="rpg-btn-gold grid h-[30px] w-10 place-items-center">
+                  <ArrowLeft size={18} strokeWidth={3} />
+                </span>
+              </button>
             </div>
           </div>
-        )}
 
-        {/* Right Cluster: Tactile Arcade Speak TTS [R] + Sound Mute Buttons */}
-        <div className="pointer-events-auto flex shrink-0 flex-nowrap items-center gap-1.5 sm:gap-2">
-          <button
-            type="button"
-            disabled={runStatus !== 'playing' || isModalOpen}
-            onClick={(e) => {
-              e.currentTarget.blur();
-              handleSpeakCurrentQuestion();
-            }}
-            aria-label="Nghe đọc câu hỏi tiếng Anh (Phím R)"
-            title="Nghe đọc câu hỏi tiếng Anh (Phím R)"
-            className="inline-flex h-10 shrink-0 cursor-pointer items-center gap-1.5 border-2 border-[#1e0f07] bg-[#fef3c7] px-2.5 text-xs font-extrabold whitespace-nowrap text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706,0_4px_0_#1e0f07] hover:bg-[#fde68a] active:translate-y-[2px] active:shadow-[inset_2px_2px_0_#ffffff,0_2px_0_#1e0f07] sm:px-3 sm:text-sm [@media(max-height:520px)]:h-8"
-          >
-            <Volume2 className="h-4 w-4 shrink-0 text-[#047857]" strokeWidth={2.5} />
-            <span className="hidden lg:inline">Nghe đọc</span>
-            <kbd className="border border-[#1e0f07] bg-[#4a2511] px-1.5 py-0.5 text-[10px] leading-none font-extrabold text-[#fef3c7]">
-              R
-            </kbd>
-          </button>
-
-          <button
-            type="button"
-            onClick={handleToggleSound}
-            aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-            title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
-            className="inline-flex h-10 w-10 cursor-pointer items-center justify-center border-2 border-[#1e0f07] bg-[#fef3c7] text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706,0_4px_0_#1e0f07] hover:bg-[#fde68a] active:translate-y-[2px] active:shadow-[inset_2px_2px_0_#ffffff,0_2px_0_#1e0f07] [@media(max-height:520px)]:h-8 [@media(max-height:520px)]:w-8"
-          >
-            {muted ? (
-              <VolumeX className="h-4 w-4 text-[#dc2626]" strokeWidth={2.5} />
-            ) : (
-              <Volume2 className="h-4 w-4 text-[#0369a1]" strokeWidth={2.5} />
+          {(runStatus === 'playing' || runStatus === 'dying') &&
+            ((activeQuestion && !activeBayCompleted) || feedbackToast) && (
+              <PixelFrame
+                variant="parchment"
+                withCorners={false}
+                className={`pointer-events-auto px-2.5 sm:px-3.5 ${
+                  activeQuestion && !activeBayCompleted
+                    ? 'py-1.5 sm:py-2'
+                    : 'flex justify-center py-1'
+                }`}
+              >
+                {activeQuestion && !activeBayCompleted ? (
+                  <>
+                    <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 sm:gap-1.5">
+                      <PixelBadge variant="wood" size="sm" className="max-sm:px-1!">
+                        {questionModeLabel}
+                      </PixelBadge>
+                      {activeBayIsBoss && (
+                        <PixelBadge variant="crimson" size="sm" className="max-sm:px-1!">
+                          TRÙM
+                        </PixelBadge>
+                      )}
+                      {wordOrderLine ? (
+                        <div className="order-last w-full rounded-[2px] border border-[#047857] bg-[#ecfdf5] px-1.5 text-[13px] leading-[1.35] font-bold wrap-anywhere text-[#241307] sm:order-none sm:min-w-0 sm:flex-1 sm:text-sm">
+                          Đã ghép: {wordOrderLine}
+                        </div>
+                      ) : (
+                        <span className="hidden items-center gap-1 text-xs font-bold text-[#241307] sm:flex">
+                          {answerBadges.map((badge, index) => (
+                            <kbd key={badge} className="rounded-[2px] border border-[#78350f] bg-[#fef3c7] px-1 shadow-[0_1px_0_#78350f]">
+                              {index + 1}·{badge}
+                            </kbd>
+                          ))}
+                          <span className="hidden lg:inline">hoặc chạm ô</span>
+                        </span>
+                      )}
+                      {feedbackChip}
+                      <button
+                        type="button"
+                        disabled={runStatus !== 'playing' || isModalOpen}
+                        onClick={(e) => {
+                          e.currentTarget.blur();
+                          handleSpeakCurrentQuestion();
+                        }}
+                        aria-label="Nghe đọc câu hỏi tiếng Anh (Phím R)"
+                        className="rpg-btn-royal relative ml-auto flex h-6 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-[2px] px-2 text-xs font-bold after:absolute after:-inset-y-3 after:inset-x-0"
+                      >
+                        <Volume2 size={16} strokeWidth={2.5} />
+                        <span className="hidden sm:inline">Nghe đọc [R]</span>
+                      </button>
+                    </div>
+                    <p className="mt-0.5 text-[15px] sm:text-[18px] md:text-[20px] font-bold leading-[1.4] wrap-anywhere text-[#241307]">
+                      {activeQuestion.prompt}
+                    </p>
+                  </>
+                ) : feedbackChip}
+              </PixelFrame>
             )}
-          </button>
         </div>
       </header>
 
-      {/* Compact 16-bit Carved Wood & Royal Parchment Floating Sky Question Sign */}
-      {runStatus === 'playing' && activeQuestion && !activeBayCompleted && (
-        <section
-          aria-label="Bảng câu hỏi trên bầu trời"
-          className="pointer-events-none fixed top-[max(82px,min(24dvh,calc(100dvh-520px)))] left-1/2 z-20 w-[min(95vw,45rem)] -translate-x-1/2 [@media(max-height:520px)]:top-[48px]"
-        >
-          <div className="relative border-[3px] border-[#1e0f07] bg-[#4a2511] p-1 shadow-[inset_2px_2px_0_#7c4322,inset_-2px_-2px_0_#291307,0_5px_0_#1e0f07] sm:p-1.5 [@media(max-height:520px)]:p-0.5">
-            <PixelCornerRivets />
-
-            <div className="border-2 border-[#b45309] bg-[#fff8e7] px-2.5 py-1.5 shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#fde68a] sm:px-3.5 sm:py-2 [@media(max-height:520px)]:px-2 [@media(max-height:520px)]:py-1">
-              {/* Header caption row: Câu X/N + Mode Chip + Boss / Stage tag */}
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="border border-[#1e0f07] bg-[#f59e0b] px-2 py-0.5 text-[11px] leading-tight font-extrabold text-[#1c1008] shadow-[inset_1px_1px_0_#fef08a] tabular-nums">
-                    CÂU {displayQuestionNum}/{totalQuestions}
-                  </span>
-                  <span className="border border-[#b45309] bg-[#fef3c7] px-2 py-0.5 text-[11px] leading-tight font-extrabold text-[#78350f]">
-                    {questionModeLabel}
-                  </span>
-                </div>
-
-                <div className="flex items-center gap-1.5">
-                  {activeBayIsBoss ? (
-                    <span className="border border-[#1e0f07] bg-[#dc2626] px-2 py-0.5 text-[11px] leading-tight font-extrabold text-[#fffbeb] shadow-[inset_1px_1px_0_#fca5a5]">
-                      ★ TRÙM CUỐI
-                    </span>
-                  ) : (
-                    <span className="hidden text-[11px] font-bold text-[#78350f] sm:inline">
-                      {stage.title}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              {/* Ultra-readable English/Vietnamese Question Prompt */}
-              <p className="mt-1 line-clamp-2 text-sm leading-snug font-extrabold text-[#1c130c] sm:text-base md:text-[17px] [@media(max-height:520px)]:mt-0.5 [@media(max-height:520px)]:text-xs">
-                {activeQuestion.prompt}
-              </p>
-
-              {/* Word-Order Progress Strip */}
-              {wordOrderLine && (
-                <div className="mt-1 border border-[#047857] bg-[#ecfdf5] px-2 py-0.5 text-xs leading-snug font-extrabold text-[#065f46]">
-                  Đã ghép: <span className="tracking-wide">{wordOrderLine}</span>
-                </div>
-              )}
-
-              {/* Subtle Arcade Keycap Hints Strip */}
-              <div className="mt-1.5 hidden flex-wrap items-center gap-x-2.5 gap-y-1 border-t border-[#e5c07b] pt-1 text-[11px] leading-snug font-bold text-[#5c3a1e] sm:flex [@media(max-height:520px)]:hidden">
-                <span className="inline-flex items-center gap-1">
-                  <kbd className="border border-[#78350f] bg-[#fef3c7] px-1 text-[10px] font-extrabold text-[#291307] shadow-[0_1px_0_#78350f]">
-                    ← →
-                  </kbd>
-                  <span>Di chuyển</span>
-                </span>
-                <span aria-hidden="true" className="text-[#b45309]">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <kbd className="border border-[#78350f] bg-[#fef3c7] px-1 text-[10px] font-extrabold text-[#291307] shadow-[0_1px_0_#78350f]">
-                    SPACE / ↑
-                  </kbd>
-                  <span>Nhảy đội đáp án</span>
-                </span>
-                <span aria-hidden="true" className="text-[#b45309]">
-                  ·
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <kbd className="border border-[#78350f] bg-[#fef3c7] px-1 text-[10px] font-extrabold text-[#291307] shadow-[0_1px_0_#78350f]">
-                    1-4 / A-D
-                  </kbd>
-                  <span>hoặc chạm ô</span>
-                </span>
-              </div>
-            </div>
-          </div>
-        </section>
-      )}
-
-      {/* Non-Blocking 16-bit Arcade Feedback Toast */}
-      {feedbackToast && (runStatus === 'playing' || runStatus === 'dying') && (
-        <div
-          key={feedbackToast.id}
-          role="status"
-          aria-live="polite"
-          className={`pointer-events-none fixed top-[62px] right-2.5 z-20 max-w-[min(88vw,19rem)] border-[3px] border-[#1e0f07] px-3 py-1.5 shadow-[0_4px_0_#1e0f07] sm:right-3.5 [@media(max-height:520px)]:top-[46px] ${
-            feedbackToast.tone === 'wrong'
-              ? 'bg-[#dc2626] text-[#fffbeb] shadow-[inset_2px_2px_0_#fca5a5,inset_-2px_-2px_0_#991b1b,0_4px_0_#1e0f07]'
-              : feedbackToast.tone === 'combo'
-                ? 'bg-[#f59e0b] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_4px_0_#1e0f07]'
-                : 'bg-[#059669] text-[#ecfdf5] shadow-[inset_2px_2px_0_#6ee7b7,inset_-2px_-2px_0_#065f46,0_4px_0_#1e0f07]'
-          }`}
-        >
-          <p className="text-xs leading-tight font-extrabold tracking-wide uppercase">
-            {feedbackToast.title}
-          </p>
-          <p className="mt-0.5 text-[11px] leading-snug font-bold opacity-95">
-            {feedbackToast.detail}
-          </p>
-        </div>
-      )}
-
-      {/* Non-Blocking Teacher NPC Hint Bar Anchored in Bottom Earthen Band */}
-      {hintBubble && runStatus === 'playing' && (
-        <aside
-          aria-live="polite"
-          className="fixed bottom-[5.25rem] left-1/2 z-30 w-[min(94vw,36rem)] -translate-x-1/2 md:bottom-2.5"
-        >
-          <div className="relative border-[3px] border-[#1e0f07] bg-[#3b1f0e] p-1 shadow-[inset_2px_2px_0_#6b3a1e,inset_-2px_-2px_0_#1e0f07,0_5px_0_#1e0f07]">
-            <PixelCornerRivets />
-
-            <div className="flex items-start gap-2.5 border-2 border-[#d97706] bg-[#fffbeb] p-2.5 shadow-[inset_2px_2px_0_#ffffff]">
-              {/* Crisp 16-bit Pixel Portrait Frame */}
-              <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden border-2 border-[#1e0f07] bg-[#fef3c7] p-0.5 shadow-[inset_2px_2px_0_#ffffff,0_2px_0_#92400e]">
-                <img
-                  src={teacherSrc}
-                  onError={() => {
-                    if (!teacherImgFailed) setTeacherImgFailed(true);
-                  }}
-                  alt={npcName}
-                  style={{ imageRendering: 'pixelated' }}
-                  className="pixel-art h-full w-full object-contain"
-                />
-              </div>
-
-              <div className="min-w-0 flex-1">
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    <span className="border border-[#1e0f07] bg-[#4a2511] px-2 py-0.5 text-[11px] leading-tight font-extrabold text-[#fde68a]">
-                      {hintBubble.isAi ? 'CÔ GIÁO AI GIẢI THÍCH' : npcName}
-                    </span>
-                    {hintBubble.wrongAnswer && (
-                      <span className="border border-[#dc2626] bg-[#fef2f2] px-1.5 py-0.5 text-[11px] leading-tight font-bold text-[#991b1b]">
-                        Chưa khớp: {hintBubble.wrongAnswer}
-                      </span>
-                    )}
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      dismissHintBubble();
-                    }}
-                    aria-label="Đóng gợi ý"
-                    className="inline-flex h-6 w-6 cursor-pointer items-center justify-center border-2 border-[#1e0f07] bg-[#fef3c7] text-[#1c130c] shadow-[0_2px_0_#1e0f07] hover:bg-[#fde68a] active:translate-y-[1px] active:shadow-none"
-                  >
-                    <X className="h-3.5 w-3.5" strokeWidth={2.7} />
-                  </button>
-                </div>
-
-                <p className="mt-1 text-xs leading-relaxed font-bold text-[#1c130c] sm:text-[13px]">
-                  {hintBubble.tipText}
-                </p>
-
-                {!hintBubble.isAi && (
-                  <button
-                    type="button"
-                    disabled={hintBubble.loadingAi}
-                    onClick={(e) => {
-                      e.currentTarget.blur();
-                      handleAskTeacherAi();
-                    }}
-                    className="mt-2 inline-flex h-7 cursor-pointer items-center gap-1.5 border-2 border-[#1e0f07] bg-[#fbbf24] px-2.5 text-[11px] font-extrabold text-[#1c1008] shadow-[inset_1px_1px_0_#fef9c3,0_2px_0_#1e0f07] hover:bg-[#f59e0b] active:translate-y-[1px] active:shadow-none disabled:opacity-60"
-                  >
-                    <Sparkles className="h-3 w-3 shrink-0" strokeWidth={2.5} />
-                    <span>
-                      {hintBubble.loadingAi
-                        ? 'Cô Giáo AI đang giải thích...'
-                        : 'Hỏi Cô Giáo AI [H]'}
-                    </span>
-                  </button>
+      <ModalShell
+        open={isExplanationModalOpen}
+        onClose={dismissHintBubble}
+        size="md"
+        variant="parchment"
+        title="Gợi ý từ Cố Vấn Hoàng Gia"
+        footer={
+          <PixelButton variant="gold" size="md" className="w-full" onClick={dismissHintBubble}>
+            Tiếp tục chinh phục
+          </PixelButton>
+        }
+      >
+        {hintBubble && (
+          <div className="space-y-3">
+            <div className="flex items-center gap-3">
+              <img
+                src={teacherSrc}
+                onError={() => setTeacherImgFailed(true)}
+                alt={npcName}
+                style={{ imageRendering: 'pixelated' }}
+                className="h-16 w-16 shrink-0 object-contain"
+              />
+              <div className="flex min-w-0 flex-wrap gap-1.5 wrap-anywhere">
+                <PixelBadge variant="royal">
+                  {hintBubble.isAi ? 'CÔ GIÁO AI GIẢI THÍCH' : npcName}
+                </PixelBadge>
+                {hintBubble.wrongAnswer && (
+                  <PixelBadge variant="crimson">Chưa khớp: {hintBubble.wrongAnswer}</PixelBadge>
                 )}
               </div>
             </div>
+            <p
+              aria-live="polite"
+              className="text-[15px] sm:text-base leading-[1.5] font-semibold whitespace-pre-wrap wrap-anywhere text-[#241307]"
+            >
+              {hintBubble.tipText}
+            </p>
+            {!hintBubble.isAi && (
+              <PixelButton
+                silent
+                variant="royal"
+                size="sm"
+                disabled={hintBubble.loadingAi}
+                onClick={handleAskTeacherAi}
+              >
+                <Sparkles size={16} />
+                {hintBubble.loadingAi ? 'Cô Giáo AI đang giải thích...' : 'Hỏi Cô Giáo AI [H]'}
+              </PixelButton>
+            )}
           </div>
-        </aside>
-      )}
+        )}
+      </ModalShell>
 
-      {/* Retro Handheld Mobile/Tablet Touch Controls (md:hidden) */}
       <TouchGamepad
         disabled={runStatus !== 'playing' || isModalOpen}
         onLeftChange={(pressed) => {
@@ -1748,43 +1516,27 @@ export function SideScrollerLevel({
         </div>
       )}
 
-      {/* 16-bit RPG Load Error Modal */}
-      {runStatus === 'error' && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0f172a]/75 px-4">
-          <div className="relative w-full max-w-sm border-4 border-[#1e0f07] bg-[#4a2511] p-1.5 shadow-[0_8px_0_#090d16]">
-            <PixelCornerRivets />
-            <div className="border-2 border-[#dc2626] bg-[#fff8e7] p-5 text-center shadow-[inset_2px_2px_0_#ffffff]">
-              <span className="inline-block border-2 border-[#1e0f07] bg-[#dc2626] px-2.5 py-0.5 text-xs font-extrabold text-[#fffbeb]">
-                LỖI KẾT NỐI ẢI
-              </span>
-              <h2 className="mt-2.5 text-lg font-extrabold text-[#1c130c]">
-                Chưa tải được màn chơi
-              </h2>
-              <p className="mt-1.5 text-xs leading-relaxed font-bold text-[#5c3a1e] sm:text-sm">
-                {loadError}
-              </p>
-              <div className="mt-5 flex items-center justify-center gap-2.5">
-                <button
-                  type="button"
-                  onClick={loadStageQuestions}
-                  className="inline-flex h-10 cursor-pointer items-center gap-1.5 border-2 border-[#1e0f07] bg-[#10b981] px-4 text-xs font-extrabold text-[#052e16] shadow-[inset_2px_2px_0_#a7f3d0,inset_-2px_-2px_0_#047857,0_4px_0_#1e0f07] hover:bg-[#34d399] active:translate-y-[2px] active:shadow-[0_2px_0_#1e0f07] sm:text-sm"
-                >
-                  <PixelRetryIcon />
-                  <span>Thử lại</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={onExitToMap}
-                  className="inline-flex h-10 cursor-pointer items-center gap-1.5 border-2 border-[#1e0f07] bg-[#fef3c7] px-4 text-xs font-extrabold text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706,0_4px_0_#1e0f07] hover:bg-[#fde68a] active:translate-y-[2px] active:shadow-[0_2px_0_#1e0f07] sm:text-sm"
-                >
-                  <PixelMapSignIcon />
-                  <span>Bản Đồ</span>
-                </button>
-              </div>
-            </div>
+      <ModalShell
+        open={runStatus === 'error'}
+        onClose={onExitToMap}
+        size="md"
+        variant="parchment"
+        eyebrow="Lỗi kết nối ải"
+        title="Chưa tải được màn chơi"
+        closeLabel="Về bản đồ"
+        footer={
+          <div className="grid grid-cols-2 gap-2">
+            <PixelButton variant="gold" onClick={loadStageQuestions}>
+              <PixelRetryIcon /> Thử lại
+            </PixelButton>
+            <PixelButton variant="wood" onClick={onExitToMap}>
+              <PixelMapSignIcon /> Bản Đồ
+            </PixelButton>
           </div>
-        </div>
-      )}
+        }
+      >
+        <p className="font-semibold wrap-anywhere text-[#241307]">{loadError}</p>
+      </ModalShell>
 
       {/* 16-bit RPG Submitting Result Overlay */}
       {runStatus === 'submitting_result' && (
@@ -1800,365 +1552,228 @@ export function SideScrollerLevel({
         </div>
       )}
 
-      {/* 16-bit RPG Battle Diorama Defeat Plaque */}
-      {runStatus === 'defeat' &&
-        (() => {
-          const remainingGates = Math.max(0, totalQuestions - clearedBaysCount);
-          const nearGoal = totalQuestions > 0 && remainingGates > 0 && remainingGates <= 2;
-          const trackTotal = Math.max(1, Math.min(totalQuestions || 1, 16));
-          const trackCleared =
-            totalQuestions > 16
-              ? Math.round((clearedBaysCount / totalQuestions) * 16)
-              : Math.min(clearedBaysCount, trackTotal);
-          const knightSprite =
-            player.avatarUrl || getAvatarSpriteUrl(player.avatarId);
-          const guardianSprite = getMonsterSpriteUrl(stage.monsterSprite);
-
-          return (
-            <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0b101d]/80 p-3.5 sm:p-4">
-              <div className="relative w-full max-w-[430px] border-4 border-[#180c06] bg-[#3b1d0e] p-1.5 shadow-[0_10px_0_#070a12]">
-                <PixelCornerRivets />
-
-                {/* Carved Dark-Oak Stage Banner + Depleted 5-Heart Row */}
-                <div className="flex items-center justify-between gap-2 border-2 border-[#180c06] bg-[#231109] px-3 py-1.5 shadow-[inset_0_2px_0_#5c3118]">
-                  <span className="truncate text-[11px] font-extrabold tracking-wider text-[#fde68a] uppercase sm:text-xs">
-                    {stage.title}
+      {runStatus === 'defeat' && (
+        <ModalShell
+          open
+          onClose={onExitToMap}
+          size="md"
+          variant="parchment"
+          eyebrow={stage.title}
+          title={
+            nearGoal
+              ? 'Ngã Ngựa Ngay Sát Cổng Thành!'
+              : clearedBaysCount === 0
+                ? 'Vấp Ngã Ngay Chốt Chặn Đầu!'
+                : 'Gục Ngã Giữa Đường Công Thành!'
+          }
+          closeLabel="Về bản đồ"
+          footer={
+            <div className="grid grid-cols-2 gap-2">
+              <PixelButton silent variant="gold" onClick={handleRetryStage} className="px-2!">
+                <PixelRetryIcon /> Phục Chiến
+                <kbd className="hidden text-xs sm:inline">[Enter]</kbd>
+              </PixelButton>
+              <PixelButton variant="wood" onClick={onExitToMap} className="px-2!">
+                <PixelMapSignIcon /> Rút Về Bản Đồ
+              </PixelButton>
+            </div>
+          }
+        >
+          {/* 16-bit Night-Stone Stage Diorama */}
+          <div className="border-2 border-[#180c06] bg-[#131b2e] px-3 pt-2.5 pb-2.5 text-[#fef3c7] shadow-[inset_0_2px_0_#090d16]">
+            <div className="flex items-end justify-between gap-2">
+              {/* Fallen Knight Plinth */}
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="relative flex h-13 w-13 shrink-0 items-center justify-center border-2 border-[#090d16] bg-[#1e293b] p-1 shadow-[inset_1px_1px_0_#334155]">
+                  <img
+                    src={knightSprite}
+                    alt={player.displayName}
+                    className="pixel-art h-10 w-10 object-contain"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
+                  <span className="absolute -top-2 -right-2">
+                    <PixelBrokenHeartCrest />
                   </span>
-                  <div
-                    className="flex shrink-0 items-center gap-0.5"
-                    aria-label="Đã cạn 5 tim sinh mệnh"
-                  >
-                    {Array.from({ length: MAX_HEARTS }).map((_, idx) => (
-                      <PixelHeartBadge key={idx} alive={false} />
-                    ))}
-                  </div>
                 </div>
+                <div className="min-w-0 text-left">
+                  <p className="wrap-anywhere text-xs font-extrabold text-[#f8fafc]">
+                    {player.displayName}
+                  </p>
+                  <p className="text-xs font-bold text-[#fda4af] tabular-nums">
+                    0 / {MAX_HEARTS} TIM
+                  </p>
+                </div>
+              </div>
 
-                {/* Inner Parchment Plaque */}
-                <div className="mt-1.5 border-2 border-[#180c06] bg-[#fff6df] p-3.5 shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d4b27a] sm:p-4">
-                  {/* 16-bit Night-Stone Stage Diorama */}
-                  <div className="border-2 border-[#180c06] bg-[#131b2e] px-3 pt-2.5 pb-2.5 text-[#fef3c7] shadow-[inset_0_2px_0_#090d16]">
-                    <div className="flex items-end justify-between gap-2">
-                      {/* Fallen Knight Plinth */}
-                      <div className="flex items-center gap-2 min-w-0">
-                        <div className="relative flex h-13 w-13 shrink-0 items-center justify-center border-2 border-[#090d16] bg-[#1e293b] p-1 shadow-[inset_1px_1px_0_#334155]">
-                          <img
-                            src={knightSprite}
-                            alt={player.displayName}
-                            className="pixel-art h-10 w-10 -rotate-6 object-contain opacity-90"
-                          />
-                          <span className="absolute -top-2 -right-2">
-                            <PixelBrokenHeartCrest />
-                          </span>
-                        </div>
-                        <div className="min-w-0 text-left">
-                          <p className="truncate text-xs font-extrabold text-[#f8fafc]">
-                            {player.displayName}
-                          </p>
-                          <p className="font-pixel text-base leading-none text-[#fda4af]">
-                            0 / {MAX_HEARTS} TIM
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Stage Guardian & Castle Flag */}
-                      <div className="flex shrink-0 items-end gap-1.5">
-                        <div className="text-right">
-                          <p className="font-pixel text-lg leading-none text-[#fbbf24] tabular-nums">
-                            {clearedBaysCount}/{totalQuestions}
-                          </p>
-                          <p className="text-[10px] font-extrabold tracking-wide text-[#94a3b8] uppercase">
-                            Cổng ải
-                          </p>
-                        </div>
-                        <div className="relative flex h-13 w-13 items-center justify-center border-2 border-[#090d16] bg-[#1e293b] p-1 shadow-[inset_1px_1px_0_#334155]">
-                          <img
-                            src={guardianSprite}
-                            alt={stage.monsterName}
-                            className="pixel-art h-10 w-10 object-contain"
-                          />
-                          <span className="absolute -top-2 -right-1.5">
-                            <PixelGoalFlagIcon />
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Segmented 16-bit Pixel Checkpoint Track */}
-                    <div
-                      className="mt-2.5 flex items-center gap-1 border-t border-[#263248] pt-2"
-                      aria-label={`Đã mở ${clearedBaysCount} trên ${totalQuestions} cổng`}
-                    >
-                      {Array.from({ length: trackTotal }).map((_, idx) => {
-                        const isCleared = idx < trackCleared;
-                        const isFallPoint = idx === trackCleared;
-                        return (
-                          <span
-                            key={idx}
-                            className={`h-2.5 flex-1 border border-[#070a12] ${
-                              isCleared
-                                ? 'bg-[#10b981] shadow-[inset_0_1px_0_#6ee7b7]'
-                                : isFallPoint
-                                  ? 'bg-[#ef4444] shadow-[inset_0_1px_0_#fca5a5]'
-                                  : 'bg-[#263248]'
-                            }`}
-                          />
-                        );
-                      })}
-                    </div>
-                  </div>
-
-                  {/* Punchy RPG Defeat Headline (Zero Generic AI Filler) */}
-                  <div className="mt-3 text-left">
-                    <h2 className="text-lg leading-snug font-extrabold text-[#1c1108] sm:text-xl">
-                      {nearGoal
-                        ? 'Ngã Ngựa Ngay Sát Cổng Thành!'
-                        : clearedBaysCount === 0
-                          ? 'Vấp Ngã Ngay Chốt Chặn Đầu!'
-                          : 'Gục Ngã Giữa Đường Công Thành!'}
-                    </h2>
-                    <p className="mt-0.5 text-xs font-bold text-[#5c3a1e] sm:text-[13px]">
-                      {nearGoal
-                        ? `Chỉ còn đúng ${remainingGates} cổng cuối là vượt qua ${stage.monsterName}.`
-                        : `Đã phá ${clearedBaysCount}/${totalQuestions} cổng phòng thủ của ${stage.monsterName}.`}
-                    </p>
-                  </div>
-
-                  {/* Single Carved Loot Ledger Ribbon */}
-                  <div className="mt-3 flex items-center justify-between gap-2 border-2 border-[#180c06] bg-[#f3dfc1] px-3 py-1.5 text-xs font-extrabold text-[#2b170a] shadow-[inset_1px_1px_0_#fffdf7]">
-                    <span className="text-[#6b4220]">Chiến lợi phẩm</span>
-                    <span className="inline-flex items-center gap-2 tabular-nums">
-                      <span className="inline-flex items-center gap-1 text-[#92400e]">
-                        <PixelCoinBadge />
-                        <span>{coinsCollected} xu</span>
-                      </span>
-                      <span className="text-[#b48a54]">·</span>
-                      <span className="text-[#065f46]">
-                        {score.toLocaleString('vi-VN')} đ
-                      </span>
-                    </span>
-                  </div>
-
-                  {syncError && pendingSync && (
-                    <div className="mt-3 border-2 border-[#b45309] bg-[#fef3c7] p-2.5 text-left text-xs font-bold text-[#78350f]">
-                      <p>{syncError}</p>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          submitRunCompletion(
-                            pendingSync.finalHearts,
-                            pendingSync.isVictory,
-                          )
-                        }
-                        className="mt-2 inline-flex h-8 cursor-pointer items-center border-2 border-[#1e0f07] bg-[#fbbf24] px-3 text-xs font-extrabold text-[#1c1008] shadow-[0_2px_0_#1e0f07] active:translate-y-[1px] active:shadow-none"
-                      >
-                        Lưu lại điểm
-                      </button>
-                    </div>
-                  )}
-
-                  {/* Tactile 16-bit Arcade Buttons */}
-                  <div className="mt-3.5 flex flex-col gap-2 sm:flex-row">
-                    <button
-                      type="button"
-                      onClick={handleRetryStage}
-                      className="inline-flex h-11 flex-1 cursor-pointer items-center justify-center gap-2 border-2 border-[#180c06] bg-[#10b981] px-4 text-sm font-extrabold text-[#052e16] shadow-[inset_2px_2px_0_#a7f3d0,inset_-2px_-2px_0_#047857,0_4px_0_#180c06] hover:bg-[#34d399] active:translate-y-[3px] active:shadow-[0_1px_0_#180c06]"
-                    >
-                      <PixelRetryIcon />
-                      <span>Phục Chiến</span>
-                      <kbd className="hidden border border-[#052e16]/50 bg-[#052e16]/15 px-1.5 py-0.5 font-pixel text-sm leading-none tracking-wider sm:inline-block">
-                        ENTER
-                      </kbd>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playClick();
-                        onExitToMap();
-                      }}
-                      className="inline-flex h-11 cursor-pointer items-center justify-center gap-1.5 border-2 border-[#180c06] bg-[#fef3c7] px-4 text-sm font-extrabold text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706,0_4px_0_#180c06] hover:bg-[#fde68a] active:translate-y-[3px] active:shadow-[0_1px_0_#180c06]"
-                    >
-                      <PixelMapSignIcon />
-                      <span>Rút Về Bản Đồ</span>
-                    </button>
-                  </div>
+              {/* Stage Guardian & Castle Flag */}
+              <div className="flex shrink-0 items-end gap-1.5">
+                <div className="text-right">
+                  <p className="font-[family-name:var(--font-pixel)] text-lg leading-none text-[#fbbf24] tabular-nums">
+                    {clearedBaysCount}/{totalQuestions}
+                  </p>
+                  <p className="text-[10px] font-extrabold tracking-wide text-[#94a3b8] uppercase">
+                    Cổng ải
+                  </p>
+                </div>
+                <div className="relative flex h-13 w-13 items-center justify-center border-2 border-[#090d16] bg-[#1e293b] p-1 shadow-[inset_1px_1px_0_#334155]">
+                  <img
+                    src={guardianSprite}
+                    alt={stage.monsterName}
+                    className="pixel-art h-10 w-10 object-contain"
+                    style={{ imageRendering: 'pixelated' }}
+                  />
+                  <span className="absolute -top-2 -right-1.5">
+                    <PixelGoalFlagIcon />
+                  </span>
                 </div>
               </div>
             </div>
-          );
-        })()}
 
-      {/* 16-bit RPG Quest Complete / Stage Clear Modal */}
-      {runStatus === 'victory' && finalResult && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0f172a]/75 p-4">
-          <div className="relative w-full max-w-md border-4 border-[#1e0f07] bg-[#4a2511] p-1.5 shadow-[0_8px_0_#090d16]">
-            <PixelCornerRivets />
-
-            <div className="border-2 border-[#fbbf24] bg-[#fff8e7] p-5 text-center shadow-[inset_2px_2px_0_#ffffff] sm:p-6">
-              <div className="flex flex-wrap items-center justify-center gap-1.5">
-                <span className="inline-flex items-center gap-1 border-2 border-[#1e0f07] bg-[#10b981] px-2.5 py-0.5 text-xs font-extrabold tracking-wide text-[#052e16] uppercase shadow-[inset_1px_1px_0_#a7f3d0]">
-                  HOÀN THÀNH ẢI!
-                </span>
-
-                {finalResult.isNewRecord && (
-                  <span className="inline-flex items-center gap-1 border-2 border-[#1e0f07] bg-[#fbbf24] px-2.5 py-0.5 text-xs font-extrabold text-[#1c1008] shadow-[inset_1px_1px_0_#fef9c3]">
-                    <Sparkles className="h-3.5 w-3.5 text-[#92400e]" strokeWidth={2.6} />
-                    <span>KỶ LỤC MỚI!</span>
-                  </span>
-                )}
-              </div>
-
-              <h2 className="mt-2 text-2xl font-extrabold text-[#1c130c]">
-                Chiến Thắng Vẻ Vang!
-              </h2>
-              <p className="mt-0.5 text-xs font-bold text-[#78350f] sm:text-sm">
-                {stage.title}
-              </p>
-
-              {/* 3 Crisp 16-bit Pixel Star Medals */}
-              <div
-                className="mx-auto mt-3 inline-flex items-center justify-center gap-3 border-2 border-[#1e0f07] bg-[#1e293b] px-5 py-2.5 shadow-[inset_2px_2px_0_#334155,inset_-2px_-2px_0_#090d16,0_3px_0_#1e0f07]"
-                aria-label={`${finalResult.stars} trên 3 sao`}
-              >
-                {[0, 1, 2].map((idx) => (
-                  <PixelStarMedal
+            {/* Segmented 16-bit Pixel Checkpoint Track */}
+            <div
+              className="mt-2.5 flex items-center gap-1 border-t border-[#263248] pt-2"
+              aria-label={`Đã mở ${clearedBaysCount} trên ${totalQuestions} cổng`}
+            >
+              {Array.from({ length: trackTotal }).map((_, idx) => {
+                const isCleared = idx < trackCleared;
+                const isFallPoint = idx === trackCleared;
+                return (
+                  <span
                     key={idx}
-                    earned={idx < (finalResult.stars || 0)}
+                    className={`h-2.5 flex-1 border border-[#070a12] ${
+                      isCleared
+                        ? 'bg-[#10b981] shadow-[inset_0_1px_0_#6ee7b7]'
+                        : isFallPoint
+                          ? 'bg-[#ef4444] shadow-[inset_0_1px_0_#fca5a5]'
+                          : 'bg-[#263248]'
+                    }`}
                   />
-                ))}
-              </div>
+                );
+              })}
+            </div>
+          </div>
+          <div className="mt-3 flex items-center gap-3">
+            <PixelHearts heartsLeft={0} maxHearts={MAX_HEARTS} />
+            <p className="text-sm font-bold text-[#5c3a1e]">
+              {nearGoal
+                ? `Chỉ còn đúng ${remainingGates} cổng cuối là vượt qua ${stage.monsterName}.`
+                : `Đã phá ${clearedBaysCount}/${totalQuestions} cổng phòng thủ của ${stage.monsterName}.`}
+            </p>
+          </div>
+          {/* Single Carved Loot Ledger Ribbon */}
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-2 border-[#180c06] bg-[#f3dfc1] px-3 py-1.5 text-xs font-extrabold text-[#2b170a] shadow-[inset_1px_1px_0_#fffdf7]">
+            <span className="text-[#6b4220]">Chiến lợi phẩm</span>
+            <span className="inline-flex items-center gap-2 tabular-nums">
+              <span className="inline-flex items-center gap-1 text-[#92400e]">
+                <PixelCoinIcon />
+                <span>{coinsCollected} xu</span>
+              </span>
+              <span className="text-[#b48a54]">·</span>
+              <span className="text-[#065f46]">
+                {score.toLocaleString('vi-VN')} đ
+              </span>
+            </span>
+          </div>
+          {syncNotice}
+        </ModalShell>
+      )}
 
-              {/* 16-bit RPG Coin/Score, Accuracy & Royal Rank Tally Boxes */}
-              <div className="mt-4 grid grid-cols-2 gap-2 text-left">
-                <div className="border-2 border-[#1e0f07] bg-[#1e293b] p-2.5 text-[#fef3c7] shadow-[inset_2px_2px_0_#334155]">
-                  <p className="text-[11px] font-bold text-[#94a3b8]">
-                    Điểm & Xu thưởng
-                  </p>
-                  <p className="mt-0.5 text-lg font-extrabold text-[#34d399] tabular-nums">
-                    {finalResult.runScore.toLocaleString('vi-VN')} đ
-                  </p>
-                  <p className="inline-flex items-center gap-1 text-[11px] font-bold text-[#fbbf24] tabular-nums">
-                    <PixelCoinBadge />
-                    <span>{coinsCollected} xu nhặt trong ải</span>
-                  </p>
-                </div>
-
-                <div className="border-2 border-[#1e0f07] bg-[#1e293b] p-2.5 text-[#fef3c7] shadow-[inset_2px_2px_0_#334155]">
-                  <p className="text-[11px] font-bold text-[#94a3b8]">
-                    Độ chính xác
-                  </p>
-                  <p className="mt-0.5 text-lg font-extrabold text-[#fde68a] tabular-nums">
-                    {accuracyPercent}%
-                  </p>
-                  <p className="text-[11px] font-bold text-[#cbd5e1] tabular-nums">
-                    Đúng {finalResult.correctCount}/{finalResult.totalQuestions} câu
-                  </p>
-                </div>
-
-                <div className="col-span-2 flex items-center justify-between gap-2 border-2 border-[#b45309] bg-[#fef3c7] px-3 py-2 text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff]">
-                  <div className="min-w-0">
-                    <p className="text-[11px] font-bold text-[#78350f]">
-                      Danh hiệu Hoàng Gia
-                    </p>
-                    <p className="inline-flex items-center gap-1.5 text-sm font-extrabold text-[#1c130c]">
-                      <Crown className="h-4 w-4 shrink-0 text-[#d97706]" strokeWidth={2.5} />
-                      <span className="truncate">{finalResult.rank.titleVi}</span>
-                    </p>
-                  </div>
-                  <div className="text-right text-xs font-extrabold text-[#0369a1] tabular-nums">
-                    <p>Tổng: {finalResult.totalScore.toLocaleString('vi-VN')} đ</p>
-                    <p className="text-[11px] text-[#78350f]">
-                      Hạng #{finalResult.position}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {syncError && pendingSync && (
-                <div className="mt-3 border-2 border-[#b45309] bg-[#fef3c7] p-2.5 text-xs font-bold text-[#78350f]">
-                  <p>{syncError}</p>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      submitRunCompletion(
-                        pendingSync.finalHearts,
-                        pendingSync.isVictory,
-                      )
-                    }
-                    className="mt-2 inline-flex h-8 cursor-pointer items-center border-2 border-[#1e0f07] bg-[#fbbf24] px-3 text-xs font-extrabold text-[#1c1008] shadow-[0_2px_0_#1e0f07] active:translate-y-[1px] active:shadow-none"
-                  >
-                    Lưu lại điểm
-                  </button>
-                </div>
-              )}
-
-              {/* Tactile 16-bit Arcade Action Buttons */}
-              <div className="mt-5 space-y-2.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    playClick();
-                    if (onNextStage) {
-                      onNextStage();
-                    } else {
-                      onExitToMap();
-                    }
-                  }}
-                  className="flex h-11 w-full cursor-pointer items-center justify-center gap-2 border-2 border-[#1e0f07] bg-[#10b981] px-4 text-sm font-extrabold text-[#052e16] shadow-[inset_2px_2px_0_#a7f3d0,inset_-2px_-2px_0_#047857,0_4px_0_#1e0f07] hover:bg-[#34d399] active:translate-y-[3px] active:shadow-[0_1px_0_#1e0f07]"
+      {runStatus === 'victory' && finalResult && (
+        <ModalShell
+          open
+          onClose={onExitToMap}
+          size="md"
+          variant="parchment"
+          eyebrow={stage.title}
+          title="Chiến Thắng Vẻ Vang!"
+          closeLabel="Về bản đồ"
+          footer={
+            <div className="space-y-2.5">
+              <PixelButton
+                variant="gold"
+                className="w-full"
+                onClick={onNextStage ?? onExitToMap}
+              >
+                <Play size={16} className="shrink-0" />
+                <span className="min-w-0 wrap-anywhere">
+                  {nextStageTitle ? `Ải Tiếp Theo: ${nextStageTitle}` : 'Về Bản Đồ Vương Quốc'}
+                </span>
+                <kbd className="hidden text-xs sm:inline">[Enter]</kbd>
+              </PixelButton>
+              <div className={`grid gap-2 ${nextStageTitle ? 'grid-cols-3' : 'grid-cols-2'}`}>
+                <PixelButton silent variant="tile" size="sm" className="min-h-11 px-1!" onClick={handleRetryStage}>
+                  <PixelRetryIcon /> Chơi Lại
+                </PixelButton>
+                {nextStageTitle && (
+                  <PixelButton variant="tile" size="sm" className="min-h-11 px-1!" onClick={onExitToMap}>
+                    <PixelMapSignIcon /> Bản Đồ
+                  </PixelButton>
+                )}
+                <Link
+                  href="/leaderboard"
+                  onClick={() => playClick()}
+                  className="rpg-btn-royal inline-flex min-h-11 items-center justify-center gap-1 rounded-[2px] px-1 text-center font-heading text-[13px] font-extrabold"
                 >
-                  <Play className="h-4 w-4 shrink-0 fill-current" strokeWidth={2.4} />
-                  <span className="truncate">
-                    {nextStageTitle
-                      ? `Ải Tiếp Theo: ${nextStageTitle}`
-                      : 'Về Bản Đồ Vương Quốc'}
-                  </span>
-                  <kbd className="hidden shrink-0 border border-[#052e16]/50 bg-[#052e16]/15 px-1.5 py-0.5 font-pixel text-sm leading-none tracking-wider sm:inline-block">
-                    ENTER
-                  </kbd>
-                </button>
+                  <Trophy size={16} className="shrink-0" /> Xếp Hạng
+                </Link>
+              </div>
+            </div>
+          }
+        >
+          <div className="flex flex-wrap items-center justify-center gap-3">
+            <div className="rpg-wood-slim flex px-4 py-2">
+              <PixelStars stars={finalResult.stars} size="lg" />
+            </div>
+            {finalResult.isNewRecord && (
+              <PixelBadge variant="gold" icon={<Sparkles size={16} />}>KỶ LỤC MỚI!</PixelBadge>
+            )}
+          </div>
+          <div className="mt-4 grid grid-cols-2 gap-2 text-left">
+            <div className="border-2 border-[#1e0f07] bg-[#1e293b] p-2.5 text-[#fef3c7] shadow-[inset_2px_2px_0_#334155]">
+              <p className="text-xs font-bold text-[#94a3b8]">
+                Điểm & Xu thưởng
+              </p>
+              <p className="mt-0.5 text-lg font-extrabold text-[#34d399] tabular-nums">
+                {finalResult.runScore.toLocaleString('vi-VN')} đ
+              </p>
+              <p className="inline-flex items-center gap-1 text-xs font-bold text-[#fbbf24] tabular-nums">
+                <PixelCoinIcon />
+                <span>{coinsCollected} xu nhặt trong ải</span>
+              </p>
+            </div>
 
-                <div
-                  className={`grid gap-2 ${
-                    nextStageTitle ? 'grid-cols-3' : 'grid-cols-2'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={handleRetryStage}
-                    className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 border-2 border-[#1e0f07] bg-[#fef3c7] px-2.5 text-xs font-extrabold text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706,0_3px_0_#1e0f07] hover:bg-[#fde68a] active:translate-y-[2px] active:shadow-[0_1px_0_#1e0f07] sm:text-sm"
-                  >
-                    <PixelRetryIcon />
-                    <span>Chơi Lại</span>
-                  </button>
+            <div className="border-2 border-[#1e0f07] bg-[#1e293b] p-2.5 text-[#fef3c7] shadow-[inset_2px_2px_0_#334155]">
+              <p className="text-xs font-bold text-[#94a3b8]">
+                Độ chính xác
+              </p>
+              <p className="mt-0.5 text-lg font-extrabold text-[#fde68a] tabular-nums">
+                {accuracyPercent}%
+              </p>
+              <p className="text-xs font-bold text-[#cbd5e1] tabular-nums">
+                Đúng {finalResult.correctCount}/{finalResult.totalQuestions} câu
+              </p>
+            </div>
 
-                  {nextStageTitle && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        playClick();
-                        onExitToMap();
-                      }}
-                      className="inline-flex h-10 cursor-pointer items-center justify-center gap-1.5 border-2 border-[#1e0f07] bg-[#fef3c7] px-2.5 text-xs font-extrabold text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706,0_3px_0_#1e0f07] hover:bg-[#fde68a] active:translate-y-[2px] active:shadow-[0_1px_0_#1e0f07] sm:text-sm"
-                    >
-                      <PixelMapSignIcon />
-                      <span>Bản Đồ</span>
-                    </button>
-                  )}
-
-                  <Link
-                    href="/leaderboard"
-                    onClick={() => playClick()}
-                    className="inline-flex h-10 items-center justify-center gap-1.5 border-2 border-[#1e0f07] bg-[#fbbf24] px-2.5 text-xs font-extrabold text-[#1c1008] shadow-[inset_2px_2px_0_#fef9c3,inset_-2px_-2px_0_#b45309,0_3px_0_#1e0f07] hover:bg-[#f59e0b] active:translate-y-[2px] active:shadow-[0_1px_0_#1e0f07] sm:text-sm"
-                  >
-                    <Trophy className="h-4 w-4 shrink-0" strokeWidth={2.4} />
-                    <span className="truncate">Xếp Hạng</span>
-                  </Link>
-                </div>
+            <div className="col-span-2 flex items-center justify-between gap-2 border-2 border-[#b45309] bg-[#fef3c7] px-3 py-2 text-[#1c130c] shadow-[inset_2px_2px_0_#ffffff]">
+              <div className="min-w-0">
+                <p className="text-xs font-bold text-[#78350f]">
+                  Danh hiệu Hoàng Gia
+                </p>
+                <p className="flex items-center gap-1.5 text-sm font-extrabold text-[#1c130c]">
+                  <Crown className="h-4 w-4 shrink-0 text-[#d97706]" strokeWidth={2.5} />
+                  <span className="wrap-anywhere">{finalResult.rank.titleVi}</span>
+                </p>
+              </div>
+              <div className="text-right text-xs font-extrabold text-[#0369a1] tabular-nums">
+                <p>Tổng: {finalResult.totalScore.toLocaleString('vi-VN')} đ</p>
+                <p className="text-xs text-[#78350f]">
+                  Hạng #{finalResult.position}
+                </p>
               </div>
             </div>
           </div>
-        </div>
+          {syncNotice}
+        </ModalShell>
       )}
     </div>
   );
