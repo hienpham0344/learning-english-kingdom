@@ -1,7 +1,6 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
 
 export interface TouchGamepadProps {
   onLeftChange: (pressed: boolean) => void;
@@ -10,6 +9,60 @@ export interface TouchGamepadProps {
   onJumpRelease: () => void;
   disabled?: boolean;
   forceVisible?: boolean;
+}
+
+function PixelDpadArrow({
+  direction,
+  active,
+}: {
+  direction: 'left' | 'right';
+  active: boolean;
+}) {
+  const fill = active ? '#1c1008' : '#f8fafc';
+  const accent = active ? '#78350f' : '#94a3b8';
+
+  return (
+    <svg
+      viewBox="0 0 16 16"
+      aria-hidden="true"
+      shapeRendering="crispEdges"
+      className="h-7 w-7 shrink-0"
+    >
+      {direction === 'left' ? (
+        <>
+          <rect x="9" y="3" width="2" height="10" fill={fill} />
+          <rect x="7" y="5" width="2" height="6" fill={fill} />
+          <rect x="5" y="7" width="2" height="2" fill={fill} />
+          <rect x="12" y="5" width="1" height="6" fill={accent} />
+        </>
+      ) : (
+        <>
+          <rect x="5" y="3" width="2" height="10" fill={fill} />
+          <rect x="7" y="5" width="2" height="6" fill={fill} />
+          <rect x="9" y="7" width="2" height="2" fill={fill} />
+          <rect x="3" y="5" width="1" height="6" fill={accent} />
+        </>
+      )}
+    </svg>
+  );
+}
+
+function PixelJumpArrow({ active }: { active: boolean }) {
+  const fill = active ? '#1c1008' : '#fffbeb';
+
+  return (
+    <svg
+      viewBox="0 0 16 12"
+      aria-hidden="true"
+      shapeRendering="crispEdges"
+      className="h-4 w-5 shrink-0"
+    >
+      <rect x="7" y="1" width="2" height="2" fill={fill} />
+      <rect x="5" y="3" width="6" height="2" fill={fill} />
+      <rect x="3" y="5" width="10" height="2" fill={fill} />
+      <rect x="6" y="7" width="4" height="4" fill={fill} />
+    </svg>
+  );
 }
 
 export function TouchGamepad({
@@ -61,11 +114,11 @@ export function TouchGamepad({
     <div
       className={`${
         forceVisible ? 'flex' : 'flex md:hidden'
-      } pointer-events-none fixed inset-x-0 bottom-3 z-30 items-end justify-between px-4 select-none`}
+      } pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-30 items-end justify-between px-[max(0.875rem,env(safe-area-inset-left,0px))] select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Bottom-Left: Clean translucent flat circular ◀ and ▶ buttons */}
-      <div className="pointer-events-auto flex items-center gap-3">
+      {/* Bottom-Left: 16-bit Retro Handheld Pixel D-Pad (◀ ▶) */}
+      <div className="pointer-events-auto flex items-center gap-2.5 border-[3px] border-[#090d16] bg-[#141c2b]/95 p-1.5 shadow-[inset_2px_2px_0_#334155,inset_-2px_-2px_0_#090d16,0_4px_0_#090d16]">
         <button
           type="button"
           disabled={disabled}
@@ -78,14 +131,20 @@ export function TouchGamepad({
           }}
           onPointerUp={() => setLeft(false)}
           onPointerCancel={() => setLeft(false)}
-          className={`flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border-2 backdrop-blur-xs transition select-none disabled:opacity-40 ${
+          onLostPointerCapture={() => setLeft(false)}
+          className={`flex h-14 w-14 cursor-pointer items-center justify-center border-[3px] border-[#090d16] select-none disabled:opacity-40 sm:h-15 sm:w-15 ${
             leftActive
-              ? 'translate-y-[3px] border-sky-400 bg-sky-100/95 text-sky-900 shadow-none'
-              : 'border-slate-300 bg-white/85 text-slate-800 shadow-[0_4px_0_rgba(148,163,184,0.75)]'
+              ? 'translate-y-[3px] bg-[#fbbf24] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_1px_0_#090d16]'
+              : 'bg-[#273449] text-[#f8fafc] shadow-[inset_2px_2px_0_#64748b,inset_-2px_-2px_0_#0f172a,0_4px_0_#090d16]'
           }`}
         >
-          <ChevronLeft className="h-7 w-7" strokeWidth={2.6} />
+          <PixelDpadArrow direction="left" active={leftActive} />
         </button>
+
+        <div
+          aria-hidden="true"
+          className="h-6 w-1.5 border border-[#090d16] bg-[#0f172a] shadow-[inset_0_1px_0_#334155]"
+        />
 
         <button
           type="button"
@@ -99,18 +158,19 @@ export function TouchGamepad({
           }}
           onPointerUp={() => setRight(false)}
           onPointerCancel={() => setRight(false)}
-          className={`flex h-14 w-14 cursor-pointer items-center justify-center rounded-full border-2 backdrop-blur-xs transition select-none disabled:opacity-40 ${
+          onLostPointerCapture={() => setRight(false)}
+          className={`flex h-14 w-14 cursor-pointer items-center justify-center border-[3px] border-[#090d16] select-none disabled:opacity-40 sm:h-15 sm:w-15 ${
             rightActive
-              ? 'translate-y-[3px] border-sky-400 bg-sky-100/95 text-sky-900 shadow-none'
-              : 'border-slate-300 bg-white/85 text-slate-800 shadow-[0_4px_0_rgba(148,163,184,0.75)]'
+              ? 'translate-y-[3px] bg-[#fbbf24] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_1px_0_#090d16]'
+              : 'bg-[#273449] text-[#f8fafc] shadow-[inset_2px_2px_0_#64748b,inset_-2px_-2px_0_#0f172a,0_4px_0_#090d16]'
           }`}
         >
-          <ChevronRight className="h-7 w-7" strokeWidth={2.6} />
+          <PixelDpadArrow direction="right" active={rightActive} />
         </button>
       </div>
 
-      {/* Bottom-Right: Big green circular NHẢY button */}
-      <div className="pointer-events-auto">
+      {/* Bottom-Right: Tactile Crimson & Gold 16-bit Arcade JUMP Plunger */}
+      <div className="pointer-events-auto border-[3px] border-[#1e0f07] bg-[#4a2511]/95 p-1.5 shadow-[inset_2px_2px_0_#92400e,inset_-2px_-2px_0_#271206,0_4px_0_#1e0f07]">
         <button
           type="button"
           disabled={disabled}
@@ -123,13 +183,20 @@ export function TouchGamepad({
           }}
           onPointerUp={() => setJump(false)}
           onPointerCancel={() => setJump(false)}
-          className={`flex h-16 w-16 cursor-pointer items-center justify-center rounded-full border-2 text-xs font-extrabold tracking-wide text-white backdrop-blur-xs transition select-none disabled:opacity-40 ${
+          onLostPointerCapture={() => setJump(false)}
+          className={`flex h-15 min-w-[4.75rem] cursor-pointer flex-col items-center justify-center gap-0.5 border-[3px] border-[#1e0f07] px-3 select-none disabled:opacity-40 sm:h-16 sm:min-w-[5.25rem] ${
             jumpActive
-              ? 'translate-y-[3px] border-emerald-700 bg-emerald-600/95 shadow-none'
-              : 'border-emerald-600 bg-emerald-500/90 shadow-[0_4px_0_#059669]'
+              ? 'translate-y-[3px] bg-[#fbbf24] text-[#1c1008] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309,0_1px_0_#1e0f07]'
+              : 'bg-[#dc2626] text-[#fffbeb] shadow-[inset_2px_2px_0_#fca5a5,inset_-2px_-2px_0_#991b1b,0_4px_0_#450a0a]'
           }`}
         >
-          NHẢY
+          <PixelJumpArrow active={jumpActive} />
+          <span className="font-[var(--font-pixel)] text-[9px] leading-none font-bold tracking-wider uppercase">
+            JUMP
+          </span>
+          <span className="text-[10px] leading-tight font-extrabold">
+            NHẢY
+          </span>
         </button>
       </div>
     </div>
