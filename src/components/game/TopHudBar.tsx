@@ -148,17 +148,19 @@ export function TopHudBar({
           <span className="hidden sm:inline">Bảng vàng</span>
         </Link>
 
-        <Link
-          href="/teacher"
-          onClick={() => playClick()}
-          title="Giáo viên"
-          className="rpg-btn-wood inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold sm:h-10 sm:px-3"
-        >
-          <GraduationCap className="h-4 w-4 shrink-0 text-[#fcd34d]" strokeWidth={2.2} />
-          <span className="hidden lg:inline">Giáo viên</span>
-        </Link>
+        {!inBattle && (
+          <Link
+            href="/teacher"
+            onClick={() => playClick()}
+            title="Giáo viên"
+            className="rpg-btn-wood inline-flex h-9 items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold sm:h-10 sm:px-3"
+          >
+            <GraduationCap className="h-4 w-4 shrink-0 text-[#fcd34d]" strokeWidth={2.2} />
+            <span className="hidden lg:inline">Giáo viên</span>
+          </Link>
+        )}
 
-        {player && (
+        {!inBattle && player && (
           <button
             type="button"
             onClick={() => {

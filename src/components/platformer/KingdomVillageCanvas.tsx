@@ -198,15 +198,41 @@ export function KingdomVillageCanvas({
       if (isModalOpenRef.current || isEditableElement(e.target)) return;
 
       const code = e.code;
-      if (code === 'ArrowLeft' || code === 'KeyA') {
+      const key = e.key;
+      if (
+        code === 'ArrowDown' ||
+        key === 'ArrowDown'
+      ) {
+        e.preventDefault();
+      }
+
+      if (
+        code === 'ArrowLeft' ||
+        key === 'ArrowLeft' ||
+        code === 'KeyA' ||
+        key === 'a' ||
+        key === 'A'
+      ) {
         e.preventDefault();
         keysRef.current.left = true;
-      } else if (code === 'ArrowRight' || code === 'KeyD') {
+      } else if (
+        code === 'ArrowRight' ||
+        key === 'ArrowRight' ||
+        code === 'KeyD' ||
+        key === 'd' ||
+        key === 'D'
+      ) {
         e.preventDefault();
         keysRef.current.right = true;
-      } else if (code === 'Space' || code === 'KeyW') {
+      } else if (
+        code === 'Space' ||
+        key === ' ' ||
+        code === 'KeyW' ||
+        key === 'w' ||
+        key === 'W'
+      ) {
         if (
-          code === 'Space' &&
+          (code === 'Space' || key === ' ') &&
           e.target instanceof HTMLElement &&
           (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')
         ) {
@@ -217,7 +243,7 @@ export function KingdomVillageCanvas({
           keysRef.current.jumpQueued = true;
         }
         keysRef.current.jumpHeld = true;
-      } else if (code === 'ArrowUp') {
+      } else if (code === 'ArrowUp' || key === 'ArrowUp') {
         e.preventDefault();
         if (!e.repeat) {
           if (nearbyPortalRef.current) {
@@ -229,9 +255,15 @@ export function KingdomVillageCanvas({
         } else if (!nearbyPortalRef.current) {
           keysRef.current.jumpHeld = true;
         }
-      } else if (code === 'KeyE' || code === 'Enter') {
+      } else if (
+        code === 'KeyE' ||
+        key === 'e' ||
+        key === 'E' ||
+        code === 'Enter' ||
+        key === 'Enter'
+      ) {
         if (
-          code === 'Enter' &&
+          (code === 'Enter' || key === 'Enter') &&
           e.target instanceof HTMLElement &&
           (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')
         ) {
@@ -246,11 +278,32 @@ export function KingdomVillageCanvas({
 
     const handleKeyUp = (e: KeyboardEvent) => {
       const code = e.code;
-      if (code === 'ArrowLeft' || code === 'KeyA') {
+      const key = e.key;
+      if (
+        code === 'ArrowLeft' ||
+        key === 'ArrowLeft' ||
+        code === 'KeyA' ||
+        key === 'a' ||
+        key === 'A'
+      ) {
         keysRef.current.left = false;
-      } else if (code === 'ArrowRight' || code === 'KeyD') {
+      } else if (
+        code === 'ArrowRight' ||
+        key === 'ArrowRight' ||
+        code === 'KeyD' ||
+        key === 'd' ||
+        key === 'D'
+      ) {
         keysRef.current.right = false;
-      } else if (code === 'Space' || code === 'KeyW' || code === 'ArrowUp') {
+      } else if (
+        code === 'Space' ||
+        key === ' ' ||
+        code === 'KeyW' ||
+        key === 'w' ||
+        key === 'W' ||
+        code === 'ArrowUp' ||
+        key === 'ArrowUp'
+      ) {
         keysRef.current.jumpHeld = false;
       }
     };
@@ -573,7 +626,7 @@ export function KingdomVillageCanvas({
 
       {/* Bottom-Left Floating Carved-Wood Quick-Map Bar */}
       {publishedStages.length > 0 && (
-        <div className="rpg-wood-slim absolute bottom-[4.25rem] left-2.5 z-20 flex max-w-[calc(100vw-1.25rem)] flex-wrap items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs md:bottom-3 md:left-3">
+        <div className="rpg-wood-slim absolute bottom-[4.25rem] left-2.5 z-20 flex max-w-[calc(100vw-1.25rem)] flex-wrap items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs md:bottom-3 md:left-14 lg:left-16">
           <button
             type="button"
             onClick={() => {

@@ -467,15 +467,43 @@ export function SideScrollerLevel({
       if (!canControlPlatformer || isEditableElement(e.target)) return;
 
       const code = e.code;
-      if (code === 'ArrowLeft' || code === 'KeyA') {
+      const key = e.key;
+      if (
+        code === 'ArrowDown' ||
+        key === 'ArrowDown'
+      ) {
+        e.preventDefault();
+      }
+
+      if (
+        code === 'ArrowLeft' ||
+        key === 'ArrowLeft' ||
+        code === 'KeyA' ||
+        key === 'a' ||
+        key === 'A'
+      ) {
         e.preventDefault();
         keysRef.current.left = true;
-      } else if (code === 'ArrowRight' || code === 'KeyD') {
+      } else if (
+        code === 'ArrowRight' ||
+        key === 'ArrowRight' ||
+        code === 'KeyD' ||
+        key === 'd' ||
+        key === 'D'
+      ) {
         e.preventDefault();
         keysRef.current.right = true;
-      } else if (code === 'ArrowUp' || code === 'KeyW' || code === 'Space') {
+      } else if (
+        code === 'ArrowUp' ||
+        key === 'ArrowUp' ||
+        code === 'KeyW' ||
+        key === 'w' ||
+        key === 'W' ||
+        code === 'Space' ||
+        key === ' '
+      ) {
         if (
-          code === 'Space' &&
+          (code === 'Space' || key === ' ') &&
           e.target instanceof HTMLElement &&
           (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')
         ) {
@@ -486,9 +514,15 @@ export function SideScrollerLevel({
           keysRef.current.jumpQueued = true;
         }
         keysRef.current.jumpHeld = true;
-      } else if (code === 'KeyE' || code === 'Enter') {
+      } else if (
+        code === 'KeyE' ||
+        key === 'e' ||
+        key === 'E' ||
+        code === 'Enter' ||
+        key === 'Enter'
+      ) {
         if (
-          code === 'Enter' &&
+          (code === 'Enter' || key === 'Enter') &&
           e.target instanceof HTMLElement &&
           (e.target.tagName === 'BUTTON' || e.target.tagName === 'A')
         ) {
@@ -503,11 +537,32 @@ export function SideScrollerLevel({
 
     const handleKeyUp = (e: KeyboardEvent) => {
       const code = e.code;
-      if (code === 'ArrowLeft' || code === 'KeyA') {
+      const key = e.key;
+      if (
+        code === 'ArrowLeft' ||
+        key === 'ArrowLeft' ||
+        code === 'KeyA' ||
+        key === 'a' ||
+        key === 'A'
+      ) {
         keysRef.current.left = false;
-      } else if (code === 'ArrowRight' || code === 'KeyD') {
+      } else if (
+        code === 'ArrowRight' ||
+        key === 'ArrowRight' ||
+        code === 'KeyD' ||
+        key === 'd' ||
+        key === 'D'
+      ) {
         keysRef.current.right = false;
-      } else if (code === 'ArrowUp' || code === 'KeyW' || code === 'Space') {
+      } else if (
+        code === 'ArrowUp' ||
+        key === 'ArrowUp' ||
+        code === 'KeyW' ||
+        key === 'w' ||
+        key === 'W' ||
+        code === 'Space' ||
+        key === ' '
+      ) {
         keysRef.current.jumpHeld = false;
       }
     };
@@ -1003,7 +1058,7 @@ export function SideScrollerLevel({
     <section className="relative h-dvh w-screen overflow-hidden bg-[#2b1a0e]">
       {/* Top-Center Floating Compact Carved-Wood Level Progress Plaque */}
       <div className="pointer-events-none fixed top-14 left-1/2 z-30 flex max-w-[96vw] -translate-x-1/2 items-center justify-center md:top-3.5">
-        <div className="rpg-wood-slim pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl px-3 py-1.5 sm:gap-3 sm:px-4">
+        <div className="rpg-wood-slim pointer-events-auto flex flex-wrap items-center justify-center gap-2.5 rounded-2xl px-3 py-1.5">
           {/* 5 Glossy Crimson Hearts */}
           <PixelHearts
             heartsLeft={heartsLeft}
@@ -1030,7 +1085,7 @@ export function SideScrollerLevel({
                   {idx > 0 && (
                     <span
                       aria-hidden="true"
-                      className={`h-0.5 w-2 rounded-full sm:w-3 ${
+                      className={`h-0.5 w-1.5 rounded-full sm:w-2 ${
                         idx <= defeatedCount
                           ? 'bg-[#34d399]'
                           : 'bg-[#3b2113]'
@@ -1148,7 +1203,7 @@ export function SideScrollerLevel({
 
           {/* Subtle Desktop Controls Pill during platforming exploration */}
           {!inCombat && runStatus === 'playing' && (
-            <div className="rpg-wood-slim pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-2 rounded-2xl px-3.5 py-1.5 text-xs font-bold text-[#fdf3df] md:flex">
+            <div className="rpg-wood-slim pointer-events-none absolute bottom-3 left-14 sm:left-16 z-20 hidden items-center gap-2 rounded-2xl px-3.5 py-1.5 text-xs font-bold text-[#fdf3df] md:flex">
               <span>{stage.title}</span>
               <span className="text-[#c99668]" aria-hidden="true">
                 ·
