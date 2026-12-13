@@ -993,7 +993,7 @@ export function renderStageWorld(
 export function renderTitleBackgroundPreview(
   ctx: CanvasRenderingContext2D,
   timeSec: number,
-  selectedAvatarId: string,
+  _selectedAvatarId: string,
   width: number,
   height: number,
 ): void {
@@ -1001,90 +1001,99 @@ export function renderTitleBackgroundPreview(
   if (width <= 0 || height <= 0) return;
   preloadWorldAssets();
 
-  const t = Math.max(0, timeSec);
-  const groundScreenY = Math.round(height * 0.8);
-  const scrollX = t * 135;
-
-  drawFlatPastelBackdrop(ctx, 'school_meadow', scrollX, groundScreenY, width, height);
+  // Keep the landscape on a single pixel grid, including the drifting clouds.
+  const unit = Math.max(2, Math.round(Math.min(width, height) / 180));
+  const cols = Math.ceil(width / unit);
+  const rows = Math.ceil(height / unit);
+  const ground = Math.round(rows * 0.89);
+  const rect = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(x * unit, y * unit, w * unit, h * unit);
+  };
 
   ctx.save();
-  const period = 680;
-  const phase = scrollX % period;
-  const heroX = Math.round(width * 0.22);
+  const sky = ctx.createLinearGradient(0, 0, 0, ground * unit);
+  sky.addColorStop(0, '#385899');
+  sky.addColorStop(0.5, '#91bde5');
+  sky.addColorStop(0.85, '#ffdcab');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, cols * unit, ground * unit);
 
-  // Jump cycle aligned cleanly with passing under Block B every `period`
-  const sinceContact = (phase - (40 + 144 + 60)) / 135;
-  const jumpWindow = Math.abs(sinceContact) <= 0.3;
-  const jumpNorm = jumpWindow ? 0.5 + sinceContact / 0.6 : 0;
-  const jumpHeight = jumpWindow ? Math.round(Math.sin(jumpNorm * Math.PI) * 40) : 0;
-  const bonkedNow = jumpWindow && jumpNorm >= 0.45;
-
-  for (let i = -1; i <= Math.ceil(width / period) + 1; i++) {
-    const groupX = Math.round(heroX + i * period - phase);
-    const blockY = groundScreenY - 166;
-    const demoLabels = ['am', 'goes', 'are'];
-
-    for (let b = 0; b < 3; b++) {
-      const isTargetB = i === 0 && b === 1;
-      const demoBlock: AnswerBlock = {
-        id: `demo-${i}-${b}`,
-        bayIndex: 0,
-        optionIndex: b,
-        badge: ['A', 'B', 'C'][b],
-        label: demoLabels[b],
-        value: demoLabels[b],
-        isCorrect: b === 1,
-        lockedOrder: isTargetB && bonkedNow ? 1 : null,
-        state: isTargetB && bonkedNow ? 'correct' : 'active',
-        wrongTried: false,
-        wrongTriedAtStep: -1,
-        wrongFlashTimer: 0,
-        bumpTimer: isTargetB && bonkedNow ? Math.max(0, 0.22 - (jumpNorm - 0.45) * 0.6) : 0,
-        x: groupX + 40 + b * 144,
-        y: blockY,
-        width: 120,
-        height: 50,
-      };
-      if (demoBlock.x + demoBlock.width >= -40 && demoBlock.x <= width + 40) {
-        drawAnswerBlock(ctx, demoBlock, false, t);
-      }
-    }
-
-    for (let cIdx = 0; cIdx < 3; cIdx++) {
-      const cx = groupX - 96 + cIdx * 34;
-      if (cx >= -20 && cx <= width + 20) {
-        drawCoin(ctx, cx, groundScreenY - 36, t + cIdx);
-      }
-    }
-
-    const mobX = groupX + 510;
-    if (mobX >= -80 && mobX <= width + 80) {
-      drawHoppingMonster(ctx, Math.abs(i) % 2 === 0 ? 'friendly-slime' : 'present-simple-dragon',
-        mobX, groundScreenY, 76, t);
-    }
-
-    if (i === 0 && bonkedNow) {
-      const boltProg = clamp((jumpNorm - 0.45) / 0.55, 0, 1);
-      const sx = groupX + 40 + 144 + 60;
-      const sy = blockY + 20;
-      const tx = mobX;
-      const ty = groundScreenY - 40;
-      drawFlatStar(
-        ctx,
-        sx + (tx - sx) * boltProg,
-        sy + (ty - sy) * boltProg - Math.sin(boltProg * Math.PI) * 24,
-        13,
-        '#fbbf24',
-        t * 10,
-      );
+  for (let i = 0; i < cols / 9; i++) {
+    const x = (i * 73 + 17) % cols;
+    const y = (i * 29 + 11) % Math.max(1, Math.floor(rows / 3));
+    rect('#fff8dc99', x, y, 1, 1);
+  }
+  const sunX = Math.round(cols * 0.84);
+  const sunY = Math.round(rows * 0.35);
+  for (const radius of [18, 13, 9]) {
+    for (let y = -radius; y <= radius; y++) {
+      const half = Math.round(Math.sqrt(radius * radius - y * y));
+      rect(radius === 9 ? '#ffefbd' : '#ffe8ab30', sunX - half, sunY + y, 2 * half + 1, 1);
     }
   }
 
-  const pose: Pose = jumpHeight > 2
-    ? jumpNorm < 0.45 ? 'jump' : jumpNorm > 0.55 ? 'fall' : 'apex'
-    : sinceContact >= 0.3 && sinceContact < 0.4 ? 'land' : 'run';
-  drawFootShadow(ctx, heroX, groundScreenY, groundScreenY - jumpHeight, 22, 5);
-  knight(ctx, selectedAvatarId, heroX, Math.round(groundScreenY - jumpHeight), t, pose, 1);
+  const drift = Math.floor(Math.max(0, timeSec) * 2);
+  const cloudCount = Math.ceil((cols + 46) / 78);
+  for (let i = 0; i < cloudCount; i++) {
+    const x = (Math.round(i * (cols + 46) / cloudCount) + drift) % (cols + 46) - 46;
+    const y = Math.round(rows * (0.18 + ((i * 7) % 5) * 0.063));
+    rect('#fff7e5', x + 10, y, 12, 3);
+    rect('#fff7e5', x + 5, y + 3, 23, 3);
+    rect('#ffefdb', x, y + 6, 36, 2);
+    rect('#ffefdb', x + 9, y + 9, 31, 1);
+  }
+
+  const hills = (color: string, lift: number, phase: number) => {
+    ctx.fillStyle = color;
+    for (let x = 0; x < cols; x++) {
+      const wave = Math.sin(x / 23 + phase) * 0.05 + Math.cos(x / 11 + phase) * 0.018;
+      const top = Math.round(rows * (lift + wave));
+      ctx.fillRect(x * unit, top * unit, unit, (ground - top) * unit);
+    }
+  };
+  hills('#8699be', 0.61, 0);
+
+  // The hilltop keep and its pennant sit to the left of the gate.
+  const keep = Math.round(cols * 0.15);
+  const base = Math.round(rows * 0.62);
+  rect('#575e91', keep - 17, base - 11, 35, 11 + Math.ceil(rows * 0.07));
+  for (const offset of [-14, -7, 0, 7, 14]) {
+    const top = base - (offset === 0 ? 27 : Math.abs(offset) === 14 ? 17 : 13);
+    rect('#575e91', keep + offset - 3, top, 7, base - top);
+    rect('#757dad', keep + offset + 1, top, 3, base - top);
+    rect('#ffdf9d', keep + offset, top + 3, 1, 3);
+    for (let i = 0; i < 5; i++) {
+      rect('#454b79', keep + offset - i, top - 10 + 2 * i, 2 * i + 1, 2);
+    }
+  }
+  rect('#454b79', keep, base - 44, 1, 8);
+  rect('#d06962', keep + 1, base - 44, 7, 3);
+  rect('#d06962', keep + 1, base - 41, 4, 1);
+  hills('#537f98', 0.62, 3.5 - keep / 23);
+  hills('#346e70', 0.76, 1.3);
+
+  const foliage = (x: number, y: number, r: number) => {
+    rect('#174b50', x - r + 3, y - 5, 2 * r - 6, 13);
+    rect('#174b50', x - r, y - 3, 2 * r, 9);
+    rect('#32795c', x - r + 1, y - 4, 2 * r - 2, 7);
+    rect('#32795c', x - r + 3, y - 6, 2 * r - 6, 11);
+    rect('#6ba764', x - r + 4, y - 7, 2 * r - 9, 3);
+    rect('#6ba764', x + r - 5, y - 4, 4, 2);
+    rect('#9ac75e', x + 1, y - 6, 2, 1);
+  };
+  for (let i = 0; i * 37 < cols; i++) {
+    const x = i * 37 + 11 + (i * 7) % 13;
+    const top = ground - 22 - (i * 11) % 16;
+    rect('#46384a', x - 2, top, 5, ground - top);
+    rect('#926248', x + 1, top, 1, ground - top);
+    foliage(x - 6, top + 4, 8);
+    foliage(x + 6, top + 3, 9);
+    foliage(x, top - 5, 10);
+    foliage(x + 14, ground - 3, 7);
+    if (i % 3 !== 0) foliage(x + 23, ground - 1, 6);
+  }
+  drawTerrain(ctx, 'school_meadow', 0, ground * unit, Math.ceil(width), Math.ceil(height) - ground * unit);
   ctx.restore();
 }
 

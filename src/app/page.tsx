@@ -15,6 +15,8 @@ import type {
   PlayerProfile,
   StageSummary,
 } from '@/types/kingdom';
+import { PageShell } from '@/components/layout/PageShell';
+import { PixelBadge, PixelButton, PixelFrame } from '@/components/pixel/PixelFrame';
 import { TopHudBar } from '@/components/game/TopHudBar';
 import {
   KingdomGate,
@@ -26,6 +28,7 @@ import { StageSelectMap } from '@/components/platformer/StageSelectMap';
 import { SideScrollerLevel } from '@/components/platformer/SideScrollerLevel';
 import {
   TeacherNpcDialog,
+  TeacherPortrait,
   hasSeenTutorial,
 } from '@/components/npc/TeacherNpcDialog';
 
@@ -211,120 +214,124 @@ export default function HomePage() {
   const npcGreeting = kingdomState?.npcGreeting || DEFAULT_NPC_GREETING;
   const npcAvatarUrl = kingdomState?.npcAvatarUrl || NPC_TEACHER_SPRITE;
 
+  const tutorial = (
+    <TeacherNpcDialog
+      open={tutorialOpen}
+      npcName={npcName}
+      npcSpriteUrl={npcAvatarUrl}
+      playerName={currentPlayer?.displayName}
+      onClose={() => setTutorialOpen(false)}
+    />
+  );
+
+  const showBootError = bootError && !kingdomState;
+  if (
+    activeStage &&
+    currentPlayer &&
+    !bootLoading &&
+    !showBootError &&
+    !switchingKnight
+  ) {
+    return (
+      <div className="relative h-dvh w-full overflow-hidden">
+        <SideScrollerLevel
+          key={activeStage.id}
+          stage={activeStage}
+          player={currentPlayer}
+          npcName={npcName}
+          npcAvatarUrl={npcAvatarUrl}
+          isModalOpen={tutorialOpen}
+          nextStageTitle={nextStage?.title ?? null}
+          onNextStage={handleContinueNextStage}
+          onExitToMap={handleReturnToMap}
+          onBattleSynced={(stageId, result) =>
+            handleBattleSynced(stageId, result, currentPlayer.id)
+          }
+        />
+        {tutorial}
+      </div>
+    );
+  }
+
+  const showGate = !currentPlayer || switchingKnight;
+  const centered = bootLoading || showBootError || showGate;
   return (
-    <div className="relative h-dvh w-screen overflow-hidden bg-[#e0f2fe]">
-      <TopHudBar
-        sessionName={sessionName}
-        player={switchingKnight ? null : currentPlayer}
-        inBattle={Boolean(activeStage)}
-        onReturnMap={handleReturnToMap}
-        onOpenRules={() => setTutorialOpen(true)}
-        onSwitchKnight={handleSwitchKnight}
-      />
-
-      <main className="relative h-full w-full overflow-hidden">
-        {bootLoading ? (
-          <div className="kingdom-starfield flex h-full w-full items-center justify-center px-4">
-            <div className="border-4 border-[#180c06] bg-[#3b1d0e] p-1.5 shadow-[0_8px_0_#070a12]">
-              <div className="flex items-center gap-3.5 border-2 border-[#fbbf24] bg-[#fff8e7] px-5 py-3.5 shadow-[inset_2px_2px_0_#ffffff]">
-                <img
-                  src="/world/actors/teacher.png"
-                  onError={(e) => {
-                    const img = e.currentTarget;
-                    if (!img.src.endsWith(NPC_TEACHER_SPRITE)) {
-                      img.src = NPC_TEACHER_SPRITE;
-                    }
-                  }}
-                  alt={npcName}
-                  className="pixel-art h-11 w-11 shrink-0 object-contain"
-                />
-                <div>
-                  <p className="text-xs font-extrabold tracking-wider text-[#b45309] uppercase">
-                    Tiểu Vương Quốc Phước Tân
-                  </p>
-                  <p className="text-sm font-extrabold text-[#1c130c]">
-                    Đang trải bản đồ Vương Quốc...
-                  </p>
-                </div>
-              </div>
-            </div>
-          </div>
-        ) : bootError && !kingdomState ? (
-          <div className="kingdom-starfield flex h-full w-full items-center justify-center px-4">
-            <div className="w-full max-w-md border-4 border-[#180c06] bg-[#3b1d0e] p-1.5 shadow-[0_8px_0_#070a12]">
-              <div className="border-2 border-[#dc2626] bg-[#fff8e7] p-5 text-center shadow-[inset_2px_2px_0_#ffffff]">
-                <span className="inline-block border-2 border-[#180c06] bg-[#dc2626] px-2.5 py-0.5 text-xs font-extrabold text-[#fffbeb]">
-                  MẤT KẾT NỐI VƯƠNG QUỐC
-                </span>
-                <h2 className="mt-2.5 text-lg font-extrabold text-[#1c130c]">
-                  Không thể kết nối máy chủ
-                </h2>
-                <p className="mt-1.5 text-sm font-bold text-[#5c3a1e]">
-                  {bootError}
-                </p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setBootLoading(true);
-                    fetchKingdomState();
-                  }}
-                  className="mt-5 inline-flex h-11 cursor-pointer items-center justify-center gap-2 border-2 border-[#180c06] bg-[#10b981] px-5 text-sm font-extrabold text-[#052e16] shadow-[inset_2px_2px_0_#a7f3d0,inset_-2px_-2px_0_#047857,0_4px_0_#180c06] hover:bg-[#34d399] active:translate-y-[3px] active:shadow-[0_1px_0_#180c06]"
-                >
-                  <RotateCcw className="h-4 w-4" strokeWidth={2.5} />
-                  <span>Kết nối lại</span>
-                </button>
-              </div>
-            </div>
-          </div>
-        ) : !currentPlayer || switchingKnight ? (
-          <KingdomGate
+    <PageShell
+      variant="kingdom"
+      maxWidth={centered ? 'full' : 'standard'}
+      mainClassName={
+        centered
+          ? 'relative flex items-center justify-center px-3 py-4 sm:px-5 sm:py-6'
+          : ''
+      }
+      header={
+        <TopHudBar
+          sessionName={sessionName}
+          player={switchingKnight ? null : currentPlayer}
+          onReturnMap={handleReturnToMap}
+          onOpenRules={() => setTutorialOpen(true)}
+          onSwitchKnight={handleSwitchKnight}
+        />
+      }
+    >
+      {bootLoading ? (
+        <PixelFrame
+          variant="parchment"
+          role="status"
+          className="flex items-center gap-3 p-5"
+        >
+          <TeacherPortrait
             npcName={npcName}
-            npcGreeting={npcGreeting}
-            npcAvatarUrl={npcAvatarUrl}
-            existingToken={null}
-            previousPlayer={switchingKnight ? currentPlayer : null}
-            onCancelSwitch={
-              switchingKnight ? () => setSwitchingKnight(false) : undefined
-            }
-            onJoined={handlePlayerJoined}
+            className="pixel-art h-11 w-11 shrink-0 object-contain"
           />
-        ) : activeStage ? (
-          <SideScrollerLevel
-            key={activeStage.id}
-            stage={activeStage}
-            player={currentPlayer}
-            npcName={npcName}
-            npcAvatarUrl={npcAvatarUrl}
-            isModalOpen={tutorialOpen}
-            nextStageTitle={nextStage?.title ?? null}
-            onNextStage={handleContinueNextStage}
-            onExitToMap={handleReturnToMap}
-            onBattleSynced={(stageId, result) =>
-              handleBattleSynced(stageId, result, currentPlayer.id)
-            }
-          />
-        ) : (
-          <StageSelectMap
-            player={currentPlayer}
-            stages={kingdomState?.stages ?? []}
-            sessionName={sessionName}
-            npcName={npcName}
-            npcGreeting={npcGreeting}
-            npcAvatarUrl={npcAvatarUrl}
-            isModalOpen={tutorialOpen}
-            onSelectStage={(stage) => setActiveStage(stage)}
-            onOpenRules={() => setTutorialOpen(true)}
-          />
-        )}
-      </main>
-
-      <TeacherNpcDialog
-        open={tutorialOpen}
-        npcName={npcName}
-        npcSpriteUrl={npcAvatarUrl}
-        playerName={currentPlayer?.displayName}
-        onClose={() => setTutorialOpen(false)}
-      />
-    </div>
+          <p className="font-heading text-base leading-[1.4] font-bold">
+            Đang tải bản đồ Vương Quốc…
+          </p>
+        </PixelFrame>
+      ) : showBootError ? (
+        <PixelFrame
+          variant="parchment"
+          role="alert"
+          className="flex w-full max-w-md flex-col items-center gap-3 p-6 text-center"
+        >
+          <PixelBadge variant="crimson">Mất kết nối Vương Quốc</PixelBadge>
+          <h1 className="text-lg leading-[1.35] font-bold">Không thể kết nối máy chủ</h1>
+          <p className="text-sm leading-[1.4] text-[#5c3a1e]">{bootError}</p>
+          <PixelButton
+            variant="gold"
+            onClick={() => {
+              setBootLoading(true);
+              fetchKingdomState();
+            }}
+          >
+            <RotateCcw className="h-4 w-4" aria-hidden="true" />
+            Kết nối lại
+          </PixelButton>
+        </PixelFrame>
+      ) : showGate ? (
+        <KingdomGate
+          npcName={npcName}
+          npcGreeting={npcGreeting}
+          npcAvatarUrl={npcAvatarUrl}
+          existingToken={null}
+          previousPlayer={switchingKnight ? currentPlayer : null}
+          onCancelSwitch={switchingKnight ? () => setSwitchingKnight(false) : undefined}
+          onJoined={handlePlayerJoined}
+        />
+      ) : (
+        <StageSelectMap
+          player={currentPlayer}
+          stages={kingdomState?.stages ?? []}
+          sessionName={sessionName}
+          npcName={npcName}
+          npcGreeting={npcGreeting}
+          npcAvatarUrl={npcAvatarUrl}
+          isModalOpen={tutorialOpen}
+          onSelectStage={setActiveStage}
+          onOpenRules={() => setTutorialOpen(true)}
+        />
+      )}
+      {tutorial}
+    </PageShell>
   );
 }

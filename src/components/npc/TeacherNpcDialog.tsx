@@ -1,11 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
-import { createPortal } from 'react-dom';
-import { Crown, Gamepad2, Sparkles, Swords, Volume2, X } from 'lucide-react';
-import { BrassCornerPins } from '@/components/pixel/PixelFrame';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { Gamepad2, Swords } from 'lucide-react';
+import { ModalShell } from '@/components/layout/ModalShell';
+import { PixelBadge, PixelButton, PixelFrame } from '@/components/pixel/PixelFrame';
 import { DEFAULT_NPC_NAME, NPC_TEACHER_SPRITE } from '@/lib/constants';
-import { playClick } from '@/lib/sound-8bit';
 
 export const TUTORIAL_STORAGE_KEY = 'pt_seen_tutorial';
 
@@ -31,7 +30,7 @@ export function markTutorialSeen(): void {
   }
 }
 
-function TeacherPortrait({
+export function TeacherPortrait({
   npcSpriteUrl,
   npcName,
   className,
@@ -46,11 +45,11 @@ function TeacherPortrait({
     setActorFailed(false);
   }, [npcSpriteUrl]);
 
-  const useWorldTeacher =
-    (!npcSpriteUrl || npcSpriteUrl === NPC_TEACHER_SPRITE) && !actorFailed;
-  const src = useWorldTeacher
-    ? '/world/actors/teacher.png'
-    : npcSpriteUrl || NPC_TEACHER_SPRITE;
+  const src = actorFailed
+    ? NPC_TEACHER_SPRITE
+    : !npcSpriteUrl || npcSpriteUrl === NPC_TEACHER_SPRITE
+      ? '/world/actors/teacher.png'
+      : npcSpriteUrl;
 
   return (
     <img
@@ -62,6 +61,30 @@ function TeacherPortrait({
       alt={npcName}
       className={className}
     />
+  );
+}
+
+export function TeacherGreeting({
+  npcName,
+  npcSpriteUrl,
+  children,
+}: {
+  npcName: string;
+  npcSpriteUrl: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-[2px] border-2 border-[#c8a064] bg-[#f6e7c8] p-2.5">
+      <TeacherPortrait
+        npcName=""
+        npcSpriteUrl={npcSpriteUrl}
+        className="pixel-art h-11 w-11 shrink-0 object-contain"
+      />
+      <div className="min-w-0 text-sm leading-[1.4] wrap-anywhere">
+        <p className="truncate font-heading font-bold text-[#85400e]">{npcName}</p>
+        {children}
+      </div>
+    </div>
   );
 }
 
@@ -81,33 +104,23 @@ export function NpcSpeechBox({
   className = '',
 }: NpcSpeechBoxProps) {
   return (
-    <div
-      className={`rpg-parchment relative flex items-start gap-3 p-3.5 text-[#1b120c] ${className}`}
+    <PixelFrame
+      variant="parchment"
+      className={`flex items-center gap-3 rounded-[2px] p-4 text-[#1b120c] ${className}`}
     >
-      <BrassCornerPins />
-      <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border-2 border-[#1b120c] bg-[#fef3c7] p-1 shadow-[inset_1px_1px_0_#ffffff]">
-        <TeacherPortrait
-          npcSpriteUrl={npcSpriteUrl}
-          npcName={npcName}
-          className="pixel-art h-full w-full object-contain"
-        />
-      </div>
-      <div className="min-w-0 flex-1 text-left">
-        <div className="flex flex-wrap items-center gap-1.5">
-          <p className="font-heading text-xs font-extrabold text-[#92400e] uppercase">
-            {npcName}
-          </p>
-          {badgeText && (
-            <span className="inline-flex items-center rounded-[2px] border border-[#1b120c] bg-[#fbbf24] px-1.5 py-0.5 font-pixel text-xs leading-none font-bold text-[#1b120c]">
-              {badgeText}
-            </span>
-          )}
+      <TeacherPortrait
+        npcSpriteUrl={npcSpriteUrl}
+        npcName={npcName}
+        className="pixel-art h-12 w-12 shrink-0 rounded-[2px] border-2 border-[#472817] bg-[#f6e7c8] object-contain"
+      />
+      <div className="min-w-0 flex-1 text-left text-sm leading-[1.4] wrap-anywhere">
+        <div className="flex flex-wrap items-center gap-2">
+          <p className="font-heading font-bold text-[#92400e]">{npcName}</p>
+          {badgeText && <PixelBadge variant="gold">{badgeText}</PixelBadge>}
         </div>
-        <div className="mt-1 text-sm leading-relaxed font-bold text-[#2c1810]">
-          {children}
-        </div>
+        <div className="mt-1">{children}</div>
       </div>
-    </div>
+    </PixelFrame>
   );
 }
 
@@ -119,6 +132,18 @@ interface TeacherNpcDialogProps {
   onClose: () => void;
 }
 
+const controls = [
+  { keys: ['A / D', '← / →'], action: 'Di chuyển sang trái hoặc phải.' },
+  { keys: ['W', '↑', 'Space'], action: 'Nhảy lên để húc khối đáp án.' },
+  { keys: ['1 – 6'], action: 'Trong trận, chọn nhanh khối đáp án theo số thứ tự.' },
+  { keys: ['R', 'H'], action: 'Nhấn R để nghe câu hỏi, H để hỏi cô khi có gợi ý.' },
+  { keys: ['1 – 9'], action: 'Trên bản đồ, vào ải đang mở theo số thứ tự.' },
+  {
+    keys: ['Chạm màn hình'],
+    action: 'Dùng nút di chuyển và nhảy, hoặc chạm thẳng vào khối đáp án.',
+  },
+];
+
 export function TeacherNpcDialog({
   open,
   npcName = DEFAULT_NPC_NAME,
@@ -126,183 +151,81 @@ export function TeacherNpcDialog({
   playerName,
   onClose,
 }: TeacherNpcDialogProps) {
-  const handleFinish = () => {
+  const confirmRef = useRef<HTMLButtonElement>(null);
+  const handleClose = useCallback(() => {
     markTutorialSeen();
     onClose();
-  };
+  }, [onClose]);
 
   useEffect(() => {
     if (!open) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' || e.key === 'Enter') {
-        e.preventDefault();
-        handleFinish();
+
+    // ModalShell focuses its heading. Leave Enter on buttons to native activation.
+    const confirmOnEnter = (event: KeyboardEvent) => {
+      if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return;
+      const dialog = confirmRef.current?.closest('[role="dialog"]');
+      if (event.target instanceof HTMLHeadingElement && dialog?.contains(event.target)) {
+        event.preventDefault();
+        handleClose();
       }
     };
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+    window.addEventListener('keydown', confirmOnEnter);
+    return () => window.removeEventListener('keydown', confirmOnEnter);
+  }, [open, handleClose]);
 
-  if (!open || typeof document === 'undefined') {
-    return null;
-  }
-
-  return createPortal(
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="npc-tutorial-title"
-      onClick={handleFinish}
-      className="pixel-dither-backdrop fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto p-3 sm:p-4"
+  return (
+    <ModalShell
+      open={open}
+      onClose={handleClose}
+      size="lg"
+      variant="parchment"
+      eyebrow={<span className="text-[13px] leading-[1.35]">Cách chơi</span>}
+      title="Cẩm Nang Hiệp Sĩ"
+      icon={<Gamepad2 className="size-7 text-[#fcd34d]" aria-hidden="true" />}
+      closeLabel="Đóng cẩm nang"
+      bodyClassName="space-y-4"
+      footer={
+        <PixelButton
+          ref={confirmRef}
+          variant="gold"
+          size="lg"
+          className="w-full"
+          onClick={handleClose}
+        >
+          <Swords className="size-5" aria-hidden="true" />
+          Đã hiểu, Xuất kích!
+        </PixelButton>
+      }
     >
-      <div
-        onClick={(e) => e.stopPropagation()}
-        className="rpg-parchment animate-scroll-rise relative w-full max-w-lg p-4 sm:p-5"
-      >
-        <BrassCornerPins />
+      <TeacherGreeting npcName={npcName} npcSpriteUrl={npcSpriteUrl}>
+        <p>
+          Chào {playerName || 'Hiệp Sĩ nhí'}! Cùng cô luyện tiếng Anh và vượt từng ải nhé!
+        </p>
+      </TeacherGreeting>
 
-        {/* Classic 16-bit RPG NPC Dialogue Header Plaque */}
-        <div className="rpg-wood-slim relative flex items-center justify-between gap-3 px-3.5 py-2.5">
-          <div className="flex min-w-0 items-center gap-3">
-            {/* Stepped Pixel Portrait Frame */}
-            <div className="flex h-13 w-13 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border-2 border-[#1b120c] bg-[#fef3c7] p-1 shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706]">
-              <TeacherPortrait
-                npcSpriteUrl={npcSpriteUrl}
-                npcName={npcName}
-                className="pixel-art animate-pixel-bob h-full w-full object-contain"
-              />
-            </div>
-
-            <div className="min-w-0">
-              <span className="inline-flex items-center rounded-[2px] border border-[#1b120c] bg-[#fbbf24] px-2 py-0.5 font-pixel text-xs leading-none font-bold tracking-wider text-[#1b120c] uppercase">
-                CUỘN THƯ CỐ VẤN HOÀNG GIA
-              </span>
-              <h2
-                id="npc-tutorial-title"
-                className="mt-1 truncate font-heading text-base leading-tight font-extrabold text-[#fff8e7] sm:text-lg"
-              >
-                Cẩm Nang Hiệp Sĩ
-              </h2>
-              <p className="truncate text-xs font-bold text-[#fcd34d]">
-                {playerName
-                  ? `${npcName} căn dặn Hiệp Sĩ ${playerName}`
-                  : `Lời dặn từ ${npcName}`}
-              </p>
-            </div>
+      <dl className="divide-y-2 divide-[#e4cc9e] text-sm leading-[1.45] sm:text-[15px]">
+        {controls.map(({ keys, action }) => (
+          <div key={keys[0]} className="flex items-center gap-2 py-2.5 sm:gap-4">
+            <dt className="flex w-36 shrink-0 flex-wrap items-center gap-1.5 sm:w-44">
+              {keys.map((key) => (
+                <kbd
+                  key={key}
+                  className="pixel-keycap rounded-[2px] text-[13px] leading-[1.35]"
+                >
+                  {key}
+                </kbd>
+              ))}
+            </dt>
+            <dd className="min-w-0">{action}</dd>
           </div>
+        ))}
+      </dl>
 
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              handleFinish();
-            }}
-            aria-label="Đóng cẩm nang"
-            className="rpg-btn-tile pixel-arcade-btn inline-flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center"
-          >
-            <X className="h-4 w-4 text-[#1b120c]" strokeWidth={2.6} />
-          </button>
-        </div>
-
-        {/* Quest-Scroll Dialogue Speech Bubble */}
-        <div className="pixel-carved-well mt-3 px-3.5 py-2.5 text-xs leading-relaxed font-bold text-[#2c1810] sm:text-sm">
-          “Chào mừng{' '}
-          <strong className="font-extrabold text-[#92400e]">
-            {playerName || 'Hiệp Sĩ nhí'}
-          </strong>
-          ! Nắm vững 4 bí kíp điều khiển dưới đây để đánh bại quái vật ngữ pháp Tiếng Anh 6 nhé!”
-        </div>
-
-        {/* Quest-Scroll Control Keycaps Guide */}
-        <div className="mt-3 space-y-2.5 text-sm">
-          <div className="flex items-start gap-3 rounded-[2px] border-2 border-[#1b120c] bg-[#fffdf7] p-3 shadow-[inset_1px_1px_0_#ffffff,0_2px_0_#cbb084]">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border-2 border-[#1b120c] bg-[#dbeafe] text-[#1d4ed8]">
-              <Gamepad2 className="h-4 w-4" strokeWidth={2.4} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-heading text-xs font-extrabold text-[#1b120c] uppercase sm:text-sm">
-                1. Di Chuyển Trên Chiến Trường
-              </p>
-              <p className="mt-1 text-xs leading-relaxed font-bold text-[#3d2310] sm:text-sm">
-                Nhấn phím <kbd className="pixel-keycap mx-0.5">←</kbd>
-                <kbd className="pixel-keycap mx-0.5">→</kbd> hoặc{' '}
-                <kbd className="pixel-keycap mx-0.5">A</kbd>
-                <kbd className="pixel-keycap mx-0.5">D</kbd>. Trên điện thoại, chạm nút{' '}
-                <kbd className="pixel-keycap mx-0.5">◀</kbd>
-                <kbd className="pixel-keycap mx-0.5">▶</kbd> ở góc trái màn hình.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 rounded-[2px] border-2 border-[#1b120c] bg-[#fffdf7] p-3 shadow-[inset_1px_1px_0_#ffffff,0_2px_0_#cbb084]">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border-2 border-[#1b120c] bg-[#d1fae5] text-[#047857]">
-              <Sparkles className="h-4 w-4" strokeWidth={2.4} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-heading text-xs font-extrabold text-[#1b120c] uppercase sm:text-sm">
-                2. Nhảy Đội Khối Đáp Án Hạ Quái
-              </p>
-              <p className="mt-1 text-xs leading-relaxed font-bold text-[#3d2310] sm:text-sm">
-                Chạy tới dưới khối <kbd className="pixel-keycap mx-0.5">A</kbd>–
-                <kbd className="pixel-keycap mx-0.5">D</kbd> đúng rồi bấm{' '}
-                <kbd className="pixel-keycap mx-0.5">SPACE</kbd> /{' '}
-                <kbd className="pixel-keycap mx-0.5">↑</kbd> (hoặc nút{' '}
-                <kbd className="pixel-keycap mx-0.5">JUMP</kbd>). Cũng có thể bấm nhanh{' '}
-                <kbd className="pixel-keycap mx-0.5">1</kbd>–
-                <kbd className="pixel-keycap mx-0.5">4</kbd> hoặc chạm thẳng vào khối!
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 rounded-[2px] border-2 border-[#1b120c] bg-[#fffdf7] p-3 shadow-[inset_1px_1px_0_#ffffff,0_2px_0_#cbb084]">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border-2 border-[#1b120c] bg-[#fef3c7] text-[#b45309]">
-              <Volume2 className="h-4 w-4" strokeWidth={2.4} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-heading text-xs font-extrabold text-[#1b120c] uppercase sm:text-sm">
-                3. Trợ Giúp Phát Âm &amp; Cô Giáo AI
-              </p>
-              <p className="mt-1 text-xs leading-relaxed font-bold text-[#3d2310] sm:text-sm">
-                Nhấn <kbd className="pixel-keycap mx-0.5">R</kbd> để nghe đọc câu Tiếng Anh,{' '}
-                <kbd className="pixel-keycap mx-0.5">H</kbd> để xem gợi ý ngữ pháp từ Cô Giáo.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-start gap-3 rounded-[2px] border-2 border-[#1b120c] bg-[#fffdf7] p-3 shadow-[inset_1px_1px_0_#ffffff,0_2px_0_#cbb084]">
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[2px] border-2 border-[#1b120c] bg-[#fde68a] text-[#92400e]">
-              <Crown className="h-4 w-4" strokeWidth={2.4} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <p className="font-heading text-xs font-extrabold text-[#1b120c] uppercase sm:text-sm">
-                4. Thu Thập 3 Sao &amp; Đăng Quang Quốc Vương
-              </p>
-              <p className="mt-1 text-xs leading-relaxed font-bold text-[#3d2310] sm:text-sm">
-                Giữ chuỗi trả lời đúng liên tiếp để nhận trọn <strong>3 ★</strong>, gom xu vàng và vươn lên đỉnh <strong>Bảng Vàng</strong>!
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="mt-4 flex items-center justify-between gap-3">
-          <span className="hidden font-pixel text-base text-[#78472a] sm:inline">
-            NHẤN [ENTER] HOẶC [ESC] ĐỂ ĐÓNG
-          </span>
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              handleFinish();
-            }}
-            className="rpg-btn-gold pixel-arcade-btn ml-auto inline-flex h-11 w-full cursor-pointer items-center justify-center gap-2 px-5 font-heading text-sm font-extrabold tracking-wide uppercase sm:w-auto"
-          >
-            <Swords className="h-4 w-4 text-[#78350f]" strokeWidth={2.5} />
-            <span>Sẵn Sàng Xuất Phát!</span>
-          </button>
-        </div>
-      </div>
-    </div>,
-    document.body,
+      <ul className="list-disc space-y-1 border-l-4 border-[#b45309] bg-[#f6e7c8] py-3 pr-3 pl-8 text-sm leading-[1.45] marker:text-[#92400e] sm:text-[15px]">
+        <li>Đọc câu hỏi, đứng dưới đáp án đúng rồi nhảy lên húc khối.</li>
+        <li>Dùng từ vựng và ngữ pháp tiếng Anh để đánh bại quái vật.</li>
+        <li>Thu thập sao và xu vàng để leo hạng trên Bảng Vàng.</li>
+      </ul>
+    </ModalShell>
   );
 }

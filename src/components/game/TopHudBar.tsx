@@ -3,24 +3,17 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Crown,
   GraduationCap,
   HelpCircle,
+  Shield,
   Swords,
   Trophy,
   Volume2,
   VolumeX,
 } from 'lucide-react';
-import {
-   BrassCornerPins,
-  PixelCoinIcon,
-  RoyalRankBadge,
-} from '@/components/pixel/PixelFrame';
-import {
-  DEFAULT_SESSION_NAME,
-  KINGDOM_TITLE,
-  getAvatarSpriteUrl,
-} from '@/lib/constants';
+import { RoyalAppHeader } from '@/components/layout/RoyalAppHeader';
+import { PixelBadge, PixelButton, PixelCoinIcon } from '@/components/pixel/PixelFrame';
+import { DEFAULT_SESSION_NAME, KINGDOM_TITLE, getAvatarSpriteUrl } from '@/lib/constants';
 import {
   SOUND_MUTE_EVENT,
   isSoundMuted,
@@ -37,6 +30,25 @@ interface TopHudBarProps {
   onOpenRules: () => void;
   onSwitchKnight: () => void;
 }
+
+export function RoyalCrest() {
+  return (
+    <span
+      aria-hidden="true"
+      className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border-2 border-[#1b120c] bg-[#fbbf24] shadow-[inset_2px_2px_0_#fef08a,inset_-2px_-2px_0_#b45309] sm:h-8 sm:w-8"
+    >
+      <svg viewBox="0 0 16 16" shapeRendering="crispEdges" className="size-5">
+        <path fill="#472817" d="M1 3h2v2h2v1h1V4h1V2h2v2h1v2h1V5h2V3h2v5h-1v5H2V8H1z" />
+        <path fill="#fff1a6" d="M3 7h1v1h3V6h2v2h3V7h1v3H3zm0 4h10v1H3z" />
+        <path fill="#ae2740" d="M7 8h2v2H7z" />
+      </svg>
+    </span>
+  );
+}
+
+const linkStyle =
+  'pixel-arcade-btn inline-flex min-h-11 items-center justify-center gap-1.5 rounded-[2px] px-2 font-heading text-[13px] leading-[1.35] font-extrabold whitespace-nowrap';
+const menuStyle = 'min-h-11 min-w-11 gap-1.5! px-2! tracking-normal';
 
 export function TopHudBar({
   sessionName = DEFAULT_SESSION_NAME,
@@ -62,160 +74,122 @@ export function TopHudBar({
     return () => window.removeEventListener(SOUND_MUTE_EVENT, onMuteChange);
   }, []);
 
-  // SideScrollerLevel renders its own dedicated battle HUD at top-0
-  if (inBattle) {
-    return null;
-  }
+  if (inBattle) return null;
 
   const handleSoundToggle = () => {
-    const nextMuted = toggleSoundMuted();
-    setMuted(nextMuted);
+    setMuted(toggleSoundMuted());
   };
 
-  const fallbackAvatarSrc = player
-    ? player.avatarUrl || getAvatarSpriteUrl(player.avatarId)
-    : '';
-  const heroAvatarSrc =
-    player && !actorImgFailed && /^knight-\d+$/.test(player.avatarId)
-      ? `/world/actors/${player.avatarId}.png`
-      : fallbackAvatarSrc;
+  const soundLabel = muted ? 'Âm thanh: Tắt' : 'Âm thanh: Bật';
 
   return (
-    <header className="pointer-events-none fixed inset-x-0 top-0 z-40 flex items-start justify-between gap-2 px-2.5 py-2 sm:px-4 sm:py-2.5">
-      {/* Left: 16-bit RPG Hero Status Plaque or Kingdom Crest Plaque */}
-      <div className="pointer-events-auto flex min-w-0 items-center">
-        {player ? (
-          <div className="rpg-wood-slim relative flex min-w-0 items-center gap-2 px-2.5 py-1.5 sm:gap-2.5 sm:px-3">
-            <BrassCornerPins />
-
-            {/* Stepped 16-bit Pixel Portrait Frame */}
-            <div className="relative flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[2px] border-2 border-[#1b120c] bg-[#fff3d1] p-0.5 shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d97706]">
-              <img
-                src={heroAvatarSrc}
-                onError={() => {
-                  if (!actorImgFailed) setActorImgFailed(true);
-                }}
-                alt={player.displayName}
-                draggable={false}
-                className="pixel-art animate-pixel-bob h-full w-full object-contain"
-              />
-            </div>
-
-            {/* Hero Name & Royal Rank Crest */}
-            <div className="min-w-0">
-              <p className="max-w-[92px] truncate font-heading text-xs leading-tight font-extrabold text-[#fff8e7] sm:max-w-[155px] sm:text-sm">
-                {player.displayName}
-              </p>
-              <div className="mt-0.5 flex items-center">
-                <RoyalRankBadge
-                  rank={player.rank}
-                  position={player.position}
-                  size="sm"
+    <RoyalAppHeader
+      key={player?.id ?? 'gate'}
+      position="sticky"
+      maxWidth="standard"
+      className="max-sm:[&>div]:gap-1! max-sm:[&>div]:px-3! [&_.font-heading.truncate]:whitespace-normal max-sm:[&_.font-heading.truncate]:text-[13px] max-sm:[&_.font-heading.truncate]:tracking-tight sm:[&_.text-xs.truncate]:text-[13px]"
+      leftSlot={<RoyalCrest />}
+      title={KINGDOM_TITLE}
+      subtitle={sessionName}
+      sessionBadge={
+        player && (
+          <div className="flex min-w-0 items-center gap-1.5 text-sm leading-[1.4] sm:max-w-[190px] lg:max-w-[214px] xl:max-w-[256px]">
+            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border-2 border-[#e9af46] bg-[#1b120c]">
+              {actorImgFailed ? (
+                <Shield className="size-4 text-[#fcd34d]" aria-hidden="true" />
+              ) : (
+                <img
+                  src={
+                    /^knight-\d+$/.test(player.avatarId)
+                      ? `/world/actors/${player.avatarId}.png`
+                      : player.avatarUrl || getAvatarSpriteUrl(player.avatarId)
+                  }
+                  onError={() => setActorImgFailed(true)}
+                  alt=""
+                  draggable={false}
+                  className="pixel-art h-full w-full object-contain"
                 />
-              </div>
-            </div>
-
-            {/* Carved Pixel Gold / XP Counter */}
-            <div
-              title="Tổng điểm tích lũy Hoàng Gia"
-              className="pixel-carved-dark inline-flex h-9 shrink-0 items-center gap-1.5 px-2.5"
-            >
-              <PixelCoinIcon className="animate-pixel-glint h-4 w-4" />
-              <span className="font-pixel text-lg leading-none tracking-wide text-[#fef08a] tabular-nums sm:text-xl">
-                {player.totalScore.toLocaleString('vi-VN')}
-              </span>
-              <span className="hidden font-heading text-[10px] font-extrabold text-[#fbbf24] uppercase sm:inline">
-                Đ
-              </span>
-            </div>
-
-            {/* Tactile Switch Hero Arcade Button */}
-            <button
-              type="button"
-              onClick={() => {
-                playClick();
-                onSwitchKnight();
-              }}
-              title="Đổi tên hoặc Hiệp Sĩ"
-              aria-label="Đổi Hiệp Sĩ"
-              className="rpg-btn-tile pixel-arcade-btn inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 px-2.5 font-heading text-xs font-extrabold"
-            >
-              <Swords className="h-3.5 w-3.5 shrink-0 text-[#92400e]" strokeWidth={2.4} />
-              <span className="hidden md:inline">Đổi Hiệp Sĩ</span>
-            </button>
-          </div>
-        ) : (
-          <div className="rpg-wood-slim relative flex min-w-0 items-center gap-2 px-3.5 py-2">
-            <BrassCornerPins />
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[2px] border-2 border-[#1b120c] bg-[#fbbf24] text-[#1b120c] shadow-[inset_1px_1px_0_#fef08a]">
-              <Crown className="h-4 w-4" strokeWidth={2.5} />
+              )}
             </span>
-            <div className="min-w-0">
-              <p className="truncate font-heading text-xs leading-tight font-extrabold text-[#fff8e7] sm:text-sm">
-                {KINGDOM_TITLE}
-              </p>
-              <p className="hidden max-w-[200px] truncate text-[11px] leading-tight font-bold text-[#fcd34d] md:block">
-                {sessionName}
-              </p>
-            </div>
+            <span
+              className="max-w-[160px] truncate font-bold text-[#fff8e7] sm:max-w-[220px]"
+              title={player.displayName}
+            >
+              {player.displayName}
+            </span>
+            <PixelBadge
+              variant="gold"
+              size="sm"
+              icon={<PixelCoinIcon className="size-3.5" />}
+              className="shrink-0 text-[13px]! tabular-nums"
+              title="Tổng điểm"
+            >
+              {player.totalScore.toLocaleString('vi-VN')}
+            </PixelBadge>
           </div>
-        )}
-      </div>
-
-      {/* Right: Tactile 16-bit Arcade Navigation Buttons */}
-      <nav
-        aria-label="Điều hướng Vương Quốc"
-        className="pointer-events-auto flex shrink-0 items-center gap-1.5 sm:gap-2"
-      >
+        )
+      }
+      primaryActions={
         <Link
           href="/leaderboard"
           onClick={() => playClick()}
-          title="Bảng Vàng Xếp Hạng"
-          className="rpg-btn-gold pixel-arcade-btn inline-flex h-10 items-center gap-1.5 px-2.5 font-heading text-xs font-extrabold sm:px-3 sm:text-sm"
+          className={`${linkStyle} rpg-btn-gold max-sm:gap-1 max-sm:px-1.5`}
         >
-          <Trophy className="h-4 w-4 shrink-0 text-[#78350f]" strokeWidth={2.4} />
-          <span className="hidden sm:inline">Bảng Vàng</span>
+          <Trophy className="size-3.5 shrink-0 sm:size-4" aria-hidden="true" />
+          Bảng Vàng
         </Link>
-
-        <Link
-          href="/teacher"
-          onClick={() => playClick()}
-          title="Cổng Giáo Viên"
-          className="rpg-btn-royal pixel-arcade-btn inline-flex h-10 items-center gap-1.5 px-2.5 font-heading text-xs font-extrabold sm:px-3 sm:text-sm"
-        >
-          <GraduationCap className="h-4 w-4 shrink-0 text-[#fef08a]" strokeWidth={2.3} />
-          <span className="hidden lg:inline">Giáo Viên</span>
-        </Link>
-
-        <button
-          type="button"
-          onClick={() => {
-            playClick();
-            onOpenRules();
-          }}
-          aria-label="Cách chơi & Hướng dẫn"
-          title="Cách chơi & Hướng dẫn"
-          className="rpg-btn-emerald pixel-arcade-btn inline-flex h-10 cursor-pointer items-center gap-1.5 px-2.5 font-heading text-xs font-extrabold sm:px-3 sm:text-sm"
-        >
-          <HelpCircle className="h-4 w-4 shrink-0 text-[#fef9c3]" strokeWidth={2.4} />
-          <span className="hidden md:inline">Cách Chơi</span>
-        </button>
-
-        <button
-          type="button"
-          onClick={handleSoundToggle}
-          aria-label={muted ? 'Bật âm thanh 8-bit' : 'Tắt âm thanh 8-bit'}
-          title={muted ? 'Bật âm thanh 8-bit' : 'Tắt âm thanh 8-bit'}
-          className="rpg-btn-tile pixel-arcade-btn inline-flex h-10 w-10 cursor-pointer items-center justify-center font-heading text-xs font-extrabold sm:w-auto sm:gap-1.5 sm:px-2.5"
-        >
-          {muted ? (
-            <VolumeX className="h-4 w-4 shrink-0 text-[#be123c]" strokeWidth={2.4} />
-          ) : (
-            <Volume2 className="h-4 w-4 shrink-0 text-[#047857]" strokeWidth={2.4} />
+      }
+      overflowActions={
+        <>
+          <PixelButton
+            variant="wood"
+            size="sm"
+            className={menuStyle}
+            onClick={onOpenRules}
+            title="Cách Chơi"
+            aria-label="Cách Chơi"
+          >
+            <HelpCircle className="size-4" aria-hidden="true" />
+            <span className="md:max-lg:hidden">Cách Chơi</span>
+          </PixelButton>
+          <PixelButton
+            variant="wood"
+            size="sm"
+            className={menuStyle}
+            silent
+            onClick={handleSoundToggle}
+            title={soundLabel}
+            aria-label={soundLabel}
+            aria-pressed={!muted}
+          >
+            {muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
+            <span className="md:max-xl:hidden">{soundLabel}</span>
+          </PixelButton>
+          {player && (
+            <PixelButton
+              variant="wood"
+              size="sm"
+              className={menuStyle}
+              onClick={onSwitchKnight}
+              title="Đổi Hiệp Sĩ"
+              aria-label="Đổi Hiệp Sĩ"
+            >
+              <Swords className="size-4" aria-hidden="true" />
+              <span className="md:max-lg:hidden">Đổi Hiệp Sĩ</span>
+            </PixelButton>
           )}
-          <span className="hidden xl:inline">{muted ? 'Tắt tiếng' : 'Âm thanh'}</span>
-        </button>
-      </nav>
-    </header>
+          <Link
+            href="/teacher"
+            onClick={() => playClick()}
+            className={`${linkStyle} rpg-btn-wood min-w-11`}
+            title="Cổng Giáo Viên"
+            aria-label="Cổng Giáo Viên"
+          >
+            <GraduationCap className="size-4" aria-hidden="true" />
+            <span className="md:max-lg:hidden">Cổng Giáo Viên</span>
+          </Link>
+        </>
+      }
+    />
   );
 }
