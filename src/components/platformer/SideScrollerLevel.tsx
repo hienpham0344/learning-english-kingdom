@@ -953,11 +953,11 @@ export function SideScrollerLevel({
         </div>
       </div>
 
-      {/* Non-Blocking Floating Cô Giáo Hint Bubble (Top-Left, NEVER freezes player!) */}
+      {/* Non-Blocking Floating Cô Giáo Hint Bubble (Bottom terracotta band, NEVER freezes player!) */}
       {hintBubble && runStatus === 'playing' && (
         <aside
           aria-live="polite"
-          className="animate-scroll-rise fixed top-16 left-4 z-30 w-[calc(100vw-2rem)] max-w-sm rounded-2xl border-2 border-amber-300 bg-white/95 p-3 shadow-[0_4px_0_#fcd34d]"
+          className="animate-scroll-rise fixed bottom-4 left-1/2 z-30 w-[min(92vw,34rem)] -translate-x-1/2 rounded-2xl border-2 border-amber-300 bg-white/95 p-3 shadow-[0_4px_0_#fcd34d]"
         >
           <div className="flex items-start gap-2.5">
             <div className="flex h-9 w-9 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-amber-200 bg-amber-50 p-0.5">
