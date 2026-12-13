@@ -23,8 +23,8 @@ import {
   clearStoredPlayer,
   persistPlayerLocally,
 } from '@/components/game/KingdomGate';
-import { KingdomMap } from '@/components/game/KingdomMap';
-import { BattleArena } from '@/components/battle/BattleArena';
+import { KingdomVillageCanvas } from '@/components/platformer/KingdomVillageCanvas';
+import { SideScrollerLevel } from '@/components/platformer/SideScrollerLevel';
 import {
   TeacherNpcDialog,
   hasSeenTutorial,
@@ -121,9 +121,20 @@ export default function HomePage() {
   };
 
   const handleBattleSynced = useCallback(
-    (stageId: string, result: BattleCompleteResponse) => {
+    (
+      stageId: string,
+      result: BattleCompleteResponse,
+      expectedPlayerId?: string,
+    ) => {
       setKingdomState((prev) => {
         if (!prev) return prev;
+        if (
+          expectedPlayerId &&
+          prev.player &&
+          prev.player.id !== expectedPlayerId
+        ) {
+          return prev;
+        }
 
         const updatedStages = prev.stages.map((st) => {
           if (st.id !== stageId) return st;
@@ -243,22 +254,26 @@ export default function HomePage() {
             onJoined={handlePlayerJoined}
           />
         ) : activeStage ? (
-          <BattleArena
+          <SideScrollerLevel
             stage={activeStage}
             player={currentPlayer}
             npcName={npcName}
             npcAvatarUrl={npcAvatarUrl}
+            isModalOpen={tutorialOpen}
             onExitToMap={handleReturnToMap}
-            onBattleSynced={handleBattleSynced}
+            onBattleSynced={(stageId, result) =>
+              handleBattleSynced(stageId, result, currentPlayer.id)
+            }
           />
         ) : (
-          <KingdomMap
+          <KingdomVillageCanvas
             player={currentPlayer}
             stages={kingdomState?.stages ?? []}
             sessionName={sessionName}
             npcName={npcName}
             npcGreeting={npcGreeting}
             npcAvatarUrl={npcAvatarUrl}
+            isModalOpen={tutorialOpen}
             onSelectStage={(stage) => setActiveStage(stage)}
             onOpenRules={() => setTutorialOpen(true)}
           />
