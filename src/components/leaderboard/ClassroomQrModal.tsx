@@ -3,6 +3,7 @@
 import React, { useEffect, useState } from 'react';
 import QRCode from 'qrcode';
 import { Check, Copy, QrCode, X } from 'lucide-react';
+import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 
 interface ClassroomQrModalProps {
   isOpen: boolean;
@@ -35,8 +36,8 @@ export function ClassroomQrModal({
       margin: 2,
       errorCorrectionLevel: 'M',
       color: {
-        dark: '#0f172a',
-        light: '#ffffff',
+        dark: '#2d190b',
+        light: '#fffdf7',
       },
     })
       .then((dataUrl) => {
@@ -46,7 +47,9 @@ export function ClassroomQrModal({
       })
       .catch(() => {
         if (!cancelled) {
-          setQrError('Không thể tạo mã QR lúc này. Vui lòng dùng đường dẫn bên dưới.');
+          setQrError(
+            'Không thể tạo mã QR lúc này. Vui lòng dùng đường dẫn bên dưới.',
+          );
         }
       });
 
@@ -90,73 +93,91 @@ export function ClassroomQrModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-[#120b1d]/80 p-4 backdrop-blur-xs"
       role="dialog"
       aria-modal="true"
       aria-labelledby="classroom-qr-modal-title"
       onClick={onClose}
     >
       <div
-        className="max-h-full w-full max-w-md overflow-y-auto rounded-xl border border-slate-800 bg-[#141b2b] p-6 text-slate-100"
+        className="animate-scroll-rise flex max-h-full w-full max-w-md flex-col"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-start justify-between gap-3">
+        {/* Carved Oak Header Banner */}
+        <div className="rpg-wood relative z-20 mx-auto -mb-3 flex w-[92%] items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+          <BrassCornerPins />
           <div className="min-w-0">
             <h2
               id="classroom-qr-modal-title"
-              className="flex items-center gap-2 font-sans text-lg font-semibold"
+              className="flex items-center gap-2 text-base font-extrabold text-[#fffbeb] sm:text-lg"
             >
-              <QrCode className="h-[18px] w-[18px] shrink-0 text-amber-300" />
-              Mã QR lớp học
+              <QrCode className="h-5 w-5 shrink-0 text-[#fcd34d]" strokeWidth={2.3} />
+              <span>Chiếu chỉ QR vào lớp</span>
             </h2>
-            <p className="mt-1 text-sm break-words text-slate-400">Ca học: {sessionName}</p>
+            <p className="truncate text-xs font-bold text-[#fcd34d]">
+              Ca học: {sessionName}
+            </p>
           </div>
           <button
             type="button"
             autoFocus
             onClick={onClose}
             aria-label="Đóng hộp thoại mã QR"
-            className="flex h-9 w-9 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-300 hover:bg-slate-800 hover:text-white"
+            className="rpg-btn-wood flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl"
           >
-            <X className="h-[18px] w-[18px]" />
+            <X className="h-4 w-4 text-[#fdf3df]" strokeWidth={2.4} />
           </button>
         </div>
 
-        <div className="mx-auto my-6 flex aspect-square w-full max-w-[372px] items-center justify-center rounded-lg bg-white p-4 text-center text-sm text-slate-700">
-          {qrDataUrl ? (
-            <img
-              src={qrDataUrl}
-              alt="Quét mã QR để vào lớp"
-              className="h-auto w-full [image-rendering:pixelated]"
+        {/* Warm Cream Parchment Scroll Body */}
+        <div className="rpg-parchment overflow-y-auto rounded-2xl px-5 pt-6 pb-5 text-[#2d190b]">
+          <BrassCornerPins />
+
+          <div className="mx-auto my-3 flex aspect-square w-full max-w-[330px] items-center justify-center rounded-2xl border-2 border-[#cbb084] bg-[#fffdf7] p-4 text-center text-sm font-bold text-[#6b4c30] shadow-[inset_0_2px_4px_rgba(74,42,18,0.12),0_3px_0_#b59668]">
+            {qrDataUrl ? (
+              <img
+                src={qrDataUrl}
+                alt="Quét mã QR để vào lớp"
+                className="h-auto w-full [image-rendering:pixelated]"
+              />
+            ) : qrError ? (
+              <p role="alert" className="text-[#9f1239]">
+                {qrError}
+              </p>
+            ) : (
+              <p role="status">Đang khắc ấn mã QR…</p>
+            )}
+          </div>
+
+          <label
+            htmlFor="classroom-join-url"
+            className="mt-3 mb-1.5 block text-xs font-extrabold text-[#2d190b] sm:text-sm"
+          >
+            Đường dẫn vào vương quốc
+          </label>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <input
+              id="classroom-join-url"
+              type="text"
+              readOnly
+              value={joinUrl}
+              onFocus={(e) => e.currentTarget.select()}
+              className="h-10 min-w-0 flex-1 rounded-xl border-2 border-[#cbb084] bg-[#fffaf0] px-3 text-sm font-bold text-[#2d190b] shadow-[inset_0_2px_4px_rgba(74,42,18,0.12)] focus:border-[#d97706] focus:outline-none"
             />
-          ) : qrError ? (
-            <p role="alert">{qrError}</p>
-          ) : (
-            <p role="status">Đang tạo mã QR…</p>
-          )}
-        </div>
-
-        <label htmlFor="classroom-join-url" className="mb-2 block text-sm font-medium text-slate-300">
-          Đường dẫn vào lớp
-        </label>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <input
-            id="classroom-join-url"
-            type="text"
-            readOnly
-            value={joinUrl}
-            onFocus={(e) => e.currentTarget.select()}
-            className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none"
-          />
-          <button
-            type="button"
-            onClick={handleCopyLink}
-            aria-live="polite"
-            className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400"
-          >
-            {copied ? <Check className="h-4 w-4" /> : <Copy className="h-4 w-4" />}
-            {copied ? 'Đã sao chép' : 'Sao chép'}
-          </button>
+            <button
+              type="button"
+              onClick={handleCopyLink}
+              aria-live="polite"
+              className="rpg-btn-gold inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold"
+            >
+              {copied ? (
+                <Check className="h-4 w-4" strokeWidth={2.4} />
+              ) : (
+                <Copy className="h-4 w-4" strokeWidth={2.3} />
+              )}
+              <span>{copied ? 'Đã sao chép' : 'Sao chép'}</span>
+            </button>
+          </div>
         </div>
       </div>
     </div>

@@ -5,7 +5,13 @@ import { Award, Crown, Heart, Shield, Star, Swords } from 'lucide-react';
 import { playClick } from '@/lib/sound-8bit';
 import type { RoyalRankInfo } from '@/types/kingdom';
 
-export type PixelFrameVariant = 'royal' | 'wood' | 'gold' | 'emerald' | 'crimson';
+export type PixelFrameVariant =
+  | 'royal'
+  | 'wood'
+  | 'parchment'
+  | 'gold'
+  | 'emerald'
+  | 'crimson';
 
 interface PixelFrameProps extends React.HTMLAttributes<HTMLDivElement> {
   variant?: PixelFrameVariant;
@@ -14,28 +20,41 @@ interface PixelFrameProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const FRAME_CLASSES: Record<PixelFrameVariant, string> = {
-  royal: 'border-slate-700/80 bg-[#151c2c]',
-  wood: 'border-slate-700/80 bg-[#151c2c]',
-  gold: 'border-amber-500/40 bg-[#151c2c]',
-  emerald: 'border-emerald-500/35 bg-[#151c2c]',
-  crimson: 'border-rose-500/35 bg-[#151c2c]',
+  royal: 'rpg-parchment',
+  parchment: 'rpg-parchment',
+  wood: 'rpg-wood',
+  gold: 'rpg-parchment-gold',
+  emerald: 'pixel-frame-emerald',
+  crimson: 'pixel-frame-crimson',
 };
+
+export function BrassCornerPins() {
+  return (
+    <>
+      <span aria-hidden="true" className="rpg-brass-pin top-2.5 left-2.5" />
+      <span aria-hidden="true" className="rpg-brass-pin top-2.5 right-2.5" />
+      <span aria-hidden="true" className="rpg-brass-pin right-2.5 bottom-2.5" />
+      <span aria-hidden="true" className="rpg-brass-pin bottom-2.5 left-2.5" />
+    </>
+  );
+}
 
 export function PixelFrame({
   variant = 'royal',
   glowBoss = false,
-  withCorners: _withCorners = false,
+  withCorners = true,
   className = '',
   children,
   ...rest
 }: PixelFrameProps) {
   return (
     <div
-      className={`relative rounded-xl border ${FRAME_CLASSES[variant]} ${
-        glowBoss ? 'border-amber-500/50' : ''
+      className={`relative rounded-2xl ${FRAME_CLASSES[variant]} ${
+        glowBoss ? 'ring-2 ring-amber-400/70' : ''
       } ${className}`}
       {...rest}
     >
+      {withCorners && <BrassCornerPins />}
       {children}
     </div>
   );
@@ -47,7 +66,8 @@ export type PixelButtonVariant =
   | 'royal'
   | 'wood'
   | 'crimson'
-  | 'slate';
+  | 'slate'
+  | 'tile';
 
 export type PixelButtonSize = 'sm' | 'md' | 'lg' | 'xl';
 
@@ -59,23 +79,20 @@ interface PixelButtonProps
 }
 
 const BUTTON_VARIANTS: Record<PixelButtonVariant, string> = {
-  gold: 'bg-amber-500 text-slate-950 hover:bg-amber-400 border border-amber-500',
-  emerald:
-    'bg-emerald-600 text-white hover:bg-emerald-500 border border-emerald-500/80',
-  royal:
-    'border border-slate-700 bg-slate-800/80 text-slate-100 hover:border-slate-600 hover:bg-slate-700/80',
-  wood: 'border border-slate-700 bg-slate-800/80 text-slate-100 hover:border-slate-600 hover:bg-slate-700/80',
-  crimson:
-    'border border-rose-500/40 bg-rose-950/60 text-rose-200 hover:bg-rose-900/60',
-  slate:
-    'border border-slate-700 bg-slate-800/70 text-slate-200 hover:border-slate-600 hover:bg-slate-800',
+  gold: 'rpg-btn-gold',
+  emerald: 'rpg-btn-emerald',
+  royal: 'rpg-btn-wood',
+  wood: 'rpg-btn-wood',
+  crimson: 'rpg-btn-crimson',
+  slate: 'rpg-btn-wood',
+  tile: 'rpg-btn-tile',
 };
 
 const BUTTON_SIZES: Record<PixelButtonSize, string> = {
-  sm: 'h-9 px-3 text-xs font-semibold',
-  md: 'h-10 px-4 text-sm font-semibold',
-  lg: 'h-11 px-5 text-sm font-bold',
-  xl: 'h-12 px-6 text-base font-bold',
+  sm: 'h-9 px-3 text-xs font-extrabold',
+  md: 'h-10 px-4 text-sm font-extrabold',
+  lg: 'h-11 px-5 text-sm font-extrabold',
+  xl: 'h-12 px-6 text-base font-extrabold',
 };
 
 export function PixelButton({
@@ -102,7 +119,7 @@ export function PixelButton({
       type={type}
       disabled={disabled}
       onClick={handleClick}
-      className={`pixel-arcade-btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg select-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl select-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
       {...rest}
     >
       {children}
@@ -118,15 +135,15 @@ interface RoyalRankBadgeProps {
 
 function RankIcon({ rankId, className }: { rankId: string; className: string }) {
   if (rankId === 'king') {
-    return <Crown className={className} strokeWidth={2} aria-hidden="true" />;
+    return <Crown className={className} strokeWidth={2.2} aria-hidden="true" />;
   }
   if (rankId === 'prime_minister' || rankId === 'duke') {
-    return <Award className={className} strokeWidth={2} aria-hidden="true" />;
+    return <Award className={className} strokeWidth={2.2} aria-hidden="true" />;
   }
   if (rankId === 'general') {
-    return <Swords className={className} strokeWidth={2} aria-hidden="true" />;
+    return <Swords className={className} strokeWidth={2.2} aria-hidden="true" />;
   }
-  return <Shield className={className} strokeWidth={2} aria-hidden="true" />;
+  return <Shield className={className} strokeWidth={2.2} aria-hidden="true" />;
 }
 
 export function RoyalRankBadge({
@@ -137,25 +154,30 @@ export function RoyalRankBadge({
   const isKing = rank.id === 'king';
   const sizeClass =
     size === 'sm'
-      ? 'px-2 py-0.5 text-xs'
+      ? 'px-2.5 py-0.5 text-xs'
       : size === 'lg'
-        ? 'px-3 py-1 text-sm'
-        : 'px-2.5 py-0.5 text-xs';
+        ? 'px-3.5 py-1 text-sm'
+        : 'px-3 py-0.5 text-xs';
   const iconSize = size === 'lg' ? 'h-4 w-4' : 'h-3.5 w-3.5';
 
   return (
     <span
       title={rank.subtitleVi}
-      className={`inline-flex items-center gap-1.5 rounded-full border font-medium ${
+      className={`inline-flex items-center gap-1.5 rounded-full border-2 font-extrabold shadow-xs ${
         isKing
-          ? 'border-amber-500/45 bg-amber-500/10 text-amber-300'
-          : 'border-slate-700/80 bg-slate-800/80 text-slate-200'
+          ? 'border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] text-[#3b1704] shadow-[0_2px_0_#78350f]'
+          : 'border-[#8c6239] bg-gradient-to-b from-[#fffaf0] to-[#f1dfc0] text-[#3d2310] shadow-[0_2px_0_#8c6239]'
       } ${sizeClass}`}
     >
-      <RankIcon rankId={rank.id} className={iconSize} />
+      <RankIcon
+        rankId={rank.id}
+        className={`${iconSize} ${isKing ? 'text-[#78350f]' : 'text-[#b45309]'}`}
+      />
       <span>{rank.titleVi}</span>
       {position != null && position > 0 && (
-        <span className="text-slate-400">#{position}</span>
+        <span className={isKing ? 'text-[#78350f]' : 'text-[#7c5836]'}>
+          #{position}
+        </span>
       )}
     </span>
   );
@@ -186,12 +208,12 @@ export function PixelHearts({
         return (
           <Heart
             key={idx}
-            strokeWidth={2}
+            strokeWidth={2.2}
             aria-hidden="true"
-            className={`h-4 w-4 ${
+            className={`h-4 w-4 transition-transform sm:h-[18px] sm:w-[18px] ${
               filled
-                ? 'fill-rose-500 text-rose-500'
-                : 'fill-slate-800 text-slate-700'
+                ? 'scale-100 fill-[#f43f5e] text-[#881337] drop-shadow-[0_1.5px_0_rgba(42,10,18,0.85)]'
+                : 'scale-95 fill-[#361d0f]/80 text-[#221006]'
             }`}
           />
         );
@@ -229,12 +251,12 @@ export function PixelStars({
         return (
           <Star
             key={idx}
-            strokeWidth={2}
+            strokeWidth={2.2}
             aria-hidden="true"
             className={`${dim} ${
               earned
-                ? 'fill-amber-400 text-amber-400'
-                : 'fill-slate-800 text-slate-700'
+                ? 'fill-[#fbbf24] text-[#92400e] drop-shadow-[0_1.5px_0_rgba(120,53,15,0.45)]'
+                : 'fill-[#cbb084]/45 text-[#8c6b43]/70'
             }`}
           />
         );

@@ -2,6 +2,15 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
+import {
+  Check,
+  ChevronDown,
+  ChevronUp,
+  Compass,
+  Crown,
+  HelpCircle,
+  Swords,
+} from 'lucide-react';
 import { DEFAULT_NPC_NAME } from '@/lib/constants';
 import {
   createVillageWorld,
@@ -16,7 +25,7 @@ import type {
   PlayerProfile,
   StageSummary,
 } from '@/types/kingdom';
-import { PixelStars } from '@/components/pixel/PixelFrame';
+import { BrassCornerPins, PixelStars } from '@/components/pixel/PixelFrame';
 import { TouchGamepad } from '@/components/platformer/TouchGamepad';
 
 export interface KingdomVillageCanvasProps {
@@ -76,6 +85,7 @@ export function KingdomVillageCanvas({
   );
 
   const [topKingName, setTopKingName] = useState<string | null>(null);
+  const [quickMapOpen, setQuickMapOpen] = useState(true);
   const [nearbyPortalStage, setNearbyPortalStage] =
     useState<StageSummary | null>(null);
   const [nearTeacherNpc, setNearTeacherNpc] = useState(false);
@@ -270,13 +280,13 @@ export function KingdomVillageCanvas({
     if (!canvas || !viewport) return;
 
     let viewW = Math.max(320, viewport.clientWidth || 960);
-    let viewH = Math.max(480, viewport.clientHeight || 560);
+    let viewH = Math.max(320, viewport.clientHeight || 560);
 
     const syncCanvasSize = () => {
       if (!canvas || !viewport) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       viewW = Math.max(320, viewport.clientWidth || 960);
-      viewH = Math.max(480, viewport.clientHeight || 560);
+      viewH = Math.max(320, viewport.clientHeight || 560);
       canvas.width = Math.floor(viewW * dpr);
       canvas.height = Math.floor(viewH * dpr);
       const ctx = canvas.getContext('2d');
@@ -470,127 +480,178 @@ export function KingdomVillageCanvas({
   }, []);
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-3 py-3 sm:px-5 sm:py-4">
-      {/* Generous full-screen spacious 2D Village Canvas */}
-      <div
-        ref={viewportRef}
-        className="relative h-[520px] w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0d121d] sm:h-[580px]"
-      >
-        <canvas
-          ref={canvasRef}
-          onClick={handleCanvasClick}
-          className="pixel-art block h-full w-full cursor-pointer"
-        />
+    <section
+      ref={viewportRef}
+      className="relative h-dvh w-screen overflow-hidden bg-[#66b3ef]"
+    >
+      {/* Edge-to-Edge 100vw x 100dvh Living 5-Layer Parallax Village Canvas */}
+      <canvas
+        ref={canvasRef}
+        onClick={handleCanvasClick}
+        className="pixel-art absolute inset-0 block h-full w-full cursor-pointer"
+      />
 
-        {/* Sleek compact bottom-center Contextual Interaction Pill */}
-        {nearbyPortalStage && (
-          <div className="absolute bottom-14 left-1/2 z-20 flex max-w-[92%] -translate-x-1/2 items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-2.5 shadow-xl backdrop-blur-sm md:bottom-4">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2">
-                <span className="truncate text-sm font-semibold text-slate-100">
-                  {nearbyPortalStage.title}
-                </span>
-                <PixelStars stars={nearbyPortalStage.stars || 0} size="sm" />
-              </div>
-              {nearbyPortalStage.bestScore > 0 && (
-                <p className="text-xs text-slate-400">
-                  Kỷ lục: {nearbyPortalStage.bestScore.toLocaleString('vi-VN')} đ
-                </p>
-              )}
+      {/* Bottom-Center Floating Warm Parchment Portal / NPC / Monument Prompt Plaque */}
+      {nearbyPortalStage && (
+        <div className="rpg-parchment animate-scroll-rise absolute bottom-28 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3.5 rounded-2xl px-4 py-2.5 md:bottom-16">
+          <BrassCornerPins />
+          <div className="min-w-0">
+            <div className="flex items-center gap-2">
+              <span className="max-w-[52vw] truncate text-sm font-extrabold text-[#2d190b] sm:max-w-xs sm:text-base">
+                {nearbyPortalStage.title}
+              </span>
+              <PixelStars stars={nearbyPortalStage.stars || 0} size="sm" />
             </div>
-            <button
-              type="button"
-              onClick={() => enterStageOnce(nearbyPortalStage)}
-              className="h-8 shrink-0 cursor-pointer rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-            >
-              Vào màn [E]
-            </button>
+            <p className="text-xs font-bold text-[#6b4c30]">
+              {nearbyPortalStage.bestScore > 0
+                ? `Kỷ lục: ${nearbyPortalStage.bestScore.toLocaleString('vi-VN')} đ`
+                : 'Cổng dịch chuyển đã sẵn sàng'}
+            </p>
           </div>
-        )}
-
-        {!nearbyPortalStage && nearTeacherNpc && (
-          <div className="absolute bottom-14 left-1/2 z-20 flex max-w-[92%] -translate-x-1/2 items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-2.5 shadow-xl backdrop-blur-sm md:bottom-4">
-            <span className="truncate text-sm font-medium text-slate-200">
-              {npcName}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                playClick();
-                onOpenRules();
-              }}
-              className="h-8 shrink-0 cursor-pointer rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-            >
-              Luật chơi [E]
-            </button>
-          </div>
-        )}
-
-        {!nearbyPortalStage && !nearTeacherNpc && nearLeaderboardMonument && (
-          <div className="absolute bottom-14 left-1/2 z-20 flex max-w-[92%] -translate-x-1/2 items-center gap-3 rounded-xl border border-slate-700 bg-slate-900/95 px-4 py-2.5 shadow-xl backdrop-blur-sm md:bottom-4">
-            <span className="truncate text-sm font-medium text-slate-200">
-              {topKingName
-                ? `Bảng xếp hạng · Dẫn đầu: ${topKingName}`
-                : 'Bảng xếp hạng lớp'}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                playClick();
-                router.push('/leaderboard');
-              }}
-              className="h-8 shrink-0 cursor-pointer rounded-lg bg-amber-500 px-3 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-            >
-              Xem bảng [E]
-            </button>
-          </div>
-        )}
-
-        {/* Mobile Touch Gamepad (hidden on desktop md:hidden) */}
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-          <TouchGamepad
-            disabled={isModalOpen}
-            onLeftChange={handleLeftChange}
-            onRightChange={handleRightChange}
-            onJumpPress={handleJumpPress}
-            onJumpRelease={handleJumpRelease}
-            onInteract={interactAction?.run}
-            interactLabel={interactAction?.label ?? null}
-            interactVariant={interactAction?.variant ?? 'portal'}
-          />
+          <button
+            type="button"
+            onClick={() => enterStageOnce(nearbyPortalStage)}
+            className="rpg-btn-emerald inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold sm:h-10 sm:text-sm"
+          >
+            <Swords className="h-4 w-4 text-[#fef08a]" strokeWidth={2.3} />
+            <span>Vào ải [E]</span>
+          </button>
         </div>
+      )}
+
+      {!nearbyPortalStage && nearTeacherNpc && (
+        <div className="rpg-parchment animate-scroll-rise absolute bottom-28 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3.5 rounded-2xl px-4 py-2.5 md:bottom-16">
+          <BrassCornerPins />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-extrabold text-[#2d190b] sm:text-base">
+              {npcName}
+            </p>
+            <p className="text-xs font-bold text-[#6b4c30]">
+              Xem cẩm nang phiêu lưu & luật thi đấu
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              onOpenRules();
+            }}
+            className="rpg-btn-emerald inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold sm:h-10 sm:text-sm"
+          >
+            <HelpCircle className="h-4 w-4 text-[#fef08a]" strokeWidth={2.3} />
+            <span>Hướng dẫn [E]</span>
+          </button>
+        </div>
+      )}
+
+      {!nearbyPortalStage && !nearTeacherNpc && nearLeaderboardMonument && (
+        <div className="rpg-parchment animate-scroll-rise absolute bottom-28 left-1/2 z-30 flex w-max max-w-[92vw] -translate-x-1/2 items-center gap-3.5 rounded-2xl px-4 py-2.5 md:bottom-16">
+          <BrassCornerPins />
+          <div className="min-w-0">
+            <p className="truncate text-sm font-extrabold text-[#2d190b] sm:text-base">
+              Bia Đá Phong Thần
+            </p>
+            <p className="truncate text-xs font-bold text-[#6b4c30]">
+              {topKingName
+                ? `Quốc Vương dẫn đầu: ${topKingName}`
+                : 'Bảng vàng vinh danh toàn lớp'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              router.push('/leaderboard');
+            }}
+            className="rpg-btn-gold inline-flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold sm:h-10 sm:text-sm"
+          >
+            <Crown className="h-4 w-4" strokeWidth={2.3} />
+            <span>Bảng vàng [E]</span>
+          </button>
+        </div>
+      )}
+
+      {/* Bottom-Left Floating Carved-Wood Quick-Map Bar */}
+      {publishedStages.length > 0 && (
+        <div className="rpg-wood-slim absolute bottom-[4.25rem] left-2.5 z-20 flex max-w-[calc(100vw-1.25rem)] flex-wrap items-center gap-1.5 rounded-2xl px-3 py-1.5 text-xs md:bottom-3 md:left-3">
+          <button
+            type="button"
+            onClick={() => {
+              playClick();
+              setQuickMapOpen((prev) => !prev);
+            }}
+            aria-expanded={quickMapOpen}
+            className="inline-flex cursor-pointer items-center gap-1.5 font-extrabold text-[#fcd34d] transition-opacity hover:opacity-90"
+          >
+            <Compass className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+            <span>Chọn nhanh ải{quickMapOpen ? ':' : ''}</span>
+            {quickMapOpen ? (
+              <ChevronDown className="h-3.5 w-3.5 md:hidden" strokeWidth={2.3} />
+            ) : (
+              <ChevronUp className="h-3.5 w-3.5" strokeWidth={2.3} />
+            )}
+          </button>
+
+          {quickMapOpen && (
+            <div className="flex flex-wrap items-center gap-1">
+              {publishedStages.map((stage, index) => {
+                const isNear = nearbyPortalStage?.id === stage.id;
+                return (
+                  <React.Fragment key={stage.id}>
+                    {index > 0 && (
+                      <span className="text-[#c99668]" aria-hidden="true">
+                        ·
+                      </span>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => enterStageOnce(stage)}
+                      className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-0.5 font-extrabold transition-all ${
+                        isNear
+                          ? 'bg-[#fbbf24] text-[#2d1604] shadow-[0_1.5px_0_#78350f] [text-shadow:none]'
+                          : stage.cleared
+                            ? 'bg-[#362010]/70 text-[#a7f3d0] hover:bg-[#fbbf24]/20 hover:text-[#fef3c7]'
+                            : 'text-[#fdf3df] hover:bg-[#fbbf24]/20 hover:text-[#fef08a]'
+                      }`}
+                    >
+                      {stage.cleared && (
+                        <Check className="h-3 w-3 shrink-0" strokeWidth={2.6} />
+                      )}
+                      <span>{getShortStageLabel(stage)}</span>
+                    </button>
+                  </React.Fragment>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Subtle Bottom-Right Desktop Carved-Wood Controls Pill */}
+      <div className="rpg-wood-slim pointer-events-none absolute right-3 bottom-3 z-20 hidden items-center gap-2 rounded-2xl px-3 py-1.5 text-[11px] font-bold text-[#f5dec0] xl:flex">
+        <span>A / D: Di chuyển</span>
+        <span className="text-[#ab7446]" aria-hidden="true">
+          ·
+        </span>
+        <span>Space: Nhảy</span>
+        <span className="text-[#ab7446]" aria-hidden="true">
+          ·
+        </span>
+        <span>E: Vào ải</span>
       </div>
 
-      {/* Quiet single-line controls & quick-warp strip below canvas */}
-      <div className="mt-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-1 text-xs text-slate-400">
-        <span className="hidden md:inline">
-          Di chuyển: A/D hoặc Phím mũi tên · Nhảy: Space · Tương tác: E
-        </span>
-
-        <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1">
-          {publishedStages.map((stage, index) => (
-            <React.Fragment key={stage.id}>
-              {index > 0 && (
-                <span className="text-slate-600" aria-hidden="true">
-                  ·
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => enterStageOnce(stage)}
-                className={`cursor-pointer transition-colors hover:text-amber-400 ${
-                  nearbyPortalStage?.id === stage.id
-                    ? 'font-semibold text-amber-400'
-                    : stage.cleared
-                      ? 'text-slate-300'
-                      : 'text-slate-400'
-                }`}
-              >
-                {getShortStageLabel(stage)}
-              </button>
-            </React.Fragment>
-          ))}
-        </div>
+      {/* Mobile Touch Gamepad (hidden on desktop md:hidden) */}
+      <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
+        <TouchGamepad
+          disabled={isModalOpen}
+          onLeftChange={handleLeftChange}
+          onRightChange={handleRightChange}
+          onJumpPress={handleJumpPress}
+          onJumpRelease={handleJumpRelease}
+          onInteract={interactAction?.run}
+          interactLabel={interactAction?.label ?? null}
+          interactVariant={interactAction?.variant ?? 'portal'}
+        />
       </div>
     </section>
   );

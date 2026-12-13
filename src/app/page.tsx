@@ -15,6 +15,7 @@ import type {
   PlayerProfile,
   StageSummary,
 } from '@/types/kingdom';
+import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 import { TopHudBar } from '@/components/game/TopHudBar';
 import {
   KingdomGate,
@@ -188,7 +189,7 @@ export default function HomePage() {
   const npcAvatarUrl = kingdomState?.npcAvatarUrl || NPC_TEACHER_SPRITE;
 
   return (
-    <div className="flex min-h-dvh flex-col bg-[#0d121d] text-slate-100">
+    <div className="relative h-dvh w-screen overflow-hidden bg-[#2b1a0e]">
       <TopHudBar
         sessionName={sessionName}
         player={switchingKnight ? null : currentPlayer}
@@ -198,36 +199,51 @@ export default function HomePage() {
         onSwitchKnight={handleSwitchKnight}
       />
 
-      <main className="flex-1">
+      <main className="relative h-full w-full overflow-hidden">
         {bootLoading ? (
-          <div className="flex min-h-[calc(100dvh-3rem)] items-center justify-center px-4">
-            <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-[#151c2c] px-5 py-4">
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#6ab7f2] via-[#b7e2fa] to-[#63a355] px-4">
+            <div className="rpg-parchment flex items-center gap-3.5 rounded-2xl px-6 py-4">
+              <BrassCornerPins />
               <img
-                src={NPC_TEACHER_SPRITE}
+                src="/world/actors/teacher.png"
+                onError={(e) => {
+                  const img = e.currentTarget;
+                  if (!img.src.endsWith(NPC_TEACHER_SPRITE)) {
+                    img.src = NPC_TEACHER_SPRITE;
+                  }
+                }}
                 alt={npcName}
-                className="pixel-art h-8 w-8 object-contain"
+                className="pixel-art h-11 w-11 shrink-0 object-contain"
               />
-              <span className="text-sm font-medium text-slate-300">
-                Đang tải dữ liệu...
-              </span>
+              <div>
+                <p className="text-xs font-extrabold tracking-wide text-[#9a3412] uppercase">
+                  Tiểu Vương Quốc Phước Tân
+                </p>
+                <p className="text-sm font-extrabold text-[#2d190b]">
+                  Đang mở cổng vương quốc...
+                </p>
+              </div>
             </div>
           </div>
         ) : bootError && !kingdomState ? (
-          <div className="mx-auto max-w-md px-4 py-16 text-center">
-            <div className="rounded-xl border border-slate-700/90 bg-[#151c2c] p-6">
-              <h2 className="text-base font-bold text-slate-100">
+          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#6ab7f2] via-[#b7e2fa] to-[#63a355] px-4">
+            <div className="rpg-parchment w-full max-w-md rounded-2xl p-6 text-center">
+              <BrassCornerPins />
+              <h2 className="text-lg font-extrabold text-[#2d190b]">
                 Không thể kết nối máy chủ
               </h2>
-              <p className="mt-1.5 text-sm text-slate-400">{bootError}</p>
+              <p className="mt-1.5 text-sm font-semibold text-[#6b4c30]">
+                {bootError}
+              </p>
               <button
                 type="button"
                 onClick={() => {
                   setBootLoading(true);
                   fetchKingdomState();
                 }}
-                className="mt-4 inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
+                className="rpg-btn-gold mt-5 inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl px-5 text-sm font-extrabold"
               >
-                <RotateCcw className="h-4 w-4" strokeWidth={2} />
+                <RotateCcw className="h-4 w-4" strokeWidth={2.2} />
                 <span>Thử lại</span>
               </button>
             </div>

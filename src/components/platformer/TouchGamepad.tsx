@@ -71,8 +71,8 @@ export function TouchGamepad({
       } pointer-events-none w-full items-center justify-between gap-2 px-3 py-2.5 select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Left: Minimal translucent circular left/right D-pad */}
-      <div className="pointer-events-auto flex items-center gap-2">
+      {/* Left: Tactile Carved-Oak Left/Right D-pad */}
+      <div className="pointer-events-auto flex items-center gap-2.5">
         <button
           type="button"
           disabled={disabled}
@@ -87,13 +87,11 @@ export function TouchGamepad({
           onPointerLeave={() => {
             if (leftActive) setLeft(false);
           }}
-          className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-colors select-none ${
-            leftActive
-              ? 'border-amber-400 bg-amber-500 text-slate-950'
-              : 'border-slate-700/80 bg-slate-900/75 text-slate-200'
+          className={`flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl select-none ${
+            leftActive ? 'rpg-btn-gold translate-y-0.5' : 'rpg-btn-wood'
           } disabled:opacity-40`}
         >
-          <ChevronLeft className="h-5 w-5" strokeWidth={2} />
+          <ChevronLeft className="h-6 w-6" strokeWidth={2.5} />
         </button>
 
         <button
@@ -110,18 +108,16 @@ export function TouchGamepad({
           onPointerLeave={() => {
             if (rightActive) setRight(false);
           }}
-          className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-colors select-none ${
-            rightActive
-              ? 'border-amber-400 bg-amber-500 text-slate-950'
-              : 'border-slate-700/80 bg-slate-900/75 text-slate-200'
+          className={`flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl select-none ${
+            rightActive ? 'rpg-btn-gold translate-y-0.5' : 'rpg-btn-wood'
           } disabled:opacity-40`}
         >
-          <ChevronRight className="h-5 w-5" strokeWidth={2} />
+          <ChevronRight className="h-6 w-6" strokeWidth={2.5} />
         </button>
       </div>
 
-      {/* Right: Optional contextual interact + minimal circular Jump */}
-      <div className="pointer-events-auto flex items-center gap-2">
+      {/* Right: Optional Emerald Interact + Carved-Oak Jump */}
+      <div className="pointer-events-auto flex items-center gap-2.5">
         {interactLabel && onInteract && (
           <button
             type="button"
@@ -131,9 +127,11 @@ export function TouchGamepad({
               e.preventDefault();
               if (!disabled) onInteract();
             }}
-            className="flex h-10 cursor-pointer items-center justify-center rounded-full bg-amber-500 px-3.5 text-xs font-bold text-slate-950 shadow-md transition-colors select-none active:bg-amber-400 disabled:opacity-40"
+            className="rpg-btn-emerald flex h-11 cursor-pointer items-center justify-center rounded-xl px-3.5 text-xs font-extrabold select-none disabled:opacity-40"
           >
-            <span>{interactLabel.replace(/[^\p{L}\p{N}\s[\]/:-]+/gu, '').trim()}</span>
+            <span>
+              {interactLabel.replace(/[^\p{L}\p{N}\s[\]/:-]+/gu, '').trim()}
+            </span>
           </button>
         )}
 
@@ -151,13 +149,11 @@ export function TouchGamepad({
           onPointerLeave={() => {
             if (jumpActive) setJump(false);
           }}
-          className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-colors select-none ${
-            jumpActive
-              ? 'border-amber-400 bg-amber-500 text-slate-950'
-              : 'border-slate-700/80 bg-slate-900/75 text-slate-200'
+          className={`flex h-12 w-12 cursor-pointer items-center justify-center rounded-2xl select-none ${
+            jumpActive ? 'rpg-btn-gold translate-y-0.5' : 'rpg-btn-wood'
           } disabled:opacity-40`}
         >
-          <ChevronUp className="h-5 w-5" strokeWidth={2} />
+          <ChevronUp className="h-6 w-6" strokeWidth={2.5} />
         </button>
       </div>
     </div>

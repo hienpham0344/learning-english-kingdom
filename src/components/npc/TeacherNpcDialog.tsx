@@ -1,10 +1,11 @@
 'use client';
 
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { X } from 'lucide-react';
+import { Compass, Swords, Trophy, X } from 'lucide-react';
 import { DEFAULT_NPC_NAME, NPC_TEACHER_SPRITE } from '@/lib/constants';
 import { playClick } from '@/lib/sound-8bit';
+import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 
 export const TUTORIAL_STORAGE_KEY = 'pt_seen_tutorial';
 
@@ -30,6 +31,39 @@ export function markTutorialSeen(): void {
   }
 }
 
+function TeacherPortrait({
+  npcSpriteUrl,
+  npcName,
+  className,
+}: {
+  npcSpriteUrl?: string;
+  npcName: string;
+  className?: string;
+}) {
+  const [actorFailed, setActorFailed] = useState(false);
+
+  useEffect(() => {
+    setActorFailed(false);
+  }, [npcSpriteUrl]);
+
+  const useWorldTeacher =
+    (!npcSpriteUrl || npcSpriteUrl === NPC_TEACHER_SPRITE) && !actorFailed;
+  const src = useWorldTeacher
+    ? '/world/actors/teacher.png'
+    : npcSpriteUrl || NPC_TEACHER_SPRITE;
+
+  return (
+    <img
+      src={src}
+      onError={() => {
+        if (!actorFailed) setActorFailed(true);
+      }}
+      alt={npcName}
+      className={className}
+    />
+  );
+}
+
 interface NpcSpeechBoxProps {
   npcName?: string;
   npcSpriteUrl?: string;
@@ -46,16 +80,18 @@ export function NpcSpeechBox({
 }: NpcSpeechBoxProps) {
   return (
     <div
-      className={`flex items-start gap-3 rounded-lg border border-slate-700/80 bg-slate-900/80 p-3.5 ${className}`}
+      className={`flex items-start gap-3 rounded-xl border-2 border-[#d4b483] bg-[#fffaf0] p-3.5 text-[#2d190b] shadow-[inset_0_1px_0_#ffffff,0_3px_0_#b59668] ${className}`}
     >
-      <img
-        src={npcSpriteUrl || NPC_TEACHER_SPRITE}
-        alt={npcName}
-        className="pixel-art h-9 w-9 shrink-0 rounded-md bg-slate-800 p-0.5 object-contain"
-      />
+      <div className="flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#854d0e] bg-gradient-to-b from-[#fef3c7] to-[#fde68a] p-1 shadow-[0_2px_0_#713f12]">
+        <TeacherPortrait
+          npcSpriteUrl={npcSpriteUrl}
+          npcName={npcName}
+          className="pixel-art h-full w-full object-contain"
+        />
+      </div>
       <div className="min-w-0 flex-1 text-left">
-        <p className="text-xs font-semibold text-amber-400">{npcName}</p>
-        <div className="mt-0.5 text-sm leading-relaxed text-slate-200">
+        <p className="text-xs font-extrabold text-[#9a3412]">{npcName}</p>
+        <div className="mt-0.5 text-sm leading-relaxed font-semibold text-[#3d2310]">
           {children}
         </div>
       </div>
@@ -105,27 +141,31 @@ export function TeacherNpcDialog({
       aria-modal="true"
       aria-labelledby="npc-tutorial-title"
       onClick={handleFinish}
-      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-slate-950/75 p-4 backdrop-blur-xs"
+      className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-[#1a0f07]/70 p-4 backdrop-blur-xs"
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="max-h-[90dvh] w-full max-w-md overflow-y-auto rounded-xl border border-slate-700/90 bg-[#141b2b] p-5 shadow-2xl"
+        className="animate-scroll-rise flex max-h-[90dvh] w-full max-w-md flex-col"
       >
-        <div className="flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <img
-              src={npcSpriteUrl || NPC_TEACHER_SPRITE}
-              alt={npcName}
-              className="pixel-art h-9 w-9 shrink-0 rounded-lg bg-slate-800 p-0.5 object-contain"
-            />
-            <div>
+        {/* Carved Walnut-Oak Header Banner */}
+        <div className="rpg-wood relative z-20 mx-auto -mb-3 flex w-[92%] items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
+          <BrassCornerPins />
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#eab308] bg-gradient-to-b from-[#fef3c7] to-[#fde68a] p-0.5 shadow-inner">
+              <TeacherPortrait
+                npcSpriteUrl={npcSpriteUrl}
+                npcName={npcName}
+                className="pixel-art h-full w-full object-contain"
+              />
+            </div>
+            <div className="min-w-0">
               <h2
                 id="npc-tutorial-title"
-                className="text-base font-bold text-slate-50"
+                className="truncate text-base font-extrabold text-[#fffbeb]"
               >
-                Luật chơi nhanh
+                Cẩm nang hiệp sĩ
               </h2>
-              <p className="text-xs text-slate-400">
+              <p className="truncate text-xs font-bold text-[#fcd34d]">
                 {playerName
                   ? `${npcName} chào ${playerName}`
                   : `Hướng dẫn từ ${npcName}`}
@@ -140,50 +180,79 @@ export function TeacherNpcDialog({
               handleFinish();
             }}
             aria-label="Đóng"
-            className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800 hover:text-white"
+            className="rpg-btn-wood inline-flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl"
           >
-            <X className="h-4 w-4" strokeWidth={2} />
+            <X className="h-4 w-4 text-[#fdf3df]" strokeWidth={2.4} />
           </button>
         </div>
 
-        <div className="mt-4 space-y-3 text-sm leading-relaxed text-slate-300">
-          <div>
-            <p className="font-semibold text-slate-100">1. Di chuyển trong làng</p>
-            <p className="mt-0.5 text-slate-400">
-              Dùng phím A/D hoặc Mũi tên để chạy, Space để nhảy và E để vào cổng
-              màn chơi.
-            </p>
+        {/* Warm Cream Adventure Parchment Body */}
+        <div className="rpg-parchment overflow-y-auto rounded-2xl px-5 pt-6 pb-5 text-[#2d190b]">
+          <BrassCornerPins />
+
+          <div className="space-y-2.5 text-sm leading-relaxed">
+            <div className="flex items-start gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-3">
+              <Compass
+                className="mt-0.5 h-5 w-5 shrink-0 text-[#b45309]"
+                strokeWidth={2.3}
+              />
+              <div>
+                <p className="font-extrabold text-[#2d190b]">
+                  1. Khám phá ngôi làng
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed font-semibold text-[#5a3d24] sm:text-sm">
+                  Dùng phím A/D hoặc Mũi tên để chạy, Space để nhảy và phím E
+                  (hoặc chạm cổng) để tiến vào từng ải.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-3">
+              <Swords
+                className="mt-0.5 h-5 w-5 shrink-0 text-[#059669]"
+                strokeWidth={2.3}
+              />
+              <div>
+                <p className="font-extrabold text-[#2d190b]">
+                  2. Giao chiến quái vật
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed font-semibold text-[#5a3d24] sm:text-sm">
+                  Trả lời đúng câu hỏi Tiếng Anh 6 (trắc nghiệm, ghép chữ, xếp
+                  câu) để tung kiếm. Mỗi ải có 5 tim và Cô Giáo AI luôn sẵn sàng
+                  gợi ý khi em làm sai.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex items-start gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-3">
+              <Trophy
+                className="mt-0.5 h-5 w-5 shrink-0 text-[#d97706]"
+                strokeWidth={2.3}
+              />
+              <div>
+                <p className="font-extrabold text-[#2d190b]">
+                  3. Kỷ lục & Bảng vàng Phong Thần
+                </p>
+                <p className="mt-0.5 text-xs leading-relaxed font-semibold text-[#5a3d24] sm:text-sm">
+                  Vương quốc lưu kỷ lục cao nhất ở mỗi ải. Em có thể luyện lại
+                  bất cứ lúc nào để vươn lên ngôi Quốc Vương!
+                </p>
+              </div>
+            </div>
           </div>
 
-          <div>
-            <p className="font-semibold text-slate-100">2. Chiến đấu quái vật</p>
-            <p className="mt-0.5 text-slate-400">
-              Trả lời đúng câu hỏi Tiếng Anh 6 (trắc nghiệm, ghép chữ, sắp xếp
-              câu) để tung đòn. Mỗi màn có 5 tim; câu sai sẽ có giải thích từ Cô
-              Giáo AI.
-            </p>
+          <div className="mt-4 flex justify-end">
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                handleFinish();
+              }}
+              className="rpg-btn-emerald h-10 cursor-pointer rounded-xl px-5 text-sm font-extrabold"
+            >
+              Đã hiểu, lên đường!
+            </button>
           </div>
-
-          <div>
-            <p className="font-semibold text-slate-100">3. Kỷ lục & Bảng xếp hạng</p>
-            <p className="mt-0.5 text-slate-400">
-              Hệ thống lưu điểm cao nhất ở từng màn. Em có thể chơi lại bất cứ
-              lúc nào để nâng kỷ lục.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-5 flex justify-end">
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              handleFinish();
-            }}
-            className="h-9 cursor-pointer rounded-lg bg-amber-500 px-4 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-          >
-            Đã hiểu
-          </button>
         </div>
       </div>
     </div>,

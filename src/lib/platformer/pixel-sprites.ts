@@ -1,5 +1,6 @@
 import type { CanvasContext } from './sprite-cache';
 import { stamp, type Matrix } from './sprite-cache';
+import { getActorImage, getFlashSilhouette, getMonsterImage } from './world-assets';
 
 const classes = [
   ['#263987', '#3066cc', '#57adff', '#83f6ff'],
@@ -60,8 +61,104 @@ const tools = [
 ];
 
 export type Pose = 'idle' | 'run' | 'jump' | 'fall' | 'attack' | 'hurt';
-export function knight(ctx: CanvasContext, avatarId: string, x: number, foot: number,
-  time: number, pose: Pose, facing: number, flash = false, teacher = false): void {
+
+function drawDustTrail(ctx: CanvasContext, x: number, foot: number, time: number, facing: number, air: boolean) {
+  ctx.save();
+  for (let i = 0; i < 3; i++) {
+    const phase = (time * (air ? 4.5 : 6.5) + i * 0.33) % 1;
+    const size = Math.max(2, Math.round((1 - phase) * (air ? 5 : 6)));
+    const dx = -facing * (12 + phase * 24 + i * 5);
+    const dy = air ? -8 + phase * 14 + i * 3 : -2 - Math.sin(phase * Math.PI) * 8;
+    ctx.globalAlpha = (1 - phase) * (air ? 0.36 : 0.45);
+    ctx.fillStyle = air ? '#fff6cf' : '#e8d7b4';
+    ctx.fillRect(Math.round(x + dx - size / 2), Math.round(foot + dy - size), size, size);
+  }
+  ctx.restore();
+}
+
+export function knight(
+  ctx: CanvasContext,
+  avatarId: string,
+  x: number,
+  foot: number,
+  time: number,
+  pose: Pose,
+  facing: number,
+  flash = false,
+  teacher = false,
+): void {
+  const img = getActorImage(avatarId, teacher);
+  if (img && typeof ctx.drawImage === 'function') {
+    const air = pose === 'jump' || pose === 'fall';
+    const run = pose === 'run';
+
+    if (run || air) {
+      drawDustTrail(ctx, x, foot, time, facing >= 0 ? 1 : -1, air);
+    }
+
+    const targetH = teacher ? 92 : 88;
+    const targetW = Math.max(32, Math.round(img.naturalWidth * (targetH / img.naturalHeight)));
+
+    let sx = 1;
+    let sy = 1;
+    let bob = 0;
+    let tilt = 0;
+
+    if (pose === 'run') {
+      const cycle = time * 13.5;
+      bob = Math.abs(Math.sin(cycle)) * 5.5;
+      sx = 1 + Math.cos(cycle * 2) * 0.045;
+      sy = 1 - Math.cos(cycle * 2) * 0.045;
+      tilt = 0.065 + Math.sin(cycle) * 0.038;
+    } else if (pose === 'jump') {
+      sx = 0.93;
+      sy = 1.08;
+      tilt = -0.055;
+    } else if (pose === 'fall') {
+      sx = 0.96;
+      sy = 1.04;
+      tilt = 0.05;
+    } else if (pose === 'attack') {
+      sx = 1.08;
+      sy = 0.92;
+      tilt = 0.10;
+    } else if (pose === 'hurt') {
+      sx = 1.06;
+      sy = 0.93;
+      tilt = -0.11;
+    } else {
+      // Smooth breathing idle
+      const breath = Math.sin(time * (teacher ? 2.6 : 3.4));
+      sx = 1 - breath * 0.015;
+      sy = 1 + breath * 0.022;
+      bob = Math.max(0, breath) * 1.2;
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(foot - bob));
+    // knight-1..6 face right (+1) natively; teacher.png faces left (+1 = facing left toward spawn)
+    const dir = facing < 0 ? -1 : 1;
+    ctx.scale(dir * sx, sy);
+    if (tilt !== 0 && typeof ctx.rotate === 'function') {
+      ctx.rotate(tilt);
+    }
+
+    const left = -Math.round(targetW / 2);
+    const top = -targetH;
+    ctx.drawImage(img, left, top, targetW, targetH);
+
+    if (flash) {
+      const sil = getFlashSilhouette(img);
+      if (sil) {
+        ctx.globalAlpha = 0.86;
+        ctx.drawImage(sil, left, top, targetW, targetH);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Headless / SSR / initial-load procedural fallback
   const id = teacher ? 6 : /^knight-[1-6]$/.test(avatarId) ? Number(avatarId.slice(-1)) - 1 : 0;
   const [s, m, l, a] = classes[id];
   const frame = Math.floor(time * (pose === 'run' ? 12 : 3)) % (pose === 'run' ? 4 : 2);
@@ -178,9 +275,85 @@ function appendages(id: string, paint: Matrix, frame: number) {
   }
 }
 
-export function monster(ctx: CanvasContext, spriteId: string, x: number, foot: number,
-  size: number, time: number, flash = false): void {
+export function monsterVisualHeight(size: number): number {
+  if (size >= 75) return 145; // Final stage bosses
+  if (size >= 52) return 106; // Stage minions
+  return Math.round(size * 1.85); // Title preview monsters
+}
+
+export function monster(
+  ctx: CanvasContext,
+  spriteId: string,
+  x: number,
+  foot: number,
+  size: number,
+  time: number,
+  flash = false,
+): void {
   const id = Object.hasOwn(beasts, spriteId) ? spriteId : 'chalk-golem';
+  const img = getMonsterImage(id);
+  if (img && typeof ctx.drawImage === 'function') {
+    const targetH = monsterVisualHeight(size);
+    const targetW = Math.max(36, Math.round(img.naturalWidth * (targetH / img.naturalHeight)));
+    const floating = id === 'present-continuous-wizard';
+    const jelly = id === 'friendly-slime';
+    const winged = id === 'royal-boss' || id === 'present-simple-dragon';
+
+    let hover = 0;
+    let sx = 1;
+    let sy = 1;
+    let tilt = 0;
+
+    if (floating) {
+      hover = 7 + Math.sin(time * 3.6) * 4.5;
+      tilt = Math.sin(time * 2.2) * 0.03;
+    } else if (jelly) {
+      const bounce = Math.sin(time * 5.2);
+      sx = 1 + bounce * 0.065;
+      sy = 1 - bounce * 0.065;
+      hover = Math.max(0, -bounce) * 3;
+    } else if (winged) {
+      const breath = Math.sin(time * 3.8);
+      sx = 1 - breath * 0.02;
+      sy = 1 + breath * 0.032;
+      hover = Math.max(0, breath) * 3;
+    } else {
+      const prowl = Math.sin(time * 4.4);
+      hover = Math.abs(prowl) * 2.5;
+      tilt = prowl * 0.025;
+      sx = 1 + Math.cos(time * 8.8) * 0.02;
+      sy = 1 - Math.cos(time * 8.8) * 0.02;
+    }
+
+    if (flash) {
+      sx *= 1.07;
+      sy *= 0.93;
+      tilt = 0.08;
+    }
+
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(foot - hover));
+    ctx.scale(sx, sy);
+    if (tilt !== 0 && typeof ctx.rotate === 'function') {
+      ctx.rotate(tilt);
+    }
+
+    const left = -Math.round(targetW / 2);
+    const top = -targetH;
+    ctx.drawImage(img, left, top, targetW, targetH);
+
+    if (flash) {
+      const sil = getFlashSilhouette(img);
+      if (sil) {
+        ctx.globalAlpha = 0.88;
+        ctx.drawImage(sil, left, top, targetW, targetH);
+      }
+    }
+    ctx.restore();
+    return;
+  }
+
+  // Headless / SSR / initial-load procedural fallback
   const rows = beasts[id];
   const frame = Math.floor(time * 5) % 4;
   const bob = [0, 1, 2, 1][frame];

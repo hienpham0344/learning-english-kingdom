@@ -2,7 +2,15 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { ArrowLeft, RotateCcw, Sparkles } from 'lucide-react';
+import {
+  Check,
+  Crown,
+  Flame,
+  RotateCcw,
+  Sparkles,
+  Swords,
+  Trophy,
+} from 'lucide-react';
 import {
   DEFAULT_NPC_NAME,
   NPC_TEACHER_SPRITE,
@@ -37,6 +45,7 @@ import type {
   StageSummary,
 } from '@/types/kingdom';
 import {
+  BrassCornerPins,
   PixelHearts,
   PixelStars,
   RoyalRankBadge,
@@ -985,193 +994,413 @@ export function SideScrollerLevel({
   const inCombat = engagedMonster !== null;
   const defeatedCount = defeatedMonsterIds.length;
   const totalCheckpoints = 4;
+  const teacherPortraitSrc =
+    !npcAvatarUrl || npcAvatarUrl === NPC_TEACHER_SPRITE
+      ? '/world/actors/teacher.png'
+      : npcAvatarUrl;
 
   return (
-    <section className="mx-auto w-full max-w-6xl px-3 py-3 sm:px-5 sm:py-4">
-      {/* Single slim, quiet status bar (h-10) right above the canvas */}
-      <div className="mb-2 flex h-10 items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#131a29] px-3">
-        {/* Left: Back to village + Stage Title */}
-        <div className="flex min-w-0 items-center gap-2.5">
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              stopSpeaking();
-              onExitToMap();
-            }}
-            className="inline-flex shrink-0 cursor-pointer items-center gap-1 text-xs font-medium text-slate-300 transition-colors hover:text-white sm:text-sm"
-          >
-            <ArrowLeft className="h-4 w-4" strokeWidth={2} />
-            <span>Về làng</span>
-          </button>
-
-          <span className="h-3.5 w-px shrink-0 bg-slate-800" aria-hidden="true" />
-
-          <span className="truncate text-xs font-semibold text-slate-100 sm:text-sm">
-            {stage.title}
-          </span>
-        </div>
-
-        {/* Center: Clean minimal progress dots */}
-        <div
-          aria-label={`Đã vượt ${defeatedCount} trên ${totalCheckpoints} chặng`}
-          className="hidden items-center gap-1.5 sm:flex"
-        >
-          {Array.from({ length: totalCheckpoints }, (_, idx) => {
-            const cleared = idx < defeatedCount;
-            const current = idx === defeatedCount && runStatus === 'playing';
-            return (
-              <span
-                key={idx}
-                className={`h-2 rounded-full transition-all ${
-                  cleared
-                    ? 'w-2 bg-emerald-400'
-                    : current
-                      ? 'w-4 bg-amber-400'
-                      : 'w-2 bg-slate-700'
-                }`}
-              />
-            );
-          })}
-        </div>
-
-        {/* Right: 5 SVG Hearts + Score (+ Combo xN only when combo >= 2) */}
-        <div className="flex shrink-0 items-center gap-3">
-          {combo >= 2 && (
-            <span className="text-xs font-semibold text-amber-400 tabular-nums">
-              Combo x{combo}
-            </span>
-          )}
-
+    <section className="relative h-dvh w-screen overflow-hidden bg-[#2b1a0e]">
+      {/* Top-Center Floating Compact Carved-Wood Level Progress Plaque */}
+      <div className="pointer-events-none fixed top-14 left-1/2 z-30 flex max-w-[96vw] -translate-x-1/2 items-center justify-center md:top-3.5">
+        <div className="rpg-wood-slim pointer-events-auto flex flex-wrap items-center justify-center gap-2 rounded-2xl px-3 py-1.5 sm:gap-3 sm:px-4">
+          {/* 5 Glossy Crimson Hearts */}
           <PixelHearts
             heartsLeft={heartsLeft}
             maxHearts={MAX_HEARTS}
             shaking={heartsShaking}
           />
 
-          <span className="text-xs font-semibold text-slate-200 tabular-nums sm:text-sm">
-            {visualRunScore.toLocaleString('vi-VN')} đ
+          <span
+            className="h-4 w-px shrink-0 bg-[#c99668]/40"
+            aria-hidden="true"
+          />
+
+          {/* Stage Progress Gems: 1 — 2 — 3 — Boss */}
+          <div
+            aria-label={`Đã vượt ${defeatedCount} trên ${totalCheckpoints} chặng`}
+            className="flex items-center gap-1"
+          >
+            {Array.from({ length: totalCheckpoints }, (_, idx) => {
+              const isBossGem = idx === totalCheckpoints - 1;
+              const cleared = idx < defeatedCount;
+              const current = idx === defeatedCount && runStatus === 'playing';
+              return (
+                <React.Fragment key={idx}>
+                  {idx > 0 && (
+                    <span
+                      aria-hidden="true"
+                      className={`h-0.5 w-2 rounded-full sm:w-3 ${
+                        idx <= defeatedCount
+                          ? 'bg-[#34d399]'
+                          : 'bg-[#3b2113]'
+                      }`}
+                    />
+                  )}
+                  <span
+                    className={`inline-flex h-6 items-center justify-center gap-1 rounded-lg border text-[11px] font-extrabold transition-all select-none ${
+                      isBossGem ? 'px-2' : 'w-6'
+                    } ${
+                      cleared
+                        ? 'border-[#064e3b] bg-gradient-to-b from-[#34d399] to-[#059669] text-white shadow-[0_2px_0_#064e3b]'
+                        : current
+                          ? 'scale-105 border-[#78350f] bg-gradient-to-b from-[#fde047] to-[#d97706] text-[#2d1604] shadow-[0_2px_0_#78350f] [text-shadow:none]'
+                          : 'border-[#241106] bg-[#3b2113] text-[#d6b388]'
+                    }`}
+                  >
+                    {cleared ? (
+                      <Check className="h-3.5 w-3.5" strokeWidth={2.8} />
+                    ) : isBossGem ? (
+                      <>
+                        <Crown className="h-3 w-3" strokeWidth={2.4} />
+                        <span>Boss</span>
+                      </>
+                    ) : (
+                      idx + 1
+                    )}
+                  </span>
+                </React.Fragment>
+              );
+            })}
+          </div>
+
+          <span
+            className="hidden h-4 w-px shrink-0 bg-[#c99668]/40 sm:inline-block"
+            aria-hidden="true"
+          />
+
+          <span className="hidden text-xs font-extrabold text-[#fef08a] tabular-nums sm:inline">
+            +{visualRunScore.toLocaleString('vi-VN')} đ
           </span>
+
+          {/* Combo xN Flame Badge */}
+          {combo >= 2 && (
+            <span className="inline-flex items-center gap-1 rounded-xl border border-[#7c2d12] bg-gradient-to-b from-[#fde047] via-[#f97316] to-[#ea580c] px-2 py-0.5 text-xs font-extrabold text-white shadow-[0_2px_0_#7c2d12] tabular-nums">
+              <Flame
+                className="h-3.5 w-3.5 shrink-0 fill-yellow-200 text-yellow-100"
+                strokeWidth={2.2}
+              />
+              <span>Combo x{combo}</span>
+            </span>
+          )}
         </div>
       </div>
 
-      {/* Loading / Error / Level Canvas */}
+      {/* Loading / Error / Full-Bleed 100vw x 100dvh 2D Level World */}
       {runStatus === 'loading' ? (
-        <div className="flex h-[320px] items-center justify-center rounded-xl border border-slate-800 bg-[#141b2b] p-6 text-center">
-          <p className="text-sm font-medium text-slate-300">
-            Đang tải màn chơi {stage.title}...
-          </p>
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#559ce0] via-[#a3d5f5] to-[#56944b] p-4">
+          <div className="rpg-parchment rounded-2xl px-6 py-5 text-center">
+            <BrassCornerPins />
+            <p className="text-xs font-extrabold tracking-wider text-[#9a3412] uppercase">
+              Chuẩn bị vào ải
+            </p>
+            <p className="mt-1 text-base font-extrabold text-[#2d190b]">
+              Đang tải {stage.title}...
+            </p>
+          </div>
         </div>
       ) : runStatus === 'error' ? (
-        <div className="mx-auto max-w-md rounded-xl border border-slate-700/90 bg-[#141b2b] p-6 text-center">
-          <h3 className="text-base font-bold text-slate-100">
-            Không thể tải màn chơi
-          </h3>
-          <p className="mt-1.5 text-sm text-slate-400">{loadError}</p>
-          <div className="mt-4 flex justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={() => loadStageQuestions()}
-              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-4 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-            >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
-              <span>Thử lại</span>
-            </button>
-            <button
-              type="button"
-              onClick={onExitToMap}
-              className="h-9 cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-4 text-xs font-medium text-slate-200 transition-colors hover:bg-slate-700"
-            >
-              Về làng
-            </button>
+        <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#559ce0] via-[#a3d5f5] to-[#56944b] p-4">
+          <div className="rpg-parchment w-full max-w-md rounded-2xl p-6 text-center">
+            <BrassCornerPins />
+            <h3 className="text-lg font-extrabold text-[#2d190b]">
+              Không thể tải màn chơi
+            </h3>
+            <p className="mt-1.5 text-sm font-semibold text-[#6b4c30]">
+              {loadError}
+            </p>
+            <div className="mt-5 flex justify-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => loadStageQuestions()}
+                className="rpg-btn-gold inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-xs font-extrabold sm:text-sm"
+              >
+                <RotateCcw className="h-4 w-4" strokeWidth={2.3} />
+                <span>Thử lại</span>
+              </button>
+              <button
+                type="button"
+                onClick={onExitToMap}
+                className="rpg-btn-wood h-10 cursor-pointer rounded-xl px-4 text-xs font-extrabold sm:text-sm"
+              >
+                Về làng
+              </button>
+            </div>
           </div>
         </div>
       ) : (
-        <>
-          {/* Live 2D Side-Scrolling Stage / 240px Duel Canvas */}
-          <div
-            ref={viewportRef}
-            className={`relative w-full overflow-hidden rounded-xl border border-slate-800 bg-[#0d121d] transition-[height] duration-200 ${
-              inCombat ? 'h-[240px]' : 'h-[460px] sm:h-[520px]'
-            }`}
-          >
-            <canvas
-              ref={canvasRef}
-              className="pixel-art block h-full w-full"
-            />
+        <div
+          ref={viewportRef}
+          className="absolute inset-0 h-full w-full overflow-hidden"
+        >
+          {/* CRITICAL: Full-bleed 100vw x 100dvh 2D Canvas AT ALL TIMES (never shrinks to 240px!) */}
+          <canvas
+            ref={canvasRef}
+            className="pixel-art absolute inset-0 block h-full w-full"
+          />
 
-            {/* Tiny clean corner pill in Monster Combat Mode */}
-            {engagedMonster && (
-              <div className="pointer-events-none absolute top-2.5 left-2.5 z-20 rounded-md border border-slate-700/80 bg-slate-900/85 px-2.5 py-1 text-xs font-medium text-slate-200 backdrop-blur-sm">
-                Quái vật: {engagedMonster.name} · Còn{' '}
-                {Math.max(0, engagedMonster.currentHp)}/
-                {Math.max(1, engagedMonster.maxHp)} câu
-              </div>
-            )}
+          {/* Gate Open Toast Plaque */}
+          {!inCombat && gateOpenBanner && runStatus === 'playing' && (
+            <div className="rpg-parchment pointer-events-none absolute top-28 left-1/2 z-20 -translate-x-1/2 rounded-2xl px-4 py-2 text-xs font-extrabold text-[#065f46] md:top-16 sm:text-sm">
+              {gateOpenBanner}
+            </div>
+          )}
 
-            {/* Calm minimal toast when gate opens */}
-            {!inCombat && gateOpenBanner && runStatus === 'playing' && (
-              <div className="pointer-events-none absolute top-3 left-1/2 z-20 -translate-x-1/2 rounded-lg border border-slate-700 bg-slate-900/90 px-3.5 py-1.5 text-xs font-medium text-emerald-300 shadow-lg backdrop-blur-sm">
-                {gateOpenBanner}
-              </div>
-            )}
+          {/* Subtle Desktop Controls Pill during platforming exploration */}
+          {!inCombat && runStatus === 'playing' && (
+            <div className="rpg-wood-slim pointer-events-none absolute bottom-3 left-3 z-20 hidden items-center gap-2 rounded-2xl px-3.5 py-1.5 text-xs font-bold text-[#fdf3df] md:flex">
+              <span>{stage.title}</span>
+              <span className="text-[#c99668]" aria-hidden="true">
+                ·
+              </span>
+              <span className="text-[#f5dec0]">
+                A/D: Di chuyển · Space: Nhảy · Chạm quái vật để giao chiến
+              </span>
+            </div>
+          )}
 
-            {/* Mobile TouchGamepad during platformer exploration (md:hidden) */}
-            {!inCombat && runStatus === 'playing' && (
-              <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
-                <TouchGamepad
-                  disabled={isModalOpen}
-                  onLeftChange={handleLeftChange}
-                  onRightChange={handleRightChange}
-                  onJumpPress={handleJumpPress}
-                  onJumpRelease={handleJumpRelease}
-                />
-              </div>
-            )}
+          {/* Mobile TouchGamepad during platformer exploration (md:hidden) */}
+          {!inCombat && runStatus === 'playing' && (
+            <div className="pointer-events-none absolute inset-x-0 bottom-0 z-20">
+              <TouchGamepad
+                disabled={isModalOpen}
+                onLeftChange={handleLeftChange}
+                onRightChange={handleRightChange}
+                onJumpPress={handleJumpPress}
+                onJumpRelease={handleJumpRelease}
+              />
+            </div>
+          )}
 
-            {/* Submitting Final Result Overlay */}
-            {runStatus === 'submitting_result' && (
-              <div className="absolute inset-0 z-30 flex items-center justify-center bg-slate-950/75 p-4 text-center backdrop-blur-xs">
-                <div className="rounded-xl border border-slate-700/90 bg-[#141b2b] px-5 py-3.5 text-sm font-medium text-slate-200">
-                  Đang lưu kết quả...
+          {/* Floating Warm Parchment Combat Scroll anchored near bottom of full-screen duel */}
+          {engagedMonster &&
+            currentQuestion &&
+            runStatus === 'playing' &&
+            combatPhase !== 'defeat_anim' && (
+              <div className="animate-scroll-rise absolute inset-x-2.5 bottom-2.5 z-30 mx-auto max-w-2xl sm:inset-x-4 sm:bottom-3.5">
+                {/* Slim Carved-Wood Header Tab showing Monster Name & Remaining HP Bar */}
+                <div className="rpg-wood-slim relative z-20 mx-auto -mb-2.5 flex w-[95%] flex-wrap items-center justify-between gap-2 rounded-t-2xl px-3.5 pt-2 pb-4 sm:px-4">
+                  <div className="flex min-w-0 items-center gap-2">
+                    <Swords
+                      className="h-4 w-4 shrink-0 text-[#fcd34d]"
+                      strokeWidth={2.3}
+                    />
+                    <span className="truncate text-xs font-extrabold text-[#fffbeb] sm:text-sm">
+                      {engagedMonster.name}
+                    </span>
+                  </div>
+
+                  <div className="flex shrink-0 items-center gap-2">
+                    <div
+                      aria-label={`Máu quái vật còn ${Math.max(0, engagedMonster.currentHp)} trên ${Math.max(1, engagedMonster.maxHp)}`}
+                      className="h-3 w-24 overflow-hidden rounded-full border-2 border-[#241106] bg-[#2a1508] p-0.5 shadow-inner sm:w-32"
+                    >
+                      <div
+                        className="h-full rounded-full bg-gradient-to-r from-[#be123c] via-[#f43f5e] to-[#fb7185] transition-all duration-300"
+                        style={{
+                          width: `${Math.max(
+                            0,
+                            Math.min(
+                              100,
+                              (Math.max(0, engagedMonster.currentHp) /
+                                Math.max(1, engagedMonster.maxHp)) *
+                                100,
+                            ),
+                          )}%`,
+                        }}
+                      />
+                    </div>
+                    <span className="text-xs font-extrabold text-[#fde68a] tabular-nums">
+                      {Math.max(0, engagedMonster.currentHp)}/
+                      {Math.max(1, engagedMonster.maxHp)} HP
+                    </span>
+                  </div>
+                </div>
+
+                {/* Warm Cream Adventure Parchment Combat Body */}
+                <div className="rpg-parchment relative z-30 max-h-[48dvh] overflow-y-auto rounded-2xl p-3.5 text-[#2d190b] sm:p-5">
+                  <BrassCornerPins />
+
+                  {combatPhase === 'celebrating_hit' && (
+                    <div className="py-3 text-center">
+                      <p className="text-lg font-extrabold text-[#065f46]">
+                        Đòn kiếm chính xác! -{currentQuestion.points} HP
+                      </p>
+                      {combo >= 2 && (
+                        <p className="mt-1 text-xs font-extrabold text-[#b45309]">
+                          Chuỗi đúng liên tiếp x{combo}
+                        </p>
+                      )}
+                    </div>
+                  )}
+
+                  {combatPhase === 'question' &&
+                    (currentQuestion.questionType === 'multiple_choice' ? (
+                      <MultipleChoiceCard
+                        key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
+                        question={currentQuestion}
+                        locked={isModalOpen}
+                        onSubmitAnswer={(raw, idx) =>
+                          handleAnswerSubmit(raw, idx)
+                        }
+                      />
+                    ) : currentQuestion.questionType === 'fill_blank' ? (
+                      <LetterTilesCard
+                        key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
+                        question={currentQuestion}
+                        locked={isModalOpen}
+                        onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
+                      />
+                    ) : (
+                      <WordOrderCard
+                        key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
+                        question={currentQuestion}
+                        locked={isModalOpen}
+                        onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
+                      />
+                    ))}
+
+                  {combatPhase === 'feedback_wrong' && (
+                    <div className="rounded-xl border-2 border-[#d4b483] bg-[#fffaf0] p-3.5 shadow-[inset_0_1px_0_#ffffff]">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="inline-flex items-center rounded-lg border border-[#059669]/50 bg-[#ecfdf5] px-2.5 py-1 text-xs font-extrabold text-[#065f46] sm:text-sm">
+                          Đáp án đúng: {currentQuestion.correctAnswer}
+                        </span>
+                        <span className="text-xs font-bold text-[#9f1239]">
+                          Em đã chọn: {lastWrongAnswer}
+                        </span>
+                      </div>
+
+                      {currentQuestion.explanationVi && (
+                        <div className="mt-2.5 flex items-start gap-2.5">
+                          <img
+                            src={teacherPortraitSrc}
+                            onError={(e) => {
+                              const img = e.currentTarget;
+                              if (
+                                !img.src.endsWith(
+                                  npcAvatarUrl || NPC_TEACHER_SPRITE,
+                                )
+                              ) {
+                                img.src = npcAvatarUrl || NPC_TEACHER_SPRITE;
+                              }
+                            }}
+                            alt={npcName}
+                            className="pixel-art h-9 w-9 shrink-0 rounded-lg border border-[#854d0e] bg-[#fef3c7] p-0.5 object-contain"
+                          />
+                          <p className="text-sm leading-relaxed font-semibold text-[#3d2310]">
+                            <span className="font-extrabold text-[#9a3412]">
+                              {npcName}:
+                            </span>{' '}
+                            {currentQuestion.explanationVi}
+                          </p>
+                        </div>
+                      )}
+
+                      {aiReply && (
+                        <div className="mt-2.5 rounded-xl border border-[#e5c489] bg-[#fef9ec] p-3 text-sm leading-relaxed font-semibold text-[#3d2310]">
+                          {aiSourceLabel && (
+                            <p className="mb-1 text-xs font-extrabold text-[#b45309]">
+                              {aiSourceLabel}
+                            </p>
+                          )}
+                          <p className="whitespace-pre-line">{aiReply}</p>
+                        </div>
+                      )}
+
+                      {aiError && (
+                        <p className="mt-2 text-xs font-bold text-[#be123c]">
+                          {aiError}
+                        </p>
+                      )}
+
+                      <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2.5">
+                        <button
+                          type="button"
+                          disabled={aiLoading || Boolean(aiReply)}
+                          onClick={handleAskTeacherAi}
+                          className="rpg-btn-gold inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-50"
+                        >
+                          <Sparkles className="h-3.5 w-3.5" strokeWidth={2.3} />
+                          <span>
+                            {aiLoading
+                              ? 'Đang hỏi Cô Giáo AI...'
+                              : aiReply
+                                ? 'Đã có gợi ý AI'
+                                : 'Hỏi Cô Giáo AI'}
+                          </span>
+                        </button>
+
+                        <button
+                          type="button"
+                          onClick={handleContinueAfterWrong}
+                          className="rpg-btn-emerald h-9 cursor-pointer rounded-xl px-4 text-xs font-extrabold"
+                        >
+                          Tiếp tục
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             )}
 
-            {/* Stage Clear Victory Overlay */}
-            {runStatus === 'victory' && victoryResult && (
-              <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-xs">
-                <div className="w-full max-w-md rounded-xl border border-slate-700/90 bg-[#141b2b] p-6 text-center shadow-2xl">
-                  {victoryResult.isNewRecord && (
-                    <p className="text-xs font-semibold text-amber-400">
-                      Kỷ lục mới
-                    </p>
-                  )}
-                  <h2 className="mt-0.5 text-xl font-bold text-slate-50">
+          {/* Submitting Final Result Overlay */}
+          {runStatus === 'submitting_result' && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center bg-[#1c1008]/65 p-4 text-center backdrop-blur-xs">
+              <div className="rpg-parchment rounded-2xl px-6 py-4 text-sm font-extrabold text-[#2d190b]">
+                <BrassCornerPins />
+                Đang ghi chiến công vào sổ vàng...
+              </div>
+            </div>
+          )}
+
+          {/* Stage Clear Victory Royal Scroll Overlay */}
+          {runStatus === 'victory' && victoryResult && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#1c1008]/70 p-4 backdrop-blur-xs">
+              <div className="animate-scroll-rise w-full max-w-md">
+                <div className="rpg-wood relative z-20 mx-auto -mb-3 w-[90%] rounded-2xl px-4 py-2 text-center">
+                  <BrassCornerPins />
+                  <p className="text-[11px] font-extrabold tracking-wider text-[#fcd34d] uppercase">
+                    {victoryResult.isNewRecord
+                      ? 'Kỷ lục mới xuất sắc'
+                      : 'Chiến thắng vẻ vang'}
+                  </p>
+                  <h2 className="text-lg font-extrabold text-[#fffbeb] sm:text-xl">
                     Hoàn thành {stage.title}
                   </h2>
+                </div>
 
-                  <div className="mt-2.5 flex justify-center">
+                <div className="rpg-parchment-gold rounded-2xl px-5 pt-6 pb-5 text-center">
+                  <BrassCornerPins />
+
+                  <div className="flex justify-center">
                     <PixelStars stars={victoryResult.stars} size="lg" />
                   </div>
 
-                  <div className="mt-4 grid grid-cols-3 gap-2 rounded-lg border border-slate-800 bg-slate-900/70 p-3 text-center">
+                  <div className="rpg-parchment-well mt-4 grid grid-cols-3 gap-2 rounded-xl p-3 text-center">
                     <div>
-                      <p className="text-xs text-slate-400">Điểm màn</p>
-                      <p className="mt-0.5 text-base font-bold text-amber-400 tabular-nums">
+                      <p className="text-xs font-bold text-[#6b4c30]">
+                        Điểm màn
+                      </p>
+                      <p className="mt-0.5 text-base font-extrabold text-[#b45309] tabular-nums">
                         {victoryResult.runScore} đ
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Chính xác</p>
-                      <p className="mt-0.5 text-base font-bold text-slate-100 tabular-nums">
+                      <p className="text-xs font-bold text-[#6b4c30]">
+                        Chính xác
+                      </p>
+                      <p className="mt-0.5 text-base font-extrabold text-[#2d190b] tabular-nums">
                         {victoryResult.correctCount}/
                         {victoryResult.totalQuestions}
                       </p>
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400">Tổng điểm</p>
-                      <p className="mt-0.5 text-base font-bold text-slate-100 tabular-nums">
+                      <p className="text-xs font-bold text-[#6b4c30]">
+                        Tổng điểm
+                      </p>
+                      <p className="mt-0.5 text-base font-extrabold text-[#065f46] tabular-nums">
                         {victoryResult.totalScore} đ
                       </p>
                     </div>
@@ -1186,7 +1415,7 @@ export function SideScrollerLevel({
                   </div>
 
                   {syncError && pendingSyncParams && (
-                    <div className="mt-3 flex items-center justify-between gap-2 rounded-lg border border-slate-700 bg-slate-900 px-3 py-2 text-left text-xs text-rose-300">
+                    <div className="mt-3 flex items-center justify-between gap-2 rounded-xl border-2 border-[#be123c]/50 bg-[#fff1f2] px-3 py-2 text-left text-xs font-bold text-[#881337]">
                       <span>{syncError}</span>
                       <button
                         type="button"
@@ -1196,7 +1425,7 @@ export function SideScrollerLevel({
                             pendingSyncParams.isVictory,
                           )
                         }
-                        className="shrink-0 cursor-pointer rounded bg-amber-500 px-2.5 py-1 font-bold text-slate-950"
+                        className="rpg-btn-gold shrink-0 cursor-pointer rounded-lg px-2.5 py-1 font-extrabold"
                       >
                         Lưu lại
                       </button>
@@ -1207,184 +1436,78 @@ export function SideScrollerLevel({
                     <button
                       type="button"
                       onClick={onExitToMap}
-                      className="h-10 cursor-pointer rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
+                      className="rpg-btn-emerald h-10 cursor-pointer rounded-xl px-5 text-sm font-extrabold"
                     >
                       Về làng
                     </button>
                     <button
                       type="button"
                       onClick={() => initRunWithQuestions(questions)}
-                      className="h-10 cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-4 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700"
+                      className="rpg-btn-wood h-10 cursor-pointer rounded-xl px-4 text-sm font-extrabold"
                     >
                       Chơi lại
                     </button>
                     <button
                       type="button"
                       onClick={() => router.push('/leaderboard')}
-                      className="h-10 cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-4 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700"
+                      className="rpg-btn-gold inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-4 text-sm font-extrabold"
                     >
-                      Bảng xếp hạng
+                      <Trophy className="h-4 w-4" strokeWidth={2.3} />
+                      <span>Bảng vàng</span>
                     </button>
                   </div>
                 </div>
               </div>
-            )}
+            </div>
+          )}
 
-            {/* Defeat Overlay */}
-            {runStatus === 'defeat' && (
-              <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-slate-950/80 p-4 backdrop-blur-xs">
-                <div className="w-full max-w-md rounded-xl border border-slate-700/90 bg-[#141b2b] p-6 text-center shadow-2xl">
-                  <h2 className="text-xl font-bold text-slate-50">
+          {/* Defeat Scroll Overlay */}
+          {runStatus === 'defeat' && (
+            <div className="absolute inset-0 z-30 flex items-center justify-center overflow-y-auto bg-[#1c1008]/70 p-4 backdrop-blur-xs">
+              <div className="animate-scroll-rise w-full max-w-md">
+                <div className="rpg-wood relative z-20 mx-auto -mb-3 w-[88%] rounded-2xl px-4 py-2 text-center">
+                  <BrassCornerPins />
+                  <h2 className="text-lg font-extrabold text-[#fffbeb] sm:text-xl">
                     Hết lượt tim
                   </h2>
-                  <p className="mt-2 text-sm leading-relaxed text-slate-300">
-                    {player.displayName} đã ghi được{' '}
-                    <span className="font-semibold text-amber-400">
+                </div>
+
+                <div className="rpg-parchment rounded-2xl px-5 pt-6 pb-5 text-center">
+                  <BrassCornerPins />
+                  <p className="text-sm leading-relaxed font-semibold text-[#3d2310]">
+                    Hiệp sĩ{' '}
+                    <span className="font-extrabold text-[#2d190b]">
+                      {player.displayName}
+                    </span>{' '}
+                    đã ghi được{' '}
+                    <span className="font-extrabold text-[#b45309]">
                       {defeatResult?.runScore ?? visualRunScore} đ
                     </span>
-                    . Hãy thử lại màn chơi để vượt qua {stage.monsterName}.
+                    . Hãy rèn kiếm thử lại để đánh bại {stage.monsterName}!
                   </p>
 
                   <div className="mt-5 flex flex-wrap items-center justify-center gap-2.5">
                     <button
                       type="button"
                       onClick={() => initRunWithQuestions(questions)}
-                      className="inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
+                      className="rpg-btn-emerald inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-5 text-sm font-extrabold"
                     >
-                      <RotateCcw className="h-4 w-4" strokeWidth={2} />
+                      <RotateCcw className="h-4 w-4" strokeWidth={2.3} />
                       <span>Chơi lại</span>
                     </button>
                     <button
                       type="button"
                       onClick={onExitToMap}
-                      className="h-10 cursor-pointer rounded-lg border border-slate-700 bg-slate-800 px-4 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-700"
+                      className="rpg-btn-wood h-10 cursor-pointer rounded-xl px-4 text-sm font-extrabold"
                     >
                       Về làng
                     </button>
                   </div>
                 </div>
               </div>
-            )}
-          </div>
-
-          {/* Quiet desktop control hint during exploration */}
-          {!inCombat && runStatus === 'playing' && (
-            <p className="mt-2 hidden px-1 text-xs text-slate-400 md:block">
-              Di chuyển: A/D hoặc Phím mũi tên · Nhảy: Space · Chạm quái vật để
-              trả lời câu hỏi mở cổng
-            </p>
+            </div>
           )}
-
-          {/* ONE single clean flat combat card directly below the 240px duel canvas */}
-          {engagedMonster &&
-            currentQuestion &&
-            runStatus === 'playing' &&
-            combatPhase !== 'defeat_anim' && (
-              <div className="mt-3 rounded-xl border border-slate-700/90 bg-[#141b2b] p-4 sm:p-5">
-                {combatPhase === 'celebrating_hit' && (
-                  <div className="py-4 text-center">
-                    <p className="text-base font-bold text-emerald-400">
-                      Chính xác! -{currentQuestion.points} HP
-                    </p>
-                    {combo >= 2 && (
-                      <p className="mt-1 text-xs font-medium text-amber-400">
-                        Chuỗi đúng liên tiếp x{combo}
-                      </p>
-                    )}
-                  </div>
-                )}
-
-                {combatPhase === 'question' &&
-                  (currentQuestion.questionType === 'multiple_choice' ? (
-                    <MultipleChoiceCard
-                      key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                      question={currentQuestion}
-                      locked={isModalOpen}
-                      onSubmitAnswer={(raw, idx) =>
-                        handleAnswerSubmit(raw, idx)
-                      }
-                    />
-                  ) : currentQuestion.questionType === 'fill_blank' ? (
-                    <LetterTilesCard
-                      key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                      question={currentQuestion}
-                      locked={isModalOpen}
-                      onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
-                    />
-                  ) : (
-                    <WordOrderCard
-                      key={`${engagedMonster.id}-${currentQuestion.id}-${currentCursor}`}
-                      question={currentQuestion}
-                      locked={isModalOpen}
-                      onSubmitAnswer={(raw) => handleAnswerSubmit(raw)}
-                    />
-                  ))}
-
-                {combatPhase === 'feedback_wrong' && (
-                  <div className="rounded-lg border border-slate-700 bg-slate-900/90 p-3.5">
-                    <div className="flex flex-wrap items-baseline justify-between gap-2">
-                      <p className="text-sm font-semibold text-emerald-400">
-                        Đáp án đúng: {currentQuestion.correctAnswer}
-                      </p>
-                      <p className="text-xs text-slate-400">
-                        Đã chọn: {lastWrongAnswer}
-                      </p>
-                    </div>
-
-                    {currentQuestion.explanationVi && (
-                      <p className="mt-2 text-sm leading-relaxed text-slate-200">
-                        <span className="font-semibold text-amber-400">
-                          {npcName}:
-                        </span>{' '}
-                        {currentQuestion.explanationVi}
-                      </p>
-                    )}
-
-                    {aiReply && (
-                      <div className="mt-2.5 border-t border-slate-800 pt-2.5 text-sm leading-relaxed text-slate-300">
-                        {aiSourceLabel && (
-                          <p className="mb-1 text-xs font-semibold text-amber-400">
-                            {aiSourceLabel}
-                          </p>
-                        )}
-                        <p className="whitespace-pre-line">{aiReply}</p>
-                      </div>
-                    )}
-
-                    {aiError && (
-                      <p className="mt-2 text-xs text-rose-400">{aiError}</p>
-                    )}
-
-                    <div className="mt-3.5 flex flex-wrap items-center justify-end gap-2.5">
-                      <button
-                        type="button"
-                        disabled={aiLoading || Boolean(aiReply)}
-                        onClick={handleAskTeacherAi}
-                        className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 text-xs font-medium text-slate-200 transition-colors hover:border-slate-600 hover:bg-slate-700 disabled:cursor-not-allowed disabled:opacity-50"
-                      >
-                        <Sparkles className="h-3.5 w-3.5" strokeWidth={2} />
-                        <span>
-                          {aiLoading
-                            ? 'Đang hỏi Cô Giáo AI...'
-                            : aiReply
-                              ? 'Đã có gợi ý AI'
-                              : 'Hỏi Cô Giáo AI'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={handleContinueAfterWrong}
-                        className="h-9 cursor-pointer rounded-lg bg-amber-500 px-4 text-xs font-bold text-slate-950 transition-colors hover:bg-amber-400"
-                      >
-                        Tiếp tục
-                      </button>
-                    </div>
-                  </div>
-                )}
-              </div>
-            )}
-        </>
+        </div>
       )}
     </section>
   );

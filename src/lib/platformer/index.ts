@@ -8,3 +8,4 @@ export {
 } from './stage-world';
 export { renderStageWorld, renderVillageWorld, renderTitleBackgroundPreview } from './render';
 export { playJumpSfx, playDoubleJumpSfx, playCoinSfx, playPortalSfx, playGateOpenSfx } from './sfx';
+export { preloadWorldAssets } from './world-assets';

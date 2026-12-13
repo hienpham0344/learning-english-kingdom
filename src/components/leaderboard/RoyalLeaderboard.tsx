@@ -25,6 +25,7 @@ import {
   ROYAL_RANKS,
   getAvatarSpriteUrl,
 } from '@/lib/constants';
+import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 import { ClassroomQrModal } from '@/components/leaderboard/ClassroomQrModal';
 
 const POLL_INTERVAL_MS = 3000;
@@ -44,6 +45,41 @@ function formatTimeVi(isoOrDate?: string | null): string {
     minute: '2-digit',
     second: '2-digit',
   });
+}
+
+function KnightPortrait({
+  avatarId,
+  avatarUrl,
+  alt,
+  className,
+}: {
+  avatarId: string;
+  avatarUrl?: string;
+  alt: string;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [avatarId, avatarUrl]);
+
+  const fallback = avatarUrl || getAvatarSpriteUrl(avatarId);
+  const src =
+    !failed && /^knight-\d+$/.test(avatarId)
+      ? `/world/actors/${avatarId}.png`
+      : fallback;
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => {
+        if (!failed) setFailed(true);
+      }}
+      className={className}
+    />
+  );
 }
 
 export function RoyalLeaderboard() {
@@ -143,30 +179,46 @@ export function RoyalLeaderboard() {
   }, [entries, currentPlayerId]);
 
   return (
-    <div className="min-h-screen bg-[#0d121d] text-slate-100">
-      <header inert={isQrOpen} className="border-b border-slate-800">
-        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2 px-4 py-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+    <div className="rpg-tapestry-bg min-h-dvh text-[#fdf3df]">
+      {/* Carved Walnut-Oak Royal Great Hall Header */}
+      <header
+        inert={isQrOpen}
+        className="rpg-wood-slim sticky top-0 z-30 border-x-0 border-t-0"
+      >
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-x-4 gap-y-2.5 px-4 py-3 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 flex-wrap items-center gap-2.5 sm:gap-3.5">
             <Link
               href="/"
-              className="inline-flex items-center gap-2 text-sm font-medium text-slate-300 hover:text-white sm:border-r sm:border-slate-700 sm:pr-4"
+              className="rpg-btn-wood inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold sm:h-10 sm:text-sm"
             >
-              <ArrowLeft className="h-4 w-4" />
-              Quay lại game
+              <ArrowLeft className="h-4 w-4 text-[#fcd34d]" strokeWidth={2.4} />
+              <span>Về vương quốc</span>
             </Link>
-            <h1 className="font-sans text-xl font-bold tracking-tight">Bảng xếp hạng</h1>
+
+            <div className="flex min-w-0 items-center gap-2">
+              <Crown className="h-5 w-5 shrink-0 text-[#fcd34d]" strokeWidth={2.3} />
+              <h1 className="truncate text-lg font-extrabold tracking-tight text-[#fffbeb] sm:text-xl">
+                Đại Điện Bảng Vàng
+              </h1>
+            </div>
+
             <span
               title={sessionName}
-              className="max-w-full truncate rounded-full bg-slate-800/80 px-3 py-1 text-xs text-slate-300 sm:max-w-60"
+              className="max-w-full truncate rounded-full border border-[#ab7446]/60 bg-[#3a200e]/85 px-3 py-1 text-xs font-bold text-[#fde68a] sm:max-w-60"
             >
               Ca học: {sessionName}
             </span>
           </div>
 
-          <nav aria-label="Điều hướng lớp học" className="flex flex-wrap items-center gap-x-2 gap-y-1">
-            <div className="mr-1 flex items-center gap-2 text-xs text-slate-400">
+          <nav
+            aria-label="Điều hướng lớp học"
+            className="flex flex-wrap items-center gap-2"
+          >
+            <div className="mr-1 flex items-center gap-2 rounded-xl border border-[#ab7446]/40 bg-[#3a200e]/70 px-2.5 py-1 text-xs font-bold text-[#f5dec0]">
               <span
-                className={`h-1.5 w-1.5 rounded-full ${pollError ? 'bg-amber-400' : 'bg-emerald-400'}`}
+                className={`h-2 w-2 rounded-full ${
+                  pollError ? 'bg-amber-400' : 'bg-emerald-400'
+                }`}
               />
               <span role="status">{pollError || 'Tự động cập nhật'}</span>
               <button
@@ -174,71 +226,104 @@ export function RoyalLeaderboard() {
                 onClick={() => void fetchLeaderboard(true)}
                 disabled={isRefreshing}
                 aria-label="Làm mới bảng xếp hạng"
-                title={lastFetchedTime ? `Cập nhật lúc ${lastFetchedTime}` : 'Làm mới'}
-                className="inline-flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg hover:bg-slate-800 hover:text-slate-100 disabled:cursor-wait"
+                title={
+                  lastFetchedTime
+                    ? `Cập nhật lúc ${lastFetchedTime}`
+                    : 'Làm mới'
+                }
+                className="inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg text-[#fcd34d] transition-colors hover:bg-[#5c351b] disabled:cursor-wait"
               >
-                <RefreshCw className={`h-4 w-4 ${isRefreshing ? 'animate-spin' : ''}`} />
+                <RefreshCw
+                  className={`h-3.5 w-3.5 ${isRefreshing ? 'animate-spin' : ''}`}
+                  strokeWidth={2.3}
+                />
               </button>
             </div>
+
             <button
               type="button"
               onClick={() => setIsQrOpen(true)}
-              className="inline-flex cursor-pointer items-center gap-2 rounded-lg bg-amber-500 px-3 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400"
+              className="rpg-btn-gold inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold sm:h-10 sm:px-3.5 sm:text-sm"
             >
-              <QrCode className="h-4 w-4" />
-              Mã QR lớp học
+              <QrCode className="h-4 w-4" strokeWidth={2.3} />
+              <span>Mã QR lớp học</span>
             </button>
+
             <Link
               href="/teacher"
-              className="inline-flex items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-800"
+              className="rpg-btn-wood inline-flex h-9 items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold sm:h-10 sm:px-3.5 sm:text-sm"
             >
-              <GraduationCap className="h-4 w-4" />
-              Giáo viên
+              <GraduationCap
+                className="h-4 w-4 text-[#fcd34d]"
+                strokeWidth={2.2}
+              />
+              <span>Giáo viên</span>
             </Link>
           </nav>
         </div>
       </header>
 
-      <main inert={isQrOpen} className="mx-auto max-w-6xl space-y-6 px-4 py-6 sm:px-6 sm:py-8 lg:px-8">
+      <main
+        inert={isQrOpen}
+        className="mx-auto max-w-6xl space-y-8 px-4 py-6 sm:px-6 sm:py-8 lg:px-8"
+      >
         {isLoading ? (
-          <p role="status" className="py-12 text-center text-sm text-slate-400">
-            Đang tải bảng xếp hạng…
-          </p>
+          <div className="flex justify-center py-14">
+            <div className="rpg-parchment rounded-2xl px-6 py-4 text-sm font-extrabold text-[#2d190b]">
+              <BrassCornerPins />
+              <span role="status">Đang mở sổ vàng Phong Thần…</span>
+            </div>
+          </div>
         ) : entries.length === 0 ? (
-          <section className="mx-auto max-w-xl rounded-xl border border-slate-800 bg-[#141b2b] p-10 text-center sm:mt-12">
-            <Trophy className="mx-auto mb-3 h-[18px] w-[18px] text-amber-300" />
-            <h2 className="font-sans text-xl font-semibold">Chưa có học sinh ghi điểm</h2>
-            <p className="mt-2 text-sm text-slate-400">
-              Quét mã QR để vào lớp và bắt đầu chơi.
+          <section className="rpg-parchment mx-auto max-w-xl rounded-2xl p-8 text-center sm:mt-10 sm:p-10">
+            <BrassCornerPins />
+            <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-2xl border-2 border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] shadow-[0_3px_0_#78350f]">
+              <Trophy className="h-6 w-6 text-[#3b1704]" strokeWidth={2.3} />
+            </div>
+            <h2 className="text-xl font-extrabold text-[#2d190b]">
+              Ngai vàng đang chờ chủ nhân
+            </h2>
+            <p className="mt-2 text-sm font-semibold text-[#6b4c30]">
+              Quét mã QR lớp học để tiến vào Tiểu Vương Quốc Phước Tân và ghi
+              điểm đầu tiên!
             </p>
             <button
               type="button"
               onClick={() => setIsQrOpen(true)}
-              className="mt-6 inline-flex cursor-pointer items-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400"
+              className="rpg-btn-gold mt-6 inline-flex h-11 cursor-pointer items-center gap-2 rounded-xl px-5 text-sm font-extrabold"
             >
-              <QrCode className="h-4 w-4" />
-              Hiện mã QR vào lớp
+              <QrCode className="h-4 w-4" strokeWidth={2.3} />
+              <span>Hiện mã QR vào lớp</span>
             </button>
           </section>
         ) : (
           <>
             <section aria-label="Ba học sinh dẫn đầu">
-              <div className="mb-4 flex flex-wrap items-center justify-between gap-2 text-sm text-slate-400">
-                <h2 className="flex items-center gap-2 font-sans text-base font-semibold text-slate-100">
-                  <Trophy className="h-[18px] w-[18px] text-amber-400" />
-                  Dẫn đầu
+              <div className="mb-5 flex flex-wrap items-center justify-between gap-2">
+                <h2 className="flex items-center gap-2 text-base font-extrabold text-[#fef3c7] sm:text-lg">
+                  <Trophy
+                    className="h-5 w-5 text-[#fbbf24]"
+                    strokeWidth={2.3}
+                  />
+                  <span>Tam Đại Ngai Vàng</span>
                 </h2>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-bold text-[#e9d5b5] tabular-nums">
                   {currentStudentEntry && (
-                    <a href="#current-player" className="font-semibold text-amber-300 hover:underline">
-                      Bạn xếp hạng #{currentStudentEntry.position}
+                    <a
+                      href="#current-player"
+                      className="rounded-full border border-[#f59e0b]/60 bg-[#f59e0b]/20 px-3 py-0.5 font-extrabold text-[#fde047] hover:bg-[#f59e0b]/30"
+                    >
+                      Hạng của em: #{currentStudentEntry.position}
                     </a>
                   )}
-                  <span>{entries.length} học sinh</span>
-                  {lastFetchedTime && <span>Cập nhật lúc {lastFetchedTime}</span>}
+                  <span>{entries.length} hiệp sĩ</span>
+                  {lastFetchedTime && (
+                    <span>Cập nhật lúc {lastFetchedTime}</span>
+                  )}
                 </div>
               </div>
-              <div className="grid gap-4 md:grid-cols-3">
+
+              <div className="grid items-stretch gap-5 pt-2 md:grid-cols-3">
                 {([1, 2, 3] as const).map((slotPosition) => {
                   const entry = entries[slotPosition - 1] ?? null;
                   return (
@@ -246,7 +331,9 @@ export function RoyalLeaderboard() {
                       key={slotPosition}
                       slotPosition={slotPosition}
                       entry={entry}
-                      isCurrentStudent={Boolean(entry && entry.playerId === currentPlayerId)}
+                      isCurrentStudent={Boolean(
+                        entry && entry.playerId === currentPlayerId,
+                      )}
                       onOpenQr={() => setIsQrOpen(true)}
                     />
                   );
@@ -255,68 +342,96 @@ export function RoyalLeaderboard() {
             </section>
 
             {rosterEntries.length > 0 ? (
-              <section
-                aria-label="Từ hạng 4 trở đi"
-                className="overflow-hidden rounded-xl border border-slate-800 bg-[#141b2b]"
-              >
-                <div
-                  aria-hidden="true"
-                  className="hidden grid-cols-[3.5rem_minmax(0,1fr)_12rem_6rem_7rem] items-center gap-3 border-b border-slate-800 px-4 py-3 text-xs font-medium text-slate-400 md:grid"
-                >
-                  <span>Hạng</span>
-                  <span>Học sinh</span>
-                  <span>Danh hiệu</span>
-                  <span className="text-right">Vượt ải</span>
-                  <span className="text-right">Điểm</span>
+              <section aria-label="Từ hạng 4 trở đi" className="pt-1">
+                {/* Carved Oak Scroll Top Bar */}
+                <div className="rpg-wood-slim relative z-10 mx-auto -mb-2 w-[98%] rounded-t-2xl px-4 pt-2.5 pb-4">
+                  <div
+                    aria-hidden="true"
+                    className="hidden grid-cols-[4rem_minmax(0,1fr)_12.5rem_6rem_7.5rem] items-center gap-3 text-xs font-extrabold tracking-wide text-[#fde68a] uppercase md:grid"
+                  >
+                    <span>Hạng</span>
+                    <span>Hiệp sĩ</span>
+                    <span>Danh hiệu</span>
+                    <span className="text-right">Vượt ải</span>
+                    <span className="text-right">Tổng điểm</span>
+                  </div>
+                  <p className="text-xs font-extrabold tracking-wide text-[#fde68a] uppercase md:hidden">
+                    Danh sách hiệp sĩ (Hạng #4 trở đi)
+                  </p>
                 </div>
-                <ol start={4} className="divide-y divide-slate-800">
-                  {rosterEntries.map((entry) => {
-                    const isMe = entry.playerId === currentPlayerId;
-                    return (
-                      <li
-                        key={entry.playerId}
-                        id={isMe ? 'current-player' : undefined}
-                        className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 px-4 py-3 text-sm md:grid-cols-[3.5rem_minmax(0,1fr)_12rem_6rem_7rem] ${
-                          isMe ? 'bg-amber-500/5' : 'hover:bg-slate-800/40'
-                        }`}
-                      >
-                        <span className="row-span-2 text-slate-400 tabular-nums md:row-span-1">
-                          #{entry.position}
-                        </span>
-                        <div className="flex min-w-0 items-center gap-3">
-                          <img
-                            src={entry.avatarUrl || getAvatarSpriteUrl(entry.avatarId)}
-                            alt=""
-                            className="hidden h-10 w-10 rounded-lg border border-slate-800 bg-slate-900 object-contain p-1 [image-rendering:pixelated] sm:block"
-                          />
-                          <span className="truncate font-semibold" title={entry.displayName}>
-                            {entry.displayName}
+
+                {/* Warm Cream Parchment Roster Scroll */}
+                <div className="rpg-parchment relative z-20 overflow-hidden rounded-2xl">
+                  <BrassCornerPins />
+                  <ol start={4} className="divide-y-2 divide-[#dfc69e]">
+                    {rosterEntries.map((entry) => {
+                      const isMe = entry.playerId === currentPlayerId;
+                      return (
+                        <li
+                          key={entry.playerId}
+                          id={isMe ? 'current-player' : undefined}
+                          className={`grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 px-4 py-3 text-sm transition-colors sm:px-5 md:grid-cols-[4rem_minmax(0,1fr)_12.5rem_6rem_7.5rem] ${
+                            isMe
+                              ? 'bg-[#fef08a]/55'
+                              : 'hover:bg-[#fffaf0]/65'
+                          }`}
+                        >
+                          <span className="row-span-2 inline-flex h-7 w-9 items-center justify-center rounded-lg border border-[#cbb084] bg-[#efe0c2] text-xs font-extrabold text-[#5a3d24] tabular-nums md:row-span-1">
+                            #{entry.position}
                           </span>
-                          {isMe && <span className="text-xs text-amber-300">Bạn</span>}
-                        </div>
-                        <div className="col-start-2 row-start-2 md:col-auto md:row-auto">
-                          <RankBadge rank={entry.rank} />
-                        </div>
-                        <span className="col-start-3 row-start-2 text-right text-xs text-slate-400 tabular-nums md:col-auto md:row-auto md:text-sm">
-                          {entry.stagesCleared} ải
-                        </span>
-                        <span className="col-start-3 row-start-1 text-right text-base font-semibold tabular-nums md:col-auto md:row-auto">
-                          {formatScore(entry.totalScore)}<span className="sr-only"> điểm</span>
-                        </span>
-                      </li>
-                    );
-                  })}
-                </ol>
+
+                          <div className="flex min-w-0 items-center gap-3">
+                            <div className="hidden h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#cbb084] bg-[#fffdf7] p-1 shadow-[0_2px_0_#b59668] sm:flex">
+                              <KnightPortrait
+                                avatarId={entry.avatarId}
+                                avatarUrl={entry.avatarUrl}
+                                alt=""
+                                className="pixel-art h-full w-full object-contain"
+                              />
+                            </div>
+                            <span
+                              className="truncate font-extrabold text-[#2d190b]"
+                              title={entry.displayName}
+                            >
+                              {entry.displayName}
+                            </span>
+                            {isMe && (
+                              <span className="rounded-md border border-[#b45309] bg-[#fde68a] px-2 py-0.5 text-[11px] font-extrabold text-[#78350f]">
+                                Em
+                              </span>
+                            )}
+                          </div>
+
+                          <div className="col-start-2 row-start-2 md:col-auto md:row-auto">
+                            <RankBadge rank={entry.rank} />
+                          </div>
+
+                          <span className="col-start-3 row-start-2 text-right text-xs font-bold text-[#6b4c30] tabular-nums md:col-auto md:row-auto md:text-sm">
+                            {entry.stagesCleared} ải
+                          </span>
+
+                          <span className="col-start-3 row-start-1 text-right text-base font-extrabold text-[#9a3412] tabular-nums md:col-auto md:row-auto">
+                            {formatScore(entry.totalScore)}
+                            <span className="text-xs font-bold text-[#6b4c30]">
+                              {' '}
+                              đ
+                            </span>
+                          </span>
+                        </li>
+                      );
+                    })}
+                  </ol>
+                </div>
               </section>
             ) : (
-              <p className="text-center text-sm text-slate-400">
-                Mời thêm học sinh bằng{' '}
+              <p className="text-center text-sm font-semibold text-[#e9d5b5]">
+                Mời thêm hiệp sĩ tham gia bằng{' '}
                 <button
                   type="button"
                   onClick={() => setIsQrOpen(true)}
-                  className="cursor-pointer font-medium text-amber-300 hover:underline"
+                  className="cursor-pointer font-extrabold text-[#fde047] underline decoration-[#f59e0b] underline-offset-4 hover:text-[#fffbeb]"
                 >
-                  mã QR lớp học
+                  chiếu chỉ mã QR lớp học
                 </button>
               </p>
             )}
@@ -333,21 +448,50 @@ export function RoyalLeaderboard() {
   );
 }
 
-const RANK_STYLES = {
-  king: { icon: Crown, color: 'border-amber-500/40 bg-amber-500/10 text-amber-300' },
-  prime_minister: { icon: Award, color: 'border-slate-600 bg-slate-800 text-slate-200' },
-  general: { icon: Swords, color: 'border-slate-700 bg-slate-800/70 text-slate-300' },
-  knight: { icon: Shield, color: 'border-slate-700 bg-slate-800/70 text-slate-300' },
-  scholar: { icon: GraduationCap, color: 'border-slate-800 bg-slate-900/70 text-slate-400' },
-  citizen: { icon: User, color: 'border-slate-800 bg-slate-900/70 text-slate-400' },
+const RANK_STYLES: Record<
+  RoyalRankInfo['id'],
+  { icon: React.ComponentType<{ className?: string; strokeWidth?: number }>; color: string }
+> = {
+  king: {
+    icon: Crown,
+    color:
+      'border-[#b45309] bg-gradient-to-b from-[#fef08a] to-[#f59e0b] text-[#3b1704] shadow-[0_2px_0_#78350f]',
+  },
+  prime_minister: {
+    icon: Award,
+    color:
+      'border-[#9a3412] bg-gradient-to-b from-[#ffedd5] to-[#fdba74] text-[#431407] shadow-[0_2px_0_#7c2d12]',
+  },
+  general: {
+    icon: Swords,
+    color:
+      'border-[#047857] bg-gradient-to-b from-[#d1fae5] to-[#6ee7b7] text-[#064e3b] shadow-[0_2px_0_#065f46]',
+  },
+  knight: {
+    icon: Shield,
+    color:
+      'border-[#854d0e] bg-gradient-to-b from-[#fef9c3] to-[#fde047] text-[#422006] shadow-[0_2px_0_#713f12]',
+  },
+  scholar: {
+    icon: GraduationCap,
+    color:
+      'border-[#8c6b43] bg-gradient-to-b from-[#fffaf0] to-[#ebd9b9] text-[#3d2310] shadow-[0_2px_0_#7c5c3b]',
+  },
+  citizen: {
+    icon: User,
+    color:
+      'border-[#a88a62] bg-[#f5e7cb] text-[#5a3d24] shadow-[0_1.5px_0_#8c6b43]',
+  },
 };
 
 function RankBadge({ rank }: { rank: RoyalRankInfo }) {
   const { icon: Icon, color } = RANK_STYLES[rank.id];
   return (
-    <span className={`inline-flex max-w-full items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium ${color}`}>
-      <Icon className="h-4 w-4 shrink-0" />
-      {rank.titleVi}
+    <span
+      className={`inline-flex max-w-full items-center gap-1.5 rounded-full border-2 px-2.5 py-0.5 text-xs font-extrabold ${color}`}
+    >
+      <Icon className="h-3.5 w-3.5 shrink-0" strokeWidth={2.3} />
+      <span className="truncate">{rank.titleVi}</span>
     </span>
   );
 }
@@ -370,58 +514,122 @@ function PodiumCard({
     ? ROYAL_RANKS.king
     : ROYAL_RANKS.prime_minister;
 
+  const gridPlacement =
+    slotPosition === 1
+      ? 'md:col-start-2 md:row-start-1 md:-translate-y-2'
+      : slotPosition === 2
+        ? 'md:col-start-1 md:row-start-1'
+        : 'md:col-start-3 md:row-start-1';
+
+  const ribbonLabel = isKingSlot
+    ? '#1 · Ngôi Quốc Vương'
+    : `#${slotPosition} · Ngôi Tể Tướng`;
+
   return (
     <article
       id={isCurrentStudent ? 'current-player' : undefined}
-      className={`relative flex min-w-0 flex-col items-center justify-center rounded-xl border bg-[#141b2b] p-5 text-center ${
-        isKingSlot ? 'border-amber-500/50 md:col-start-2 md:row-start-1' : 'border-slate-800'
-      } ${isCurrentStudent ? 'ring-1 ring-amber-300/40' : ''}`}
+      className={`relative flex min-w-0 flex-col ${gridPlacement}`}
     >
-      <span className={`absolute top-5 left-5 text-lg font-semibold tabular-nums ${isKingSlot ? 'text-amber-300' : 'text-slate-400'}`}>
-        #{slotPosition}
-      </span>
-      {isCurrentStudent && (
-        <span className="absolute top-5 right-5 text-xs font-medium text-amber-300">Bạn</span>
-      )}
-      {entry ? (
-        <>
-          <img
-            src={entry.avatarUrl || getAvatarSpriteUrl(entry.avatarId)}
-            alt=""
-            className="h-20 w-20 rounded-lg border border-slate-800 bg-slate-900 object-contain p-2 [image-rendering:pixelated]"
-          />
-          <h3
-            title={entry.displayName}
-            className="mt-3 mb-2 max-w-full truncate font-sans text-lg font-semibold"
-          >
-            {entry.displayName}
-          </h3>
-          <RankBadge rank={entry.rank} />
-          {entry.totalScore <= 0 && (
-            <p className="mt-1 text-xs text-slate-400">Cần ghi điểm để nhận danh hiệu.</p>
-          )}
-          <div className="mt-auto flex w-full items-baseline justify-between gap-2 pt-5 tabular-nums">
-            <span className="text-sm text-slate-400">{entry.stagesCleared} ải</span>
-            <span className={`text-2xl font-bold ${isKingSlot ? 'text-amber-300' : 'text-slate-100'}`}>
-              {formatScore(entry.totalScore)}{' '}
-              <span className="text-xs font-medium text-slate-400">điểm</span>
-            </span>
+      {/* Carved Oak & Brass Throne Header Ribbon */}
+      <div
+        className={`rpg-wood relative z-20 mx-auto -mb-3 flex w-[88%] items-center justify-center gap-2 rounded-2xl px-3.5 py-2 text-center ${
+          isKingSlot ? 'ring-2 ring-[#fbbf24]' : ''
+        }`}
+      >
+        {isKingSlot ? (
+          <Crown className="h-4 w-4 shrink-0 text-[#fde047]" strokeWidth={2.5} />
+        ) : (
+          <Award className="h-4 w-4 shrink-0 text-[#fdba74]" strokeWidth={2.3} />
+        )}
+        <span className="truncate text-xs font-extrabold tracking-wide text-[#fffbeb] uppercase">
+          {ribbonLabel}
+        </span>
+      </div>
+
+      {/* Warm Parchment Throne Body */}
+      <div
+        className={`relative z-10 flex flex-1 flex-col items-center justify-between rounded-2xl px-5 pt-6 pb-5 text-center ${
+          isKingSlot ? 'rpg-parchment-gold' : 'rpg-parchment'
+        } ${isCurrentStudent ? 'ring-2 ring-[#fbbf24]' : ''}`}
+      >
+        <BrassCornerPins />
+
+        {isCurrentStudent && (
+          <span className="absolute top-4 right-4 rounded-md border border-[#b45309] bg-[#fde68a] px-2 py-0.5 text-[11px] font-extrabold text-[#78350f]">
+            Em
+          </span>
+        )}
+
+        {entry ? (
+          <>
+            <div className="flex w-full flex-col items-center">
+              {/* Sculpted Portrait Plinth */}
+              <div
+                className={`relative flex h-24 w-24 flex-col items-center justify-center rounded-2xl border-2 p-2 ${
+                  isKingSlot
+                    ? 'border-[#d97706] bg-gradient-to-b from-[#fffbeb] via-[#fef3c7] to-[#fde68a] shadow-[0_4px_0_#b45309]'
+                    : 'border-[#cbb084] bg-[#fffdf7] shadow-[0_4px_0_#b59668]'
+                }`}
+              >
+                <KnightPortrait
+                  avatarId={entry.avatarId}
+                  avatarUrl={entry.avatarUrl}
+                  alt=""
+                  className="pixel-art h-16 w-16 object-contain"
+                />
+                <span
+                  aria-hidden="true"
+                  className="-mt-1 h-2.5 w-14 rounded-full border border-[#14532d] bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#15803d] shadow-[0_1.5px_0_#3a200e]"
+                />
+              </div>
+
+              <h3
+                title={entry.displayName}
+                className="mt-3 mb-2 max-w-full truncate text-lg font-extrabold text-[#2d190b]"
+              >
+                {entry.displayName}
+              </h3>
+
+              <RankBadge rank={entry.rank} />
+
+              {entry.totalScore <= 0 && (
+                <p className="mt-1.5 text-xs font-bold text-[#7c5c3b]">
+                  Cần ghi điểm để chính thức đăng quang
+                </p>
+              )}
+            </div>
+
+            <div className="rpg-parchment-well mt-4 flex w-full items-baseline justify-between gap-2 rounded-xl px-3.5 py-2.5 tabular-nums">
+              <span className="text-xs font-extrabold text-[#6b4c30]">
+                {entry.stagesCleared} ải đã vượt
+              </span>
+              <span
+                className={`text-xl font-extrabold sm:text-2xl ${
+                  isKingSlot ? 'text-[#b45309]' : 'text-[#2d190b]'
+                }`}
+              >
+                {formatScore(entry.totalScore)}{' '}
+                <span className="text-xs font-bold text-[#6b4c30]">điểm</span>
+              </span>
+            </div>
+          </>
+        ) : (
+          <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4">
+            <RankBadge rank={throneTargetRank} />
+            <p className="text-sm font-bold text-[#6b4c30]">
+              Ngai vị còn trống
+            </p>
+            <button
+              type="button"
+              onClick={onOpenQr}
+              className="rpg-btn-wood inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3.5 text-xs font-extrabold"
+            >
+              <QrCode className="h-3.5 w-3.5 text-[#fcd34d]" strokeWidth={2.3} />
+              <span>Mời hiệp sĩ</span>
+            </button>
           </div>
-        </>
-      ) : (
-        <div className="flex flex-col items-center gap-3 py-3">
-          <RankBadge rank={throneTargetRank} />
-          <p className="text-sm text-slate-400">Chưa có học sinh</p>
-          <button
-            type="button"
-            onClick={onOpenQr}
-            className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-sm font-medium text-slate-200 hover:bg-slate-800"
-          >
-            <QrCode className="h-4 w-4" />
-            Mời vào lớp
-          </button>
-        </div>
-      )}
+        )}
+      </div>
     </article>
   );
 }

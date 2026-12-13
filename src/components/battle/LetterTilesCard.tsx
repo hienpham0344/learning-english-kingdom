@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
-import { RotateCcw, Volume2 } from 'lucide-react';
+import { Keyboard, RotateCcw, Swords, Volume2 } from 'lucide-react';
 import { playClick } from '@/lib/sound-8bit';
 import { speakEnglish } from '@/lib/tts';
 import type { QuestionItem } from '@/types/kingdom';
@@ -177,9 +177,9 @@ export function LetterTilesCard({
 
   return (
     <div>
-      {/* Top row: Clean question sentence + mode switch & speaker */}
+      {/* Top row: Crisp dark-espresso question sentence + mode switch & brass speaker */}
       <div className="flex items-start justify-between gap-3">
-        <p className="text-lg leading-snug font-bold text-slate-50 sm:text-xl">
+        <p className="text-base leading-snug font-extrabold text-[#2d190b] sm:text-xl">
           {question.prompt}
         </p>
 
@@ -191,9 +191,10 @@ export function LetterTilesCard({
               playClick();
               setTypingMode((prev) => !prev);
             }}
-            className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50"
+            className="rpg-btn-wood inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl px-2.5 text-xs font-extrabold disabled:opacity-50"
           >
-            {typingMode ? 'Ghép chữ' : 'Gõ phím'}
+            <Keyboard className="h-3.5 w-3.5 text-[#fcd34d]" strokeWidth={2.2} />
+            <span>{typingMode ? 'Ghép chữ' : 'Gõ phím'}</span>
           </button>
 
           <button
@@ -202,18 +203,18 @@ export function LetterTilesCard({
               playClick();
               speakEnglish(question.ttsText || question.prompt);
             }}
-            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white"
+            className="rpg-btn-gold inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold"
           >
-            <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
+            <Volume2 className="h-3.5 w-3.5" strokeWidth={2.3} />
             <span>Nghe</span>
           </button>
         </div>
       </div>
 
       {!typingMode ? (
-        <div className="mt-4 space-y-3.5">
-          {/* Answer slots */}
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3.5 py-3">
+        <div className="mt-3.5 space-y-3">
+          {/* Recessed Parchment Answer Slots Well */}
+          <div className="rpg-parchment-well flex flex-wrap items-center gap-x-4 gap-y-2 rounded-xl px-3.5 py-3">
             {wordGroups.map((group, gIdx) => (
               <div
                 key={`word-group-${gIdx}`}
@@ -224,7 +225,7 @@ export function LetterTilesCard({
                     return (
                       <span
                         key={slot.slotIndex}
-                        className="inline-flex h-10 min-w-[30px] items-center justify-center rounded-md border border-slate-700 bg-slate-800/60 px-2 text-base font-bold text-slate-300"
+                        className="inline-flex h-10 min-w-[30px] items-center justify-center rounded-lg border-2 border-[#b89768] bg-[#f3e3c6] px-2 text-base font-extrabold text-[#4a2e16] shadow-[0_2px_0_#a38254]"
                       >
                         {slot.fixedChar}
                       </span>
@@ -247,10 +248,10 @@ export function LetterTilesCard({
                           ? `Gỡ chữ ${char}`
                           : `Ô trống thứ ${slot.slotIndex + 1}`
                       }
-                      className={`flex h-10 w-9 items-center justify-center rounded-md border text-base font-bold transition-colors sm:h-11 sm:w-10 sm:text-lg ${
+                      className={`flex h-10 w-9 items-center justify-center rounded-lg border-2 text-base font-extrabold transition-all select-none sm:h-11 sm:w-10 sm:text-lg ${
                         char
-                          ? 'cursor-pointer border-amber-400/80 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
-                          : 'border-dashed border-slate-700 bg-slate-950/60 text-slate-600'
+                          ? 'cursor-pointer border-[#d97706] bg-gradient-to-b from-[#fffbeb] to-[#fde68a] text-[#2d190b] shadow-[0_3px_0_#b45309] hover:brightness-105 active:translate-y-[2px] active:shadow-[0_1px_0_#b45309]'
+                          : 'border-dashed border-[#bfa074] bg-[#e9d7b7]/80 text-[#8c6b43] shadow-[inset_0_2px_3px_rgba(74,42,18,0.12)]'
                       }`}
                     >
                       {char || '_'}
@@ -261,7 +262,7 @@ export function LetterTilesCard({
             ))}
           </div>
 
-          {/* Available letter tiles */}
+          {/* Physical 3D Scrabble / Ivory-Wood Letter Tiles */}
           <div className="flex flex-wrap items-center gap-2">
             {pool.map((tile) => {
               const isUsed = usedTileIds.has(tile.id);
@@ -271,10 +272,10 @@ export function LetterTilesCard({
                   type="button"
                   disabled={locked || isUsed}
                   onClick={() => handleTapTile(tile.id)}
-                  className={`flex h-10 min-w-[40px] items-center justify-center rounded-lg border px-2.5 text-base font-bold transition-colors ${
+                  className={`flex h-10 min-w-[42px] items-center justify-center rounded-xl border-2 px-2.5 text-base font-extrabold transition-all select-none ${
                     isUsed
-                      ? 'cursor-default border-slate-800 bg-slate-900/40 text-slate-600 opacity-40'
-                      : 'cursor-pointer border-slate-700 bg-slate-800/70 text-slate-100 hover:border-amber-400/70 hover:bg-slate-800'
+                      ? 'cursor-default border-[#d9c39e] bg-[#ead9bc]/55 text-[#a88a62] opacity-45'
+                      : 'cursor-pointer border-[#c2a06f] bg-gradient-to-b from-[#fffefb] to-[#f6e6c7] text-[#2d190b] shadow-[inset_0_1.5px_0_#ffffff,0_3px_0_#9c7c52,0_5px_10px_rgba(45,25,11,0.12)] hover:border-[#d97706] hover:from-[#ffffff] hover:to-[#fef3c7] active:translate-y-[2px] active:shadow-[0_1px_0_#9c7c52]'
                   }`}
                 >
                   {tile.char}
@@ -283,14 +284,14 @@ export function LetterTilesCard({
             })}
           </div>
 
-          {/* Actions */}
+          {/* Tactile Action Bar */}
           <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-2">
               <button
                 type="button"
                 disabled={locked || usedTileIds.size === 0}
                 onClick={handleBackspace}
-                className="h-9 cursor-pointer rounded-lg border border-slate-700 bg-slate-800/70 px-3 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="rpg-btn-wood h-9 cursor-pointer rounded-xl px-3 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-45"
               >
                 Xóa 1 chữ
               </button>
@@ -298,9 +299,9 @@ export function LetterTilesCard({
                 type="button"
                 disabled={locked || usedTileIds.size === 0}
                 onClick={handleClearAll}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+                className="rpg-btn-wood inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl px-3 text-xs font-extrabold disabled:cursor-not-allowed disabled:opacity-45"
               >
-                <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
+                <RotateCcw className="h-3.5 w-3.5 text-[#fcd34d]" strokeWidth={2.2} />
                 <span>Đặt lại</span>
               </button>
             </div>
@@ -309,9 +310,10 @@ export function LetterTilesCard({
               type="button"
               disabled={locked || !allSlotsFilled}
               onClick={handleSubmit}
-              className="h-10 cursor-pointer rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rpg-btn-emerald inline-flex h-10 cursor-pointer items-center gap-1.5 rounded-xl px-5 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-45"
             >
-              Tung chiêu
+              <Swords className="h-4 w-4 text-[#fef08a]" strokeWidth={2.3} />
+              <span>Tung chiêu</span>
             </button>
           </div>
         </div>
@@ -321,7 +323,7 @@ export function LetterTilesCard({
             e.preventDefault();
             handleSubmit();
           }}
-          className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center"
+          className="mt-3.5 flex flex-col gap-2.5 sm:flex-row sm:items-center"
         >
           <input
             id={`type-input-${question.id}`}
@@ -333,14 +335,15 @@ export function LetterTilesCard({
             spellCheck={false}
             placeholder={`Nhập đáp án (${fillableSlots.length} ký tự)...`}
             onChange={(e) => setTypedText(e.target.value)}
-            className="h-10 flex-1 rounded-lg border border-slate-700 bg-slate-900/80 px-3.5 text-sm font-semibold text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+            className="h-11 flex-1 rounded-xl border-2 border-[#cbb084] bg-[#fffaf0] px-3.5 text-sm font-extrabold text-[#2d190b] shadow-[inset_0_2px_4px_rgba(74,42,18,0.14)] placeholder:font-semibold placeholder:text-[#9c7c52] focus:border-[#d97706] focus:ring-2 focus:ring-[#f59e0b]/30 focus:outline-none"
           />
           <button
             type="submit"
             disabled={locked || typedText.trim().length === 0}
-            className="h-10 shrink-0 cursor-pointer rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rpg-btn-emerald inline-flex h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl px-5 text-sm font-extrabold disabled:cursor-not-allowed disabled:opacity-45"
           >
-            Tung chiêu
+            <Swords className="h-4 w-4 text-[#fef08a]" strokeWidth={2.3} />
+            <span>Tung chiêu</span>
           </button>
         </form>
       )}

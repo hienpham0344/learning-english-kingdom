@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { Swords } from 'lucide-react';
 import {
   AVATAR_OPTIONS,
   DEFAULT_NPC_GREETING,
@@ -12,6 +13,7 @@ import {
 import { renderTitleBackgroundPreview } from '@/lib/platformer';
 import { playClick, playComboUp } from '@/lib/sound-8bit';
 import type { PlayerProfile } from '@/types/kingdom';
+import { BrassCornerPins } from '@/components/pixel/PixelFrame';
 
 export const PLAYER_TOKEN_STORAGE_KEY = 'pt_player_token';
 export const PLAYER_ID_STORAGE_KEY = 'pt_player_id';
@@ -49,6 +51,37 @@ function cleanClassName(label: string): string {
     .trim();
 }
 
+function ActorTokenSprite({
+  actorId,
+  fallbackUrl,
+  alt,
+  className,
+}: {
+  actorId: string;
+  fallbackUrl: string;
+  alt: string;
+  className?: string;
+}) {
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    setFailed(false);
+  }, [actorId, fallbackUrl]);
+
+  const src = !failed ? `/world/actors/${actorId}.png` : fallbackUrl;
+
+  return (
+    <img
+      src={src}
+      alt={alt}
+      onError={() => {
+        if (!failed) setFailed(true);
+      }}
+      className={className}
+    />
+  );
+}
+
 interface KingdomGateProps {
   npcName?: string;
   npcGreeting?: string;
@@ -74,6 +107,7 @@ export function KingdomGate({
   );
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [teacherActorFailed, setTeacherActorFailed] = useState(false);
 
   const containerRef = useRef<HTMLElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -81,18 +115,22 @@ export function KingdomGate({
   selectedAvatarRef.current = selectedAvatarId;
 
   useEffect(() => {
+    setTeacherActorFailed(false);
+  }, [npcAvatarUrl]);
+
+  useEffect(() => {
     const canvas = canvasRef.current;
     const container = containerRef.current;
     if (!canvas || !container) return;
 
     let logicalW = Math.max(320, container.clientWidth || 960);
-    let logicalH = Math.max(460, container.clientHeight || 620);
+    let logicalH = Math.max(320, container.clientHeight || 620);
 
     const syncSize = () => {
       if (!canvas || !container) return;
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
       logicalW = Math.max(320, container.clientWidth || 960);
-      logicalH = Math.max(460, container.clientHeight || 620);
+      logicalH = Math.max(320, container.clientHeight || 620);
       canvas.width = Math.floor(logicalW * dpr);
       canvas.height = Math.floor(logicalH * dpr);
       const ctx = canvas.getContext('2d');
@@ -147,7 +185,7 @@ export function KingdomGate({
     e.preventDefault();
     const trimmed = displayName.trim();
     if (trimmed.length < 2) {
-      setErrorMsg('Vui lòng nhập tên của em (ít nhất 2 ký tự).');
+      setErrorMsg('Vui lòng nhập tên hiệp sĩ của em (ít nhất 2 ký tự).');
       return;
     }
 
@@ -190,128 +228,175 @@ export function KingdomGate({
     }
   };
 
+  const useWorldTeacher =
+    (!npcAvatarUrl || npcAvatarUrl === NPC_TEACHER_SPRITE) &&
+    !teacherActorFailed;
+  const teacherSrc = useWorldTeacher
+    ? '/world/actors/teacher.png'
+    : npcAvatarUrl || NPC_TEACHER_SPRITE;
+
   return (
     <section
       ref={containerRef}
-      className="relative flex min-h-[calc(100dvh-3rem)] w-full items-center justify-center overflow-hidden px-4 py-8"
+      className="relative flex h-dvh w-screen items-center justify-center overflow-hidden px-3 pt-14 pb-3 sm:px-6 sm:pt-16 sm:pb-6"
     >
-      {/* Full-viewport 2D animated pixel canvas background */}
+      {/* Full-bleed 100vw x 100dvh 5-layer living parallax pixel world */}
       <canvas
         ref={canvasRef}
         aria-hidden="true"
         className="pixel-art pointer-events-none absolute inset-0 h-full w-full"
       />
 
-      {/* Gentle dark vignette */}
-      <div className="pointer-events-none absolute inset-0 bg-slate-950/45" />
+      {/* Light sunlit edge vignette so castle & sky stay bright and vivid */}
+      <div className="pointer-events-none absolute inset-0 bg-[radial-gradient(circle_at_center,rgba(28,15,6,0.03)_0%,rgba(28,15,6,0.28)_100%)]" />
 
-      {/* Single clean centered start card */}
-      <div className="relative z-10 w-full max-w-md rounded-xl border border-slate-700/90 bg-[#131a29]/95 p-6 shadow-2xl">
-        <p className="text-xs font-semibold text-amber-400">{SCHOOL_NAME}</p>
-        <h1 className="mt-1 text-xl font-bold text-slate-50 sm:text-2xl">
-          {KINGDOM_TITLE}
-        </h1>
-
-        {/* Compact 1-line Cô Giáo greeting row */}
-        <div className="mt-3.5 flex items-center gap-3">
-          <img
-            src={npcAvatarUrl || NPC_TEACHER_SPRITE}
-            alt={npcName}
-            className="pixel-art h-9 w-9 shrink-0 rounded-lg bg-slate-800/80 p-0.5 object-contain"
-          />
-          <p className="line-clamp-2 text-sm leading-snug text-slate-300">
-            {npcGreeting}
+      {/* Center floating Carved Wood & Warm Parchment Royal Invitation Scroll */}
+      <div className="animate-scroll-rise relative z-10 flex max-h-full w-full max-w-lg flex-col">
+        {/* Embossed Carved Walnut-Oak Ribbon Banner at Top */}
+        <div className="rpg-wood relative z-20 mx-auto -mb-3.5 w-[92%] shrink-0 rounded-2xl px-4 py-2.5 text-center">
+          <BrassCornerPins />
+          <p className="text-[11px] font-extrabold tracking-wider text-[#fcd34d] uppercase">
+            {SCHOOL_NAME}
           </p>
+          <h1 className="mt-0.5 text-lg leading-tight font-extrabold text-[#fffbeb] sm:text-2xl">
+            {KINGDOM_TITLE}
+          </h1>
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          <div>
-            <label
-              htmlFor="student-display-name"
-              className="block text-xs font-medium text-slate-300"
-            >
-              Tên của em
-            </label>
-            <input
-              id="student-display-name"
-              type="text"
-              value={displayName}
-              maxLength={32}
-              autoComplete="off"
-              placeholder="Ví dụ: Minh Khôi"
-              onChange={(e) => {
-                setDisplayName(e.target.value);
-                if (errorMsg) setErrorMsg(null);
-              }}
-              className="mt-1.5 h-10 w-full rounded-lg border border-slate-700 bg-slate-900/80 px-3.5 text-sm font-medium text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-            />
-          </div>
+        {/* Warm Cream Adventure Parchment Scroll */}
+        <div className="rpg-parchment overflow-y-auto rounded-2xl px-4 pt-6 pb-4 sm:px-6 sm:pt-7 sm:pb-5">
+          <BrassCornerPins />
 
-          <div>
-            <p className="text-xs font-medium text-slate-300">Chọn nhân vật</p>
-            <div className="mt-1.5 grid grid-cols-3 gap-2">
-              {AVATAR_OPTIONS.map((avatar) => {
-                const isSelected = selectedAvatarId === avatar.id;
-                return (
-                  <button
-                    key={avatar.id}
-                    type="button"
-                    onClick={() => {
-                      playClick();
-                      setSelectedAvatarId(avatar.id);
-                    }}
-                    aria-pressed={isSelected}
-                    className={`flex cursor-pointer flex-col items-center justify-center rounded-lg border px-2 py-2.5 text-center transition-colors ${
-                      isSelected
-                        ? 'border-amber-400 bg-amber-500/10 ring-1 ring-amber-400'
-                        : 'border-slate-700/80 bg-slate-900/50 hover:border-slate-600 hover:bg-slate-800/60'
-                    }`}
-                  >
-                    <img
-                      src={avatar.spriteUrl}
-                      alt={avatar.nameVi}
-                      className="pixel-art h-9 w-9 object-contain"
-                    />
-                    <span
-                      className={`mt-1.5 text-xs leading-tight font-medium ${
-                        isSelected ? 'text-amber-300' : 'text-slate-200'
-                      }`}
-                    >
-                      {cleanClassName(avatar.nameVi)}
-                    </span>
-                  </button>
-                );
-              })}
+          {/* Warm Cô Giáo Portrait Medallion + Speech Ribbon */}
+          <div className="flex items-center gap-3 rounded-xl border-2 border-[#d9be91] bg-[#fffaf0]/90 p-2.5 shadow-[inset_0_1px_0_#ffffff]">
+            <div className="flex h-12 w-12 shrink-0 items-center justify-center overflow-hidden rounded-xl border-2 border-[#854d0e] bg-gradient-to-b from-[#fef3c7] to-[#fde68a] p-1 shadow-[0_3px_0_#713f12]">
+              <img
+                src={teacherSrc}
+                onError={() => {
+                  if (!teacherActorFailed) setTeacherActorFailed(true);
+                }}
+                alt={npcName}
+                className="pixel-art h-full w-full object-contain"
+              />
+            </div>
+            <div className="min-w-0 flex-1">
+              <p className="text-xs font-extrabold text-[#9a3412]">{npcName}</p>
+              <p className="mt-0.5 line-clamp-2 text-xs leading-snug font-semibold text-[#4a2e16] sm:text-[13px]">
+                {npcGreeting}
+              </p>
             </div>
           </div>
 
-          {errorMsg && (
-            <p role="alert" className="text-xs font-medium text-rose-400">
-              {errorMsg}
-            </p>
-          )}
+          <form onSubmit={handleSubmit} className="mt-4 space-y-3.5">
+            <div>
+              <label
+                htmlFor="student-display-name"
+                className="block text-xs font-extrabold text-[#2d190b] sm:text-sm"
+              >
+                Tên hiệp sĩ của em
+              </label>
+              <input
+                id="student-display-name"
+                type="text"
+                value={displayName}
+                maxLength={32}
+                autoComplete="off"
+                placeholder="Ví dụ: Minh Khôi 6A1"
+                onChange={(e) => {
+                  setDisplayName(e.target.value);
+                  if (errorMsg) setErrorMsg(null);
+                }}
+                className="mt-1.5 h-11 w-full rounded-xl border-2 border-[#cbb084] bg-[#fffaf0] px-3.5 text-sm font-bold text-[#2d190b] shadow-[inset_0_2px_4px_rgba(74,42,18,0.14)] placeholder:font-semibold placeholder:text-[#9c7c52] focus:border-[#d97706] focus:ring-2 focus:ring-[#f59e0b]/35 focus:outline-none"
+              />
+            </div>
 
-          <button
-            type="submit"
-            disabled={submitting}
-            className="h-11 w-full cursor-pointer rounded-lg bg-amber-500 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
-          >
-            {submitting ? 'Đang vào làng...' : 'Bắt đầu phiêu lưu'}
-          </button>
+            <div>
+              <p className="text-xs font-extrabold text-[#2d190b] sm:text-sm">
+                Chọn hiệp sĩ đồng hành
+              </p>
+              <div className="mt-2 grid grid-cols-3 gap-2.5">
+                {AVATAR_OPTIONS.map((avatar) => {
+                  const isSelected = selectedAvatarId === avatar.id;
+                  return (
+                    <button
+                      key={avatar.id}
+                      type="button"
+                      onClick={() => {
+                        playClick();
+                        setSelectedAvatarId(avatar.id);
+                      }}
+                      aria-pressed={isSelected}
+                      className={`group flex cursor-pointer flex-col items-center justify-center rounded-xl border-2 px-2 py-2 text-center transition-all select-none ${
+                        isSelected
+                          ? '-translate-y-0.5 border-[#d97706] bg-gradient-to-b from-[#fffbeb] via-[#fef3c7] to-[#fde68a] ring-2 ring-[#fbbf24]/70 shadow-[0_5px_0_#b45309,0_10px_18px_rgba(180,83,9,0.22)]'
+                          : 'border-[#cbb084] bg-[#fffdf7] shadow-[0_3px_0_#b59668] hover:-translate-y-0.5 hover:border-[#d97706] hover:bg-[#fffbeb]'
+                      }`}
+                    >
+                      <div className="relative flex flex-col items-center">
+                        <ActorTokenSprite
+                          actorId={avatar.id}
+                          fallbackUrl={avatar.spriteUrl}
+                          alt={avatar.nameVi}
+                          className={`pixel-art h-11 w-11 object-contain transition-transform ${
+                            isSelected
+                              ? 'scale-110'
+                              : 'group-hover:scale-105'
+                          }`}
+                        />
+                        {/* Mini grassy plinth under Knight's boots */}
+                        <span
+                          aria-hidden="true"
+                          className="-mt-1 h-2 w-11 rounded-full border border-[#14532d] bg-gradient-to-b from-[#4ade80] via-[#22c55e] to-[#15803d] shadow-[0_1.5px_0_#3a200e]"
+                        />
+                      </div>
 
-          {previousPlayer && onCancelSwitch && (
+                      <span
+                        className={`mt-1.5 text-[11px] leading-tight font-extrabold sm:text-xs ${
+                          isSelected ? 'text-[#78350f]' : 'text-[#3d2310]'
+                        }`}
+                      >
+                        {cleanClassName(avatar.nameVi)}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {errorMsg && (
+              <p
+                role="alert"
+                className="rounded-lg border border-[#be123c]/40 bg-[#fff1f2] px-3 py-1.5 text-xs font-bold text-[#9f1239]"
+              >
+                {errorMsg}
+              </p>
+            )}
+
             <button
-              type="button"
-              onClick={() => {
-                playClick();
-                onCancelSwitch();
-              }}
-              className="w-full cursor-pointer text-center text-xs text-slate-400 transition-colors hover:text-slate-200"
+              type="submit"
+              disabled={submitting}
+              className="rpg-btn-emerald mt-1 flex h-12 w-full cursor-pointer items-center justify-center gap-2 rounded-xl text-base font-extrabold tracking-wide disabled:cursor-not-allowed disabled:opacity-55"
             >
-              Tiếp tục với {previousPlayer.displayName}
+              <Swords className="h-5 w-5 shrink-0 text-[#fef08a]" strokeWidth={2.3} />
+              <span>
+                {submitting ? 'Đang tiến vào làng...' : 'Bắt đầu phiêu lưu'}
+              </span>
             </button>
-          )}
-        </form>
+
+            {previousPlayer && onCancelSwitch && (
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  onCancelSwitch();
+                }}
+                className="w-full cursor-pointer pt-0.5 text-center text-xs font-extrabold text-[#6b4c30] underline decoration-[#cbb084] underline-offset-4 transition-colors hover:text-[#2d190b]"
+              >
+                Tiếp tục với hiệp sĩ {previousPlayer.displayName}
+              </button>
+            )}
+          </form>
+        </div>
       </div>
     </section>
   );

@@ -1,4 +1,5 @@
 import { stamp, type CanvasContext } from './sprite-cache';
+import { getPropImage, type WorldPropId } from './world-assets';
 
 const props = {
   crown: [
@@ -39,6 +40,29 @@ export function prop(ctx: CanvasContext, name: keyof typeof props, x: number, fo
   const size = name === 'crest' ? 20 : 16;
   stamp(ctx, name, size, x, foot, width, {}, paint =>
     paint(Math.floor((size - Math.max(...rows.map(row => row.length))) / 2), size - 1 - rows.length, rows));
+}
+
+/**
+ * Draws an extracted high-craft 16-bit world prop (`oak-tree`, `cottage`, `portal-arch`, `throne-statue`)
+ * bottom-aligned at `(x, foot)` with proportional width. Returns true if drawn from PNG.
+ */
+export function worldProp(
+  ctx: CanvasContext,
+  id: WorldPropId,
+  x: number,
+  foot: number,
+  targetHeight: number,
+  flipX = false,
+): boolean {
+  const img = getPropImage(id);
+  if (!img || typeof ctx.drawImage !== 'function') return false;
+  const targetWidth = Math.max(16, Math.round(img.naturalWidth * (targetHeight / img.naturalHeight)));
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(foot));
+  if (flipX) ctx.scale(-1, 1);
+  ctx.drawImage(img, -Math.round(targetWidth / 2), -Math.round(targetHeight), targetWidth, Math.round(targetHeight));
+  ctx.restore();
+  return true;
 }
 
 export function coin(ctx: CanvasContext, x: number, y: number, t: number, size = 22) {
