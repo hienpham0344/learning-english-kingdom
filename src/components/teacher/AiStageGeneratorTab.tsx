@@ -1,21 +1,20 @@
 'use client';
 
 import React, { useState } from 'react';
-import { CheckCircle2, RotateCcw } from 'lucide-react';
+import { RotateCcw } from 'lucide-react';
+import {
+  PixelBadge,
+  PixelButton,
+  PixelField,
+  PixelFrame,
+  PixelInput,
+  PixelSectionHeader,
+  PixelTextarea,
+} from '@/components/pixel/PixelFrame';
 import { MONSTER_SPRITE_LIST } from '@/lib/constants';
-import type {
-  AiGenerateQuestionsRequest,
-  MonsterSpriteId,
-} from '@/types/kingdom';
-import {
-  MonsterSpriteThumb,
-  QuestionDetails,
-} from '@/components/teacher/QuestionBankImportTab';
-import {
-  TEACHER_UI,
-  parseApiError,
-  type AiGenerateStageResponse,
-} from '@/components/teacher/types';
+import type { AiGenerateQuestionsRequest, MonsterSpriteId } from '@/types/kingdom';
+import { MonsterPicker, QuestionDetails } from './questions/StageQuestionManager';
+import { parseApiError, type AiGenerateStageResponse } from '@/components/teacher/types';
 
 interface Grade6Preset {
   chipLabel: string;
@@ -96,22 +95,15 @@ export function AiStageGeneratorTab({
   onNotify,
   onOpenStageLibrary,
 }: AiStageGeneratorTabProps) {
-  const [selectedPresetLabel, setSelectedPresetLabel] = useState<string | null>(
-    null,
-  );
+  const [selectedPresetLabel, setSelectedPresetLabel] = useState<string | null>(null);
   const [topic, setTopic] = useState<string>('');
   const [stageTitle, setStageTitle] = useState<string>('');
-  const [monsterName, setMonsterName] = useState<string>(
-    MONSTER_SPRITE_LIST[0].nameVi,
-  );
-  const [monsterSprite, setMonsterSprite] = useState<MonsterSpriteId>(
-    MONSTER_SPRITE_LIST[0].id,
-  );
+  const [monsterName, setMonsterName] = useState<string>(MONSTER_SPRITE_LIST[0].nameVi);
+  const [monsterSprite, setMonsterSprite] = useState<MonsterSpriteId>(MONSTER_SPRITE_LIST[0].id);
   const [description, setDescription] = useState<string>('');
   const [questionCount, setQuestionCount] = useState<number>(8);
   const [isGenerating, setIsGenerating] = useState<boolean>(false);
-  const [generatedResult, setGeneratedResult] =
-    useState<AiGenerateStageResponse | null>(null);
+  const [generatedResult, setGeneratedResult] = useState<AiGenerateStageResponse | null>(null);
 
   const handleSelectPreset = (preset: Grade6Preset) => {
     setSelectedPresetLabel(preset.chipLabel);
@@ -134,10 +126,7 @@ export function AiStageGeneratorTab({
   const handleGenerate = async (event: React.FormEvent) => {
     event.preventDefault();
     if (!topic.trim() || !stageTitle.trim() || !monsterName.trim()) {
-      onNotify(
-        'error',
-        'Vui lòng điền trọng tâm kiến thức, tên ải và tên linh vật canh ải.',
-      );
+      onNotify('error', 'Vui lòng điền trọng tâm kiến thức, tên ải và tên linh vật canh ải.');
       return;
     }
 
@@ -182,247 +171,131 @@ export function AiStageGeneratorTab({
   };
 
   return (
-    <div className="space-y-6">
-      <div className="border-b border-[#E5E2DA] pb-5">
-        <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-[#7A756B]">
-          Thiết kế bài ôn tập mới
-        </p>
-        <h1 className="mt-1 font-heading text-[24px] font-bold tracking-tight text-[#18181B]">
-          Soạn ải theo chủ đề bài học
-        </h1>
-        <p className="mt-1 text-[13.5px] text-[#52525B]">
-          Chọn nhanh một bài trong sách giáo khoa Tiếng Anh 6 hoặc tự mô tả từ
-          vựng, điểm ngữ pháp cần kiểm tra.
-        </p>
-      </div>
-
-      {/* Quick Curriculum Chips */}
-      <div className={`p-5 ${TEACHER_UI.sheet}`}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-[12.5px] font-semibold text-[#3F3F46]">
-            Mẫu bài học gợi ý (SGK Tiếng Anh 6 Global Success)
-          </span>
-          {topic || stageTitle ? (
-            <button
-              type="button"
-              onClick={handleResetBlank}
-              className="inline-flex cursor-pointer items-center gap-1 text-[12px] font-medium text-[#71717A] hover:text-[#18181B]"
-            >
-              <RotateCcw className="h-3 w-3" />
-              <span>Xóa trắng biểu mẫu</span>
-            </button>
-          ) : null}
-        </div>
-
-        <div className="mt-2.5 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-          {GRADE_6_PRESETS.map((preset) => {
-            const active = selectedPresetLabel === preset.chipLabel;
-            return (
-              <button
-                key={preset.chipLabel}
-                type="button"
-                onClick={() => handleSelectPreset(preset)}
-                className={`flex cursor-pointer items-center justify-between rounded-lg border px-3 py-2 text-left text-[13px] transition-colors ${
-                  active
-                    ? 'border-[#18181B] bg-[#18181B] font-semibold text-white'
-                    : 'border-[#E2DFD7] bg-[#FAF9F5] font-medium text-[#27272A] hover:border-[#BDB8AA] hover:bg-white'
-                }`}
-              >
-                <span className="truncate">{preset.chipLabel}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
+    <div className="space-y-5">
       <form
         onSubmit={handleGenerate}
-        className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_336px]"
+        className="grid grid-cols-1 @[820px]/workspace:grid-cols-12 gap-5 items-start"
       >
-        {/* Left: Lesson Plan Specification */}
-        <div className={`space-y-4 p-6 ${TEACHER_UI.sheet}`}>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="ai-stage-title" className={TEACHER_UI.label}>
-                Tên ải hiển thị trên bản đồ
-              </label>
-              <input
-                id="ai-stage-title"
-                type="text"
-                value={stageTitle}
-                onChange={(e) => setStageTitle(e.target.value)}
-                placeholder="Ví dụ: Unit 4: My Neighbourhood"
-                className={TEACHER_UI.input}
-              />
-            </div>
-
-            <div>
-              <label htmlFor="ai-monster-name" className={TEACHER_UI.label}>
-                Tên linh vật canh ải
-              </label>
-              <input
-                id="ai-monster-name"
-                type="text"
-                value={monsterName}
-                onChange={(e) => setMonsterName(e.target.value)}
-                placeholder="Ví dụ: Yêu Tinh Khu Phố Cổ"
-                className={TEACHER_UI.input}
-              />
-            </div>
+        <PixelFrame
+          variant="parchment"
+          className="@[820px]/workspace:col-span-7 min-w-0 space-y-4 p-4 text-[#241307] sm:p-5"
+        >
+          <PixelSectionHeader
+            title="Soạn ải theo chủ đề"
+            description="Chọn bài mẫu Tiếng Anh 6 Global Success hoặc nhập nội dung cần ôn tập."
+          />
+          <div className="flex flex-wrap gap-2">
+            {GRADE_6_PRESETS.map((preset) => (
+              <PixelButton
+                key={preset.chipLabel}
+                size="sm"
+                variant={selectedPresetLabel === preset.chipLabel ? 'gold' : 'tile'}
+                aria-pressed={selectedPresetLabel === preset.chipLabel}
+                onClick={() => handleSelectPreset(preset)}
+              >
+                {preset.chipLabel}
+              </PixelButton>
+            ))}
           </div>
-
-          <div>
-            <label htmlFor="ai-topic-input" className={TEACHER_UI.label}>
-              Trọng tâm từ vựng &amp; ngữ pháp cần kiểm tra
-            </label>
-            <textarea
+          {(topic || stageTitle) && (
+            <PixelButton variant="wood" size="sm" onClick={handleResetBlank}>
+              <RotateCcw size={15} /> Xóa trắng biểu mẫu
+            </PixelButton>
+          )}
+          <PixelField htmlFor="ai-stage-title" label="Tên ải trên bản đồ">
+            <PixelInput
+              id="ai-stage-title"
+              value={stageTitle}
+              onChange={(e) => setStageTitle(e.target.value)}
+              placeholder="Unit 4 · My Neighbourhood"
+            />
+          </PixelField>
+          <PixelField htmlFor="ai-topic-input" label="Trọng tâm từ vựng và ngữ pháp">
+            <PixelTextarea
               id="ai-topic-input"
               rows={4}
               value={topic}
               onChange={(e) => setTopic(e.target.value)}
-              placeholder="Mô tả nội dung bài học, danh sách từ vựng hoặc cấu trúc ngữ pháp muốn đưa vào ải (ví dụ: So sánh hơn của tính từ ngắn và dài, từ vựng chỉ địa điểm trong khu phố)…"
-              className={`${TEACHER_UI.input} leading-relaxed`}
+              placeholder="Nhập chủ đề, danh sách từ vựng hoặc cấu trúc ngữ pháp…"
             />
-          </div>
-
-          <div>
-            <label htmlFor="ai-stage-desc" className={TEACHER_UI.label}>
-              Dòng giới thiệu ngắn dưới tên ải (tùy chọn)
-            </label>
-            <input
+          </PixelField>
+          <PixelField htmlFor="ai-stage-desc" label="Giới thiệu ngắn (tùy chọn)">
+            <PixelInput
               id="ai-stage-desc"
-              type="text"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Ví dụ: Ôn tập từ vựng khu phố & tính từ so sánh hơn"
-              className={TEACHER_UI.input}
+              placeholder="Ôn tập từ vựng khu phố và tính từ so sánh hơn"
             />
-          </div>
-
-          <div>
-            <span className={TEACHER_UI.label}>Số lượng câu hỏi trong ải</span>
+          </PixelField>
+          <fieldset>
+            <legend className="mb-2 font-heading font-bold">Số câu hỏi</legend>
             <div className="flex flex-wrap gap-2">
-              {QUESTION_COUNTS.map((cnt) => {
-                const active = questionCount === cnt;
-                return (
-                  <button
-                    key={cnt}
-                    type="button"
-                    onClick={() => setQuestionCount(cnt)}
-                    className={`h-9 min-w-[68px] cursor-pointer rounded-lg border px-3 text-[13px] tabular-nums transition-colors ${
-                      active
-                        ? 'border-[#18181B] bg-[#18181B] font-semibold text-white'
-                        : 'border-[#D5D1C7] bg-white font-medium text-[#27272A] hover:bg-[#F6F5F0]'
-                    }`}
-                  >
-                    {cnt} câu
-                  </button>
-                );
-              })}
+              {QUESTION_COUNTS.map((count) => (
+                <PixelButton
+                  key={count}
+                  variant={questionCount === count ? 'gold' : 'tile'}
+                  size="sm"
+                  aria-pressed={questionCount === count}
+                  onClick={() => setQuestionCount(count)}
+                >
+                  {count} câu
+                </PixelButton>
+              ))}
             </div>
-          </div>
-        </div>
-
-        {/* Right: Monster Guardian Stamp Picker & Submit */}
-        <div className={`flex flex-col justify-between p-6 ${TEACHER_UI.sheet}`}>
-          <div>
-            <span className={TEACHER_UI.label}>
-              Chọn hình linh vật canh ải
-            </span>
-            <p className="mb-3 text-[12px] text-[#6B675E]">
-              Linh vật sẽ xuất hiện trên bản đồ và trong màn chơi 2D của học sinh.
-            </p>
-
-            <div className="grid grid-cols-2 gap-2.5">
-              {MONSTER_SPRITE_LIST.map((m) => {
-                const selected = monsterSprite === m.id;
-                return (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => {
-                      setMonsterSprite(m.id);
-                      if (
-                        !monsterName.trim() ||
-                        MONSTER_SPRITE_LIST.some(
-                          (opt) => opt.nameVi === monsterName,
-                        )
-                      ) {
-                        setMonsterName(m.nameVi);
-                      }
-                    }}
-                    className={`flex min-h-[88px] cursor-pointer flex-col items-center justify-center gap-2 rounded-lg border p-2.5 text-center transition-colors ${
-                      selected
-                        ? 'border-[#18181B] bg-[#FAF9F5] ring-1 ring-[#18181B]'
-                        : 'border-[#E5E2DA] bg-white hover:border-[#BDB8AA] hover:bg-[#FAF9F5]'
-                    }`}
-                  >
-                    <MonsterSpriteThumb
-                      spriteId={m.id}
-                      alt={m.nameVi}
-                      sizeClass="h-11 w-11"
-                    />
-                    <span className="line-clamp-2 text-[12px] font-medium leading-tight text-[#18181B]">
-                      {m.nameVi}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-
-          <div className="mt-6 border-t border-[#ECEAE3] pt-4">
-            <button
-              type="submit"
-              disabled={isGenerating}
-              className={`${TEACHER_UI.btnPrimary} h-11 w-full`}
-            >
-              {isGenerating
-                ? `Đang biên soạn ${questionCount} câu hỏi…`
-                : `Khởi tạo & Mở ải (${questionCount} câu)`}
-            </button>
-            <p className="mt-2 text-center text-[11.5px] text-[#78736A]">
-              Ải mới sẽ tự động mở trên bản đồ và có thể chỉnh sửa lại trong
-              Danh sách ải.
-            </p>
-          </div>
-        </div>
+          </fieldset>
+        </PixelFrame>
+        <PixelFrame
+          variant="parchment"
+          className="@[820px]/workspace:col-span-5 min-w-0 space-y-4 p-4 text-[#241307] sm:p-5"
+        >
+          <PixelSectionHeader
+            title="Người giữ ải"
+            description="Linh vật sẽ xuất hiện trên bản đồ và trong trận đấu."
+          />
+          <PixelField htmlFor="ai-monster-name" label="Tên linh vật">
+            <PixelInput
+              id="ai-monster-name"
+              value={monsterName}
+              onChange={(e) => setMonsterName(e.target.value)}
+            />
+          </PixelField>
+          <MonsterPicker
+            sprite={monsterSprite}
+            name={monsterName}
+            onName={setMonsterName}
+            onSprite={setMonsterSprite}
+          />
+          <PixelButton type="submit" variant="gold" className="w-full" disabled={isGenerating}>
+            {isGenerating
+              ? `Đang biên soạn ${questionCount} câu hỏi…`
+              : `Khởi tạo & Mở ải (${questionCount} câu)`}
+          </PixelButton>
+          <p>Ải mới sẽ mở ngay trên bản đồ. Thầy cô có thể chỉnh sửa trong Ngân hàng đề.</p>
+        </PixelFrame>
       </form>
-
-      {generatedResult ? (
-        <div className={`p-6 ${TEACHER_UI.sheet}`}>
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#ECEAE3] pb-4">
-            <div className="flex items-center gap-2.5">
-              <CheckCircle2 className="h-5 w-5 text-[#059669]" />
-              <div>
-                <h2 className="font-heading text-[17px] font-bold text-[#18181B]">
-                  Đã tạo: {generatedResult.stage.title}
-                </h2>
-                <p className="text-[12.5px] text-[#6B675E]">
-                  Gồm {generatedResult.questions.length} câu hỏi · Linh vật:{' '}
-                  {generatedResult.stage.monsterName}
-                </p>
-              </div>
-            </div>
-
-            {onOpenStageLibrary ? (
-              <button
-                type="button"
-                onClick={onOpenStageLibrary}
-                className={TEACHER_UI.btnSecondary}
-              >
-                Quản lý trong Danh sách ải →
-              </button>
-            ) : null}
-          </div>
-
-          <div className="mt-2 divide-y divide-[#ECEAE3]">
-            {generatedResult.questions.map((q, idx) => (
-              <QuestionDetails key={q.id} question={q} index={idx} />
+      {generatedResult && (
+        <PixelFrame variant="parchment" className="space-y-3 p-5 text-[#241307] wrap-anywhere">
+          <PixelBadge variant="emerald">
+            Đã tạo {generatedResult.questions.length} câu hỏi
+          </PixelBadge>
+          <PixelSectionHeader
+            title={generatedResult.stage.title}
+            description={generatedResult.stage.monsterName}
+            actions={
+              onOpenStageLibrary && (
+                <PixelButton variant="wood" onClick={onOpenStageLibrary}>
+                  Mở ngân hàng đề
+                </PixelButton>
+              )
+            }
+          />
+          <div className="max-h-[60dvh] divide-y-2 divide-[#c8a97e]/50 overflow-y-auto">
+            {generatedResult.questions.map((q, index) => (
+              <QuestionDetails key={q.id} question={q} index={index} />
             ))}
           </div>
-        </div>
-      ) : null}
+        </PixelFrame>
+      )}
     </div>
   );
 }
