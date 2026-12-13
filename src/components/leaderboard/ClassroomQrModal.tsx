@@ -1,9 +1,10 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { Check, Copy, QrCode, X } from 'lucide-react';
-import { BrassCornerPins } from '@/components/pixel/PixelFrame';
+import { Check, Copy, QrCode } from 'lucide-react';
+import { ModalShell } from '@/components/layout/ModalShell';
+import { PixelButton, PixelInput } from '@/components/pixel/PixelFrame';
 
 interface ClassroomQrModalProps {
   isOpen: boolean;
@@ -16,170 +17,138 @@ export function ClassroomQrModal({
   onClose,
   sessionName,
 }: ClassroomQrModalProps) {
-  const [joinUrl, setJoinUrl] = useState<string>('');
-  const [qrDataUrl, setQrDataUrl] = useState<string>('');
-  const [copied, setCopied] = useState<boolean>(false);
-  const [qrError, setQrError] = useState<string | null>(null);
+  const joinUrl = isOpen && typeof window !== 'undefined' ? window.location.origin : '';
+
+  return (
+    <ModalShell
+      open={isOpen}
+      onClose={onClose}
+      size="sm"
+      title="Mã QR Vào Vương Quốc"
+      eyebrow={
+        <span className="block text-[13px] leading-[1.35]">{sessionName}</span>
+      }
+      icon={<QrCode className="size-5 text-[#fcd34d]" aria-hidden="true" />}
+      closeLabel="Đóng hộp thoại mã QR"
+      footer={<JoinLink joinUrl={joinUrl} />}
+    >
+      <ClassroomQrCode joinUrl={joinUrl} />
+    </ModalShell>
+  );
+}
+
+function ClassroomQrCode({ joinUrl }: { joinUrl: string }) {
+  const [qrDataUrl, setQrDataUrl] = useState('');
+  const [qrError, setQrError] = useState(false);
 
   useEffect(() => {
-    if (!isOpen || typeof window === 'undefined') {
-      return;
-    }
-
-    const origin = window.location.origin;
-    setJoinUrl(origin);
-    setQrError(null);
-
+    if (!joinUrl) return;
     let cancelled = false;
-    QRCode.toDataURL(origin, {
-      width: 340,
+    QRCode.toDataURL(joinUrl, {
+      width: 448,
       margin: 2,
       errorCorrectionLevel: 'M',
-      color: {
-        dark: '#2d190b',
-        light: '#fffdf7',
-      },
+      color: { dark: '#2d190b', light: '#ffffff' },
     })
       .then((dataUrl) => {
         if (!cancelled) {
+          setQrError(false);
           setQrDataUrl(dataUrl);
         }
       })
       .catch(() => {
-        if (!cancelled) {
-          setQrError(
-            'Không thể tạo mã QR lúc này. Vui lòng dùng đường dẫn bên dưới.',
-          );
-        }
+        if (!cancelled) setQrError(true);
       });
 
     return () => {
       cancelled = true;
     };
-  }, [isOpen]);
-
-  useEffect(() => {
-    if (!isOpen) return;
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
-        onClose();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isOpen, onClose]);
-
-  if (!isOpen) {
-    return null;
-  }
-
-  const handleCopyLink = async () => {
-    if (!joinUrl) return;
-    try {
-      await navigator.clipboard.writeText(joinUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    } catch {
-      const textarea = document.createElement('textarea');
-      textarea.value = joinUrl;
-      document.body.appendChild(textarea);
-      textarea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textarea);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2200);
-    }
-  };
+  }, [joinUrl]);
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-[#120b1d]/80 p-4 backdrop-blur-xs"
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="classroom-qr-modal-title"
-      onClick={onClose}
-    >
-      <div
-        className="animate-scroll-rise flex max-h-full w-full max-w-md flex-col"
-        onClick={(e) => e.stopPropagation()}
-      >
-        {/* Carved Oak Header Banner */}
-        <div className="rpg-wood relative z-20 mx-auto -mb-3 flex w-[92%] items-center justify-between gap-3 rounded-2xl px-4 py-2.5">
-          <BrassCornerPins />
-          <div className="min-w-0">
-            <h2
-              id="classroom-qr-modal-title"
-              className="flex items-center gap-2 text-base font-extrabold text-[#fffbeb] sm:text-lg"
-            >
-              <QrCode className="h-5 w-5 shrink-0 text-[#fcd34d]" strokeWidth={2.3} />
-              <span>Chiếu chỉ QR vào lớp</span>
-            </h2>
-            <p className="truncate text-xs font-bold text-[#fcd34d]">
-              Ca học: {sessionName}
-            </p>
-          </div>
-          <button
-            type="button"
-            autoFocus
-            onClick={onClose}
-            aria-label="Đóng hộp thoại mã QR"
-            className="rpg-btn-wood flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-xl"
-          >
-            <X className="h-4 w-4 text-[#fdf3df]" strokeWidth={2.4} />
-          </button>
-        </div>
+    <div className="mx-auto flex aspect-square w-[min(16rem,40dvh,100%)] items-center justify-center rounded-[2px] border-4 border-[#2b1708] bg-white p-3 text-center text-sm leading-[1.35] font-bold shadow-[inset_3px_3px_0_#d4b483,0_3px_0_#78472a]">
+      {qrDataUrl ? (
+        <img
+          src={qrDataUrl}
+          alt="Quét mã QR để vào lớp"
+          className="h-full w-full [image-rendering:pixelated]"
+        />
+      ) : qrError ? (
+        <p role="alert" className="text-[#9f1239]">
+          Không thể tạo mã QR lúc này. Vui lòng dùng đường dẫn bên dưới.
+        </p>
+      ) : (
+        <p role="status">Đang khắc ấn mã QR…</p>
+      )}
+    </div>
+  );
+}
 
-        {/* Warm Cream Parchment Scroll Body */}
-        <div className="rpg-parchment overflow-y-auto rounded-2xl px-5 pt-6 pb-5 text-[#2d190b]">
-          <BrassCornerPins />
+function JoinLink({ joinUrl }: { joinUrl: string }) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle');
 
-          <div className="mx-auto my-3 flex aspect-square w-full max-w-[330px] items-center justify-center rounded-2xl border-2 border-[#cbb084] bg-[#fffdf7] p-4 text-center text-sm font-bold text-[#6b4c30] shadow-[inset_0_2px_4px_rgba(74,42,18,0.12),0_3px_0_#b59668]">
-            {qrDataUrl ? (
-              <img
-                src={qrDataUrl}
-                alt="Quét mã QR để vào lớp"
-                className="h-auto w-full [image-rendering:pixelated]"
-              />
-            ) : qrError ? (
-              <p role="alert" className="text-[#9f1239]">
-                {qrError}
-              </p>
-            ) : (
-              <p role="status">Đang khắc ấn mã QR…</p>
-            )}
-          </div>
+  useEffect(() => {
+    if (copyStatus !== 'copied') return;
+    const timer = window.setTimeout(() => setCopyStatus('idle'), 2200);
+    return () => window.clearTimeout(timer);
+  }, [copyStatus]);
 
-          <label
-            htmlFor="classroom-join-url"
-            className="mt-3 mb-1.5 block text-xs font-extrabold text-[#2d190b] sm:text-sm"
-          >
-            Đường dẫn vào vương quốc
-          </label>
-          <div className="flex flex-col gap-2 sm:flex-row">
-            <input
-              id="classroom-join-url"
-              type="text"
-              readOnly
-              value={joinUrl}
-              onFocus={(e) => e.currentTarget.select()}
-              className="h-10 min-w-0 flex-1 rounded-xl border-2 border-[#cbb084] bg-[#fffaf0] px-3 text-sm font-bold text-[#2d190b] shadow-[inset_0_2px_4px_rgba(74,42,18,0.12)] focus:border-[#d97706] focus:outline-none"
-            />
-            <button
-              type="button"
-              onClick={handleCopyLink}
-              aria-live="polite"
-              className="rpg-btn-gold inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-xl px-4 text-sm font-extrabold"
-            >
-              {copied ? (
-                <Check className="h-4 w-4" strokeWidth={2.4} />
-              ) : (
-                <Copy className="h-4 w-4" strokeWidth={2.3} />
-              )}
-              <span>{copied ? 'Đã sao chép' : 'Sao chép'}</span>
-            </button>
-          </div>
-        </div>
+  async function handleCopyLink() {
+    try {
+      await navigator.clipboard.writeText(joinUrl);
+    } catch {
+      const input = inputRef.current;
+      if (!input) return;
+      input.focus();
+      input.select();
+      try {
+        if (!document.execCommand('copy')) {
+          setCopyStatus('manual');
+          return;
+        }
+      } catch {
+        setCopyStatus('manual');
+        return;
+      }
+    }
+    setCopyStatus('copied');
+  }
+
+  const copied = copyStatus === 'copied';
+  return (
+    <div className="text-sm leading-[1.35] font-bold text-[#2d190b]">
+      <label htmlFor="classroom-join-url">Đường dẫn vào vương quốc</label>
+      <div className="mt-1.5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">
+        <PixelInput
+          ref={inputRef}
+          id="classroom-join-url"
+          aria-label="Đường dẫn vào vương quốc"
+          readOnly
+          value={joinUrl}
+          onFocus={(event) => event.currentTarget.select()}
+          className="min-w-0 leading-[1.35]!"
+        />
+        <PixelButton
+          variant="gold"
+          size="sm"
+          className="min-h-11 min-w-28"
+          onClick={handleCopyLink}
+          aria-live="polite"
+        >
+          {copied ? (
+            <Check className="size-4" aria-hidden="true" />
+          ) : (
+            <Copy className="size-4" aria-hidden="true" />
+          )}
+          {copied ? 'Đã chép' : 'Sao chép'}
+        </PixelButton>
       </div>
+      {copyStatus === 'manual' && (
+        <p role="status" className="mt-2 text-[#9f1239]">
+          Hãy sao chép đường dẫn đã chọn.
+        </p>
+      )}
     </div>
   );
 }
