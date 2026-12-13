@@ -8,6 +8,7 @@ import type {
   BiomeThemeId,
   Box,
   CommonWorld,
+  PlayerDeathState,
   QuestionBay,
   StageWorldState,
   VillageWorldState,
@@ -538,7 +539,7 @@ function drawHoppingMonster(
   return ground - lift - monsterVisualHeight(size) + squash;
 }
 
-function drawBayMonster(ctx: Ctx, world: StageWorldState, bay: QuestionBay): void {
+function drawBayMonster(ctx: Ctx, bay: QuestionBay, timeSec: number): void {
   const m = bay.monster;
   if (m.defeated && m.hurtTimer <= 0) return;
 
@@ -554,7 +555,7 @@ function drawBayMonster(ctx: Ctx, world: StageWorldState, bay: QuestionBay): voi
   }
 
   const top = drawHoppingMonster(
-    ctx, m.spriteId, mx, footY, m.width, world.timeSec + bay.index * 0.25,
+    ctx, m.spriteId, mx, footY, m.width, timeSec + bay.index * 0.25,
     !m.defeated && !m.hurtTimer && !m.counterAttackTimer,
     m.hurtTimer > 0 && Math.ceil(m.hurtTimer * 24) % 2 === 0,
   );
@@ -593,7 +594,7 @@ function drawBayMonster(ctx: Ctx, world: StageWorldState, bay: QuestionBay): voi
     c.fillText(labelText, mx, Math.round(pillY + pillH / 2 + 0.5));
 
     if (m.isBoss) {
-      drawBossCrown(ctx, mx, pillY - 11 + Math.round(Math.sin(world.timeSec * 4) * 2));
+      drawBossCrown(ctx, mx, pillY - 11 + Math.round(Math.sin(timeSec * 4) * 2));
     }
   }
 
@@ -686,14 +687,37 @@ function drawHero(ctx: Ctx, world: CommonWorld): void {
   );
 }
 
-function drawProjectilesAndEffects(ctx: Ctx, world: StageWorldState): void {
-  const c = ctx as CanvasRenderingContext2D;
+function drawDyingHero(ctx: Ctx, world: StageWorldState, death: PlayerDeathState): void {
+  const p = world.player;
+  const frozen = death.phase === 'freeze';
+  const t = death.bounceElapsedSec;
+  const shake = frozen && death.elapsedSec < 0.24 ? Math.round(Math.sin(death.elapsedSec * 68) * 3) : 0;
+  const px = Math.round(center(p)) + shake;
+  const footY = Math.round(bottom(p));
+  const spin = -(0.22 + t * 5.4) * p.facing;
+  const flash = frozen && death.elapsedSec < 0.11;
+  knight(ctx, world.playerAvatarId, px, footY, world.timeSec, 'die', p.facing, flash, false, 0, spin);
 
+  if (frozen || (t > 0.16 && t < 0.56)) {
+    // Follow the helmet with a short angular lag as the knight turns at the apex.
+    const angle = frozen ? spin : spin + 0.32 * p.facing;
+    const cx = px + Math.sin(angle) * 50;
+    const cy = footY - 39 - Math.cos(angle) * 50;
+    const orbit = death.elapsedSec * 13;
+    for (const side of [-1, 1]) {
+      const x = cx + side * Math.cos(orbit) * (frozen ? 19 : 12);
+      const y = cy + side * Math.sin(orbit) * 7;
+      drawFlatStar(ctx, x, y, frozen ? 8 : 5, side === 1 ? '#fbbf24' : '#fef08a', orbit * side);
+    }
+  }
+}
+
+function drawProjectilesAndEffects(ctx: Ctx, world: StageWorldState, timeSec: number): void {
   for (const proj of world.projectiles) {
     if (!proj.active) continue;
-    drawFlatStar(ctx, proj.x - 10, proj.y + 3, 7, 'rgba(251, 191, 36, 0.45)', world.timeSec * 6);
-    drawFlatStar(ctx, proj.x, proj.y, 14, '#fbbf24', world.timeSec * 12);
-    drawFlatStar(ctx, proj.x, proj.y, 7, '#fef9c3', world.timeSec * 12);
+    drawFlatStar(ctx, proj.x - 10, proj.y + 3, 7, 'rgba(251, 191, 36, 0.45)', timeSec * 6);
+    drawFlatStar(ctx, proj.x, proj.y, 14, '#fbbf24', timeSec * 12);
+    drawFlatStar(ctx, proj.x, proj.y, 7, '#fef9c3', timeSec * 12);
   }
 
   drawParticles(ctx, world);
@@ -786,10 +810,13 @@ function drawSkyQuestionSign(
     clamp(bayBlocksCenterScreenX - signW / 2, 16, Math.max(16, viewWidth - signW - 16)),
   );
 
-  // Float high in calm upper sky (y ~ 66..158), guaranteed >= 24px above blocks!
+  // Position comfortably in mid-sky eye zone (~24% viewport height), safely clear of top HUD & answer blocks
   const blockScreenY = (bay.blocks[0]?.y ?? 248) - cameraY;
-  const maxSignTop = Math.max(12, blockScreenY - signH - 22);
-  const signY = Math.round(Math.min(66, maxSignTop));
+  const maxSignTop = Math.max(16, blockScreenY - signH - 44);
+  const desiredSignTop = compactMobile
+    ? 82
+    : Math.round(clamp(viewHeight * 0.24, 88, 280));
+  const signY = Math.round(Math.min(desiredSignTop, maxSignTop));
 
   // Subtle 4px flat shadow + crisp rounded white card
   fillRoundedRect(ctx, signX, signY + 4, signW, signH, 16, 'rgba(15, 23, 42, 0.08)');
@@ -879,7 +906,7 @@ function findAimedActiveBlock(world: StageWorldState, activeBay: QuestionBay | u
 }
 
 function drawPlatformsAndCoins(
-  ctx: Ctx, world: CommonWorld, theme: BiomeThemeId, viewX: number, width: number,
+  ctx: Ctx, world: CommonWorld, theme: BiomeThemeId, viewX: number, width: number, timeSec = world.timeSec,
 ) {
   for (const tile of world.platforms) {
     if (tile.y === world.groundY || tile.x + tile.width < viewX || tile.x > viewX + width) continue;
@@ -887,7 +914,7 @@ function drawPlatformsAndCoins(
   }
   for (const coin of world.coins) {
     if (!coin.collected && coin.x >= viewX - 16 && coin.x <= viewX + width + 16) {
-      drawCoin(ctx, coin.x, coin.y, world.timeSec);
+      drawCoin(ctx, coin.x, coin.y, timeSec);
     }
   }
 }
@@ -911,13 +938,15 @@ export function renderStageWorld(
     worldX >= view.x - pad && worldX <= view.x + width + pad;
 
   const activeBay = world.bays[clamp(world.activeBayIndex, 0, Math.max(0, world.bays.length - 1))];
-  const aimedBlock = findAimedActiveBlock(world, activeBay);
+  const death = world.deathAnim;
+  const aimedBlock = death ? null : findAimedActiveBlock(world, activeBay);
+  const sceneTime = world.timeSec - (death?.elapsedSec ?? 0);
 
   // 2. World-space gameplay layer
   ctx.save();
   ctx.translate(-view.x, -view.y);
 
-  drawPlatformsAndCoins(ctx, world, world.theme, view.x, width);
+  drawPlatformsAndCoins(ctx, world, world.theme, view.x, width, sceneTime);
 
   for (const bay of world.bays) {
     if (bay.endX < view.x - 220 || bay.startX > view.x + width + 220) continue;
@@ -925,7 +954,7 @@ export function renderStageWorld(
     for (const block of bay.blocks) {
       if (visible(block.x + block.width / 2, 120)) {
         const locked = bay !== activeBay || bay.completed || block.wrongTriedAtStep === bay.wordOrderStep;
-        drawAnswerBlock(ctx, block, aimedBlock?.id === block.id, world.timeSec, locked);
+        drawAnswerBlock(ctx, block, aimedBlock?.id === block.id, sceneTime, locked);
       }
     }
 
@@ -934,7 +963,7 @@ export function renderStageWorld(
     }
 
     if (visible(center(bay.monster), 160)) {
-      drawBayMonster(ctx, world, bay);
+      drawBayMonster(ctx, bay, sceneTime);
     }
   }
 
@@ -944,16 +973,18 @@ export function renderStageWorld(
       world.goalFlag,
       world.flagSlideProgress,
       world.reachedGoalFlag,
-      world.timeSec,
+      sceneTime,
     );
   }
 
-  drawHero(ctx, world);
-  drawProjectilesAndEffects(ctx, world);
+  if (!death) drawHero(ctx, world);
+  drawProjectilesAndEffects(ctx, world, sceneTime);
+  // Keep the falling hero in front of the runway, without a grounded shadow.
+  if (death && death.phase !== 'done') drawDyingHero(ctx, world, death);
   ctx.restore();
 
   // 3. Screen-space Crystal-Clear Sky Question Sign for the active bay
-  if (activeBay && !world.reachedGoalFlag && !activeBay.completed && !world.hideCanvasQuestionSign) {
+  if (!death && activeBay && !world.reachedGoalFlag && !activeBay.completed && !world.hideCanvasQuestionSign) {
     drawSkyQuestionSign(ctx, activeBay, world.bays.length, view.x, view.y, width, height);
   }
 }

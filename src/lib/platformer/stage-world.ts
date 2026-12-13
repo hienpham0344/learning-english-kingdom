@@ -18,6 +18,7 @@ import type {
 } from './types';
 
 const BADGE_LETTERS = ['A', 'B', 'C', 'D', 'E'];
+const DEATH_GRAVITY = 1750;
 
 const GRADE6_VOCAB_FALLBACK = [
   'library',
@@ -490,6 +491,7 @@ export function createStageWorld(params: {
     bays,
     activeBayIndex: 0,
     autoBonkBlockId: null,
+    deathAnim: null,
     projectiles: [],
     flagSlideProgress: 0,
     monsters,
@@ -565,6 +567,7 @@ function penalizeWrongBonk(world: StageWorldState, bay: QuestionBay, block: Answ
 }
 
 function resolveAutoBonkInput(world: StageWorldState, rawInput: PlatformerInput): PlatformerInput {
+  if (world.deathAnim) return { left: false, right: false, jumpHeld: false, jumpJustPressed: false };
   if (rawInput.left || rawInput.right) {
     world.autoBonkBlockId = null;
     return rawInput;
@@ -616,11 +619,98 @@ function resolveAutoBonkInput(world: StageWorldState, rawInput: PlatformerInput)
   };
 }
 
+function decayBlockTimers(bay: QuestionBay, dt: number): void {
+  for (const block of bay.blocks) {
+    block.bumpTimer = Math.max(0, block.bumpTimer - dt);
+    block.wrongFlashTimer = Math.max(0, block.wrongFlashTimer - dt);
+  }
+}
+
+export function startPlayerDeath(world: StageWorldState): void {
+  if (world.deathAnim) return;
+  const p = world.player;
+  world.autoBonkBlockId = null;
+  p.vx = 0;
+  p.vy = 0;
+  p.grounded = false;
+  p.standingOn = null;
+  p.attackTimer = 0;
+  p.hurtTimer = 0;
+  p.animState = 'die';
+  p.animFrame = 0;
+  world.deathAnim = {
+    phase: 'freeze',
+    elapsedSec: 0,
+    freezeDurationSec: 0.34,
+    minTotalDurationSec: 1.42,
+    bounceElapsedSec: 0,
+    originX: p.x,
+  };
+  burst(world, center(p), p.y + 6, 8, ['#fbbf24', '#ef4444', '#ffffff'], 'star');
+}
+
+export function stepPlayerDeath(world: StageWorldState, dt: number, exitBelowY?: number): boolean {
+  const death = world.deathAnim;
+  if (!death || death.phase === 'done') return true;
+  const safeDt = timestep(dt);
+  death.elapsedSec += safeDt;
+  world.timeSec += safeDt;
+
+  // Finish the wrong-answer effects without advancing collisions, pickups or monsters.
+  const bay = world.bays[world.activeBayIndex];
+  if (bay) decayBlockTimers(bay, safeDt);
+  for (const particle of world.particles) {
+    particle.life -= safeDt;
+    particle.x += particle.vx * safeDt;
+    particle.y += particle.vy * safeDt;
+    particle.vy += (particle.shape === 'dust' ? 140 : 360) * safeDt;
+  }
+  for (const text of world.floatingTexts) {
+    text.life -= safeDt;
+    text.y -= 34 * safeDt;
+  }
+  if (world.particles.length) world.particles = world.particles.filter((pt) => pt.life > 0);
+  if (world.floatingTexts.length) world.floatingTexts = world.floatingTexts.filter((t) => t.life > 0);
+
+  const p = world.player;
+  p.x = death.originX;
+  if (death.phase === 'freeze') {
+    p.vy = 0;
+    if (death.elapsedSec >= death.freezeDurationSec) {
+      death.phase = 'bounce';
+      death.bounceElapsedSec = 0;
+      p.vy = -620;
+    }
+    return false;
+  }
+
+  death.bounceElapsedSec += safeDt;
+  p.vy += DEATH_GRAVITY * safeDt;
+  p.y += p.vy * safeDt;
+  const targetExitY = exitBelowY ?? (world.groundY + 420);
+  if ((p.y > targetExitY && death.elapsedSec >= death.minTotalDurationSec) || death.elapsedSec >= 2.8) {
+    death.phase = 'done';
+  }
+  return death.phase === 'done';
+}
+
 export function stepStageWorld(
   world: StageWorldState,
   input: PlatformerInput,
   dtSec: number,
 ): StageStepEvents {
+  if (world.deathAnim) {
+    return {
+      answerEvents: [],
+      activeBayIndex: world.activeBayIndex,
+      currentQuestion: null,
+      clearedBaysCount: world.bays.filter((bay) => bay.completed).length,
+      activeMonster: null,
+      reachedGoalFlag: false,
+      coinsCollectedDelta: 0,
+      progressRatio: 0,
+    };
+  }
   const dt = timestep(dtSec);
   const answerEvents: StepAnswerEvent[] = [];
 
@@ -641,10 +731,7 @@ export function stepStageWorld(
         }
       }
     }
-    for (const block of bay.blocks) {
-      block.bumpTimer = Math.max(0, block.bumpTimer - dt);
-      block.wrongFlashTimer = Math.max(0, block.wrongFlashTimer - dt);
-    }
+    decayBlockTimers(bay, dt);
   }
 
   for (const proj of world.projectiles) {
@@ -864,7 +951,7 @@ export function tapStageCanvasBlock(
   viewWidth: number,
   viewHeight: number,
 ): AnswerBlock | null {
-  if (viewWidth <= 0 || viewHeight <= 0 || world.reachedGoalFlag) return null;
+  if (world.deathAnim || viewWidth <= 0 || viewHeight <= 0 || world.reachedGoalFlag) return null;
   const view = camera(world, viewWidth, viewHeight);
   const worldX = canvasX / view.zoom + view.x;
   const worldY = canvasY / view.zoom + view.y;

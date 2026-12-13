@@ -174,6 +174,26 @@ export function playVictoryFanfare(): void {
   ]);
 }
 
+/** Impact, a short rest, then a descending phrase on the upward pop. */
+export function playMarioDeath(): void {
+  playSequence([
+    { freq: 493.88, endFreq: 698.46, startOffset: 0, duration: 0.09, type: 'square', gain: 0.095 },
+    { freq: 698.46, startOffset: 0.33, duration: 0.08, type: 'square', gain: 0.09 },
+    { freq: 698.46, startOffset: 0.43, duration: 0.07, type: 'square', gain: 0.075 },
+    { freq: 698.46, startOffset: 0.53, duration: 0.14, type: 'square', gain: 0.09 },
+    { freq: 659.25, startOffset: 0.69, duration: 0.09, type: 'square', gain: 0.085 },
+    { freq: 587.33, startOffset: 0.8, duration: 0.09, type: 'square', gain: 0.08 },
+    { freq: 523.25, startOffset: 0.91, duration: 0.12, type: 'square', gain: 0.085 },
+    { freq: 329.63, startOffset: 1.05, duration: 0.09, type: 'square', gain: 0.075 },
+    { freq: 261.63, startOffset: 1.16, duration: 0.22, type: 'square', gain: 0.085 },
+    { freq: 174.61, startOffset: 0.33, duration: 0.16, type: 'triangle', gain: 0.09 },
+    { freq: 261.63, startOffset: 0.53, duration: 0.14, type: 'triangle', gain: 0.075 },
+    { freq: 196, startOffset: 0.69, duration: 0.19, type: 'triangle', gain: 0.08 },
+    { freq: 164.81, startOffset: 0.91, duration: 0.12, type: 'triangle', gain: 0.08 },
+    { freq: 130.81, startOffset: 1.16, duration: 0.22, type: 'triangle', gain: 0.1 },
+  ]);
+}
+
 /** Sympathetic 8-bit defeat motif when 0 hearts remain */
 export function playDefeat(): void {
   playSequence([

@@ -101,7 +101,7 @@ function PlayerOverworldToken({ player }: { player: PlayerProfile }) {
   return (
     <div
       aria-label={`Vị trí của ${player.displayName}`}
-      className="pointer-events-none absolute -top-8 left-3 z-20 flex items-end gap-1"
+      className="pointer-events-none absolute -top-12 right-20 z-20 flex items-end gap-1"
     >
       <div className="relative flex flex-col items-center">
         {/* Stepped Floating Quest Marker */}

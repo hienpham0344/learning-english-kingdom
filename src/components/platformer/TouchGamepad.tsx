@@ -76,6 +76,25 @@ export function TouchGamepad({
   const [leftActive, setLeftActive] = useState(false);
   const [rightActive, setRightActive] = useState(false);
   const [jumpActive, setJumpActive] = useState(false);
+  const [isTouchViewport, setIsTouchViewport] = useState(false);
+
+  useEffect(() => {
+    const updateTouchCapability = () => {
+      const coarse = window.matchMedia?.('(pointer: coarse)').matches ?? false;
+      const touchHandheld =
+        (navigator.maxTouchPoints > 0 || 'ontouchstart' in window) &&
+        window.innerWidth <= 1024;
+      setIsTouchViewport(coarse || touchHandheld);
+    };
+    updateTouchCapability();
+    const mql = window.matchMedia?.('(pointer: coarse)');
+    mql?.addEventListener?.('change', updateTouchCapability);
+    window.addEventListener('resize', updateTouchCapability);
+    return () => {
+      mql?.removeEventListener?.('change', updateTouchCapability);
+      window.removeEventListener('resize', updateTouchCapability);
+    };
+  }, []);
 
   useEffect(() => {
     if (disabled) {
@@ -113,7 +132,9 @@ export function TouchGamepad({
   return (
     <div
       className={`${
-        forceVisible ? 'flex' : 'flex md:hidden'
+        forceVisible || isTouchViewport
+          ? 'flex'
+          : 'hidden max-md:flex [@media(pointer:coarse)]:flex'
       } pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom,0px))] z-30 items-end justify-between px-[max(0.875rem,env(safe-area-inset-left,0px))] select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >

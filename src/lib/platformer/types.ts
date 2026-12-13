@@ -124,7 +124,7 @@ export interface Platform extends Box {
   motion?: { x: number; y: number; dx: number; dy: number };
 }
 
-export type Pose = 'idle' | 'run' | 'jump' | 'apex' | 'fall' | 'skid' | 'land' | 'attack' | 'hurt';
+export type Pose = 'idle' | 'run' | 'jump' | 'apex' | 'fall' | 'skid' | 'land' | 'attack' | 'hurt' | 'die';
 
 export interface Player extends Box {
   vx: number;
@@ -180,6 +180,15 @@ export interface VillageWorldState extends CommonWorld {
   leaderboardMonument: Box;
 }
 
+export interface PlayerDeathState {
+  phase: 'freeze' | 'bounce' | 'done';
+  elapsedSec: number;
+  freezeDurationSec: number;
+  minTotalDurationSec: number;
+  bounceElapsedSec: number;
+  originX: number;
+}
+
 export interface StageWorldState extends CommonWorld {
   stage: StageSummary;
   questions: QuestionItem[];
@@ -187,6 +196,7 @@ export interface StageWorldState extends CommonWorld {
   bays: QuestionBay[];
   activeBayIndex: number;
   autoBonkBlockId: string | null;
+  deathAnim: PlayerDeathState | null;
   projectiles: StarProjectile[];
   flagSlideProgress: number;
   monsters: Monster[];

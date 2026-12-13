@@ -224,49 +224,56 @@ export default function HomePage() {
 
       <main className="relative h-full w-full overflow-hidden">
         {bootLoading ? (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#bae6fd] via-[#e0f2fe] to-[#dcfce7] px-4">
-            <div className="flex items-center gap-3.5 rounded-2xl border-2 border-sky-200 bg-white px-6 py-4 shadow-[0_4px_0_#bae6fd]">
-              <img
-                src="/world/actors/teacher.png"
-                onError={(e) => {
-                  const img = e.currentTarget;
-                  if (!img.src.endsWith(NPC_TEACHER_SPRITE)) {
-                    img.src = NPC_TEACHER_SPRITE;
-                  }
-                }}
-                alt={npcName}
-                className="pixel-art h-11 w-11 shrink-0 object-contain"
-              />
-              <div>
-                <p className="text-xs font-extrabold tracking-wide text-sky-600 uppercase">
-                  Tiểu Vương Quốc Phước Tân
-                </p>
-                <p className="text-sm font-extrabold text-slate-900">
-                  Đang tải bản đồ vương quốc...
-                </p>
+          <div className="kingdom-starfield flex h-full w-full items-center justify-center px-4">
+            <div className="border-4 border-[#180c06] bg-[#3b1d0e] p-1.5 shadow-[0_8px_0_#070a12]">
+              <div className="flex items-center gap-3.5 border-2 border-[#fbbf24] bg-[#fff8e7] px-5 py-3.5 shadow-[inset_2px_2px_0_#ffffff]">
+                <img
+                  src="/world/actors/teacher.png"
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.src.endsWith(NPC_TEACHER_SPRITE)) {
+                      img.src = NPC_TEACHER_SPRITE;
+                    }
+                  }}
+                  alt={npcName}
+                  className="pixel-art h-11 w-11 shrink-0 object-contain"
+                />
+                <div>
+                  <p className="text-xs font-extrabold tracking-wider text-[#b45309] uppercase">
+                    Tiểu Vương Quốc Phước Tân
+                  </p>
+                  <p className="text-sm font-extrabold text-[#1c130c]">
+                    Đang trải bản đồ Vương Quốc...
+                  </p>
+                </div>
               </div>
             </div>
           </div>
         ) : bootError && !kingdomState ? (
-          <div className="flex h-full w-full items-center justify-center bg-gradient-to-b from-[#bae6fd] via-[#e0f2fe] to-[#dcfce7] px-4">
-            <div className="w-full max-w-md rounded-2xl border-2 border-sky-200 bg-white p-6 text-center shadow-[0_4px_0_#cbd5e1]">
-              <h2 className="text-lg font-extrabold text-slate-900">
-                Không thể kết nối máy chủ
-              </h2>
-              <p className="mt-1.5 text-sm font-semibold text-slate-600">
-                {bootError}
-              </p>
-              <button
-                type="button"
-                onClick={() => {
-                  setBootLoading(true);
-                  fetchKingdomState();
-                }}
-                className="mt-5 inline-flex h-11 cursor-pointer items-center justify-center gap-2 rounded-xl border-2 border-emerald-600 bg-emerald-500 px-5 text-sm font-extrabold text-white shadow-[0_4px_0_#059669] transition hover:bg-emerald-400 active:translate-y-[3px] active:shadow-none"
-              >
-                <RotateCcw className="h-4 w-4" strokeWidth={2.3} />
-                <span>Thử lại</span>
-              </button>
+          <div className="kingdom-starfield flex h-full w-full items-center justify-center px-4">
+            <div className="w-full max-w-md border-4 border-[#180c06] bg-[#3b1d0e] p-1.5 shadow-[0_8px_0_#070a12]">
+              <div className="border-2 border-[#dc2626] bg-[#fff8e7] p-5 text-center shadow-[inset_2px_2px_0_#ffffff]">
+                <span className="inline-block border-2 border-[#180c06] bg-[#dc2626] px-2.5 py-0.5 text-xs font-extrabold text-[#fffbeb]">
+                  MẤT KẾT NỐI VƯƠNG QUỐC
+                </span>
+                <h2 className="mt-2.5 text-lg font-extrabold text-[#1c130c]">
+                  Không thể kết nối máy chủ
+                </h2>
+                <p className="mt-1.5 text-sm font-bold text-[#5c3a1e]">
+                  {bootError}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBootLoading(true);
+                    fetchKingdomState();
+                  }}
+                  className="mt-5 inline-flex h-11 cursor-pointer items-center justify-center gap-2 border-2 border-[#180c06] bg-[#10b981] px-5 text-sm font-extrabold text-[#052e16] shadow-[inset_2px_2px_0_#a7f3d0,inset_-2px_-2px_0_#047857,0_4px_0_#180c06] hover:bg-[#34d399] active:translate-y-[3px] active:shadow-[0_1px_0_#180c06]"
+                >
+                  <RotateCcw className="h-4 w-4" strokeWidth={2.5} />
+                  <span>Kết nối lại</span>
+                </button>
+              </div>
             </div>
           </div>
         ) : !currentPlayer || switchingKnight ? (

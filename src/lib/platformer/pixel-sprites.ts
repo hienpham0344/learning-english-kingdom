@@ -63,6 +63,22 @@ const tools = [
 
 export type { Pose } from './types';
 
+// Source pixels in the six 128px-tall actor PNGs. Keep the helmet and
+// splayed boots while cropping the prop held to the right of the torso.
+// [body centre, eye centre X/Y, right edges of head, torso and boots]
+const panicSlices = [
+  [62, 75, 43, 96, 85, 103], [54, 59, 49, 96, 74, 77],
+  [64, 74, 41, 99, 85, 94], [53, 62, 43, 88, 74, 88],
+  [60, 72, 45, 94, 83, 99], [54, 59, 47, 96, 74, 77],
+];
+
+function paintPanic(paint: Matrix, eyeX: number, eyeY: number) {
+  paint(eyeX, eyeY, ['kfkffkfk', 'fkffffkf', 'kfkffkfk', 'fffkkfff', 'fffrrfff']);
+  const arm = ['.ff', 'ffbf', 'bvvb', '.ggg', '.sllm', '..smlm', '...smgg', '....sgyg', '.....sgg'];
+  paint(3, 12, arm);
+  paint(19, 12, arm.map(row => row.padEnd(8, '.').split('').reverse().join('')));
+}
+
 export function knight(
   ctx: CanvasContext,
   avatarId: string,
@@ -74,13 +90,25 @@ export function knight(
   flash = false,
   teacher = false,
   frameIndex?: number,
+  spinRad = 0,
 ): void {
   ctx.imageSmoothingEnabled = false;
   const frame = Math.floor(frameIndex ?? time * (pose === 'run' ? 15 : 3)) % frameCounts[pose];
+  const id = teacher ? 6 : /^knight-[1-6]$/.test(avatarId) ? Number(avatarId.slice(-1)) - 1 : 0;
   const img = getActorImage(avatarId, teacher);
-  if (img && typeof ctx.drawImage === 'function') {
+  const useImage = img && typeof ctx.drawImage === 'function';
+  const targetH = useImage ? (teacher ? 84 : 78) : 64;
+  const dying = pose === 'die';
+  const spinning = dying && spinRad !== 0 && typeof ctx.rotate === 'function';
+  if (spinning) {
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(foot) - targetH / 2);
+    ctx.rotate(spinRad);
+    x = 0;
+    foot = targetH / 2;
+  }
+  if (useImage) {
     const sprite = getActorFrame(img, pose, frame, flash);
-    const targetH = teacher ? 84 : 78;
     const scale = targetH / img.naturalHeight;
     const pad = sprite ? Math.round(sprite.pad * scale) : 0;
     const width = Math.round(img.naturalWidth * scale) + 2 * pad;
@@ -89,7 +117,24 @@ export function knight(
     ctx.translate(Math.round(x), Math.round(foot));
     if (facing < 0) ctx.scale(-1, 1);
     const left = -Math.round(width / 2);
-    if (sprite) {
+    if (dying && !teacher && img.naturalHeight === 128) {
+      const [bodyX, eyeX, eyeY, head, torso, boots] = panicSlices[id];
+      const source = sprite?.canvas ?? (flash ? getFlashSilhouette(img) ?? img : img);
+      const sx = (sprite?.x ?? 0) + (sprite?.pad ?? 0);
+      const sy = (sprite?.y ?? 0) + (sprite?.pad ?? 0);
+      const drawStrip = (top: number, bottom: number, right: number) => {
+        const y = Math.round(top * scale);
+        ctx.drawImage(source, sx, sy + top, right, bottom - top,
+          -Math.round(bodyX * scale), y - targetH, Math.round(right * scale), Math.round(bottom * scale) - y);
+      };
+      drawStrip(0, 60, head);
+      drawStrip(60, 98, torso);
+      drawStrip(98, 128, boots);
+      const [s, m, l] = classes[id];
+      stamp(ctx, 'panic' + id, 32, 0, -6, 64, { s, m, l }, paint => {
+        paintPanic(paint, 12 + Math.round((eyeX - bodyX) * scale / 2), Math.round((eyeY * scale - 11) / 2));
+      }, 1, flash);
+    } else if (sprite) {
       ctx.drawImage(sprite.canvas, sprite.x, sprite.y, sprite.width, sprite.height,
         left, pad - height, width, height);
     } else {
@@ -97,14 +142,14 @@ export function knight(
       ctx.drawImage(source, left, -height, width, height);
     }
     ctx.restore();
+    if (spinning) ctx.restore();
     return;
   }
 
   // Headless / SSR / initial-load procedural fallback
-  const id = teacher ? 6 : /^knight-[1-6]$/.test(avatarId) ? Number(avatarId.slice(-1)) - 1 : 0;
   const [s, m, l, a] = classes[id];
   const motion = actorMotion(pose, frame);
-  const air = pose === 'jump' || pose === 'apex' || pose === 'fall';
+  const air = pose === 'jump' || pose === 'apex' || pose === 'fall' || dying;
   const run = pose === 'run';
   const attack = pose === 'attack';
   // One source cell covers two screen pixels in the procedural sprite.
@@ -147,6 +192,10 @@ export function knight(
     if (id === 0 || id === 4) {
       paint(10 + lean, top + 13, ['sbbvvvvvvvbs', '.sbvbvbvbbs', '..svvvvvbs', '....bbbb']);
     }
+    if (dying) {
+      paintPanic(paint, 12, 13);
+      return;
+    }
     const hand = top + 19 - (attack ? 3 : 0) + (stride < 0 ? 1 : 0);
     paint(17 + lean, hand - 2, ['ggg', 'yglmm', 'ogmsvv', '.ssbff']);
     paint(8 + lean, top + 17 + (stride > 0 ? 1 : 0), ['gygg', 'gllg', 'smms', 'sffb']);
@@ -158,6 +207,7 @@ export function knight(
     const gear = tools[teacher ? 1 : id];
     paint(attack ? 24 : 21 + lean, hand - (teacher ? 13 : [10, 12, 8, 5, 13, 11][id]), gear);
   }, facing, flash);
+  if (spinning) ctx.restore();
 }
 
 const beasts: Record<string, string[]> = {

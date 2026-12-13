@@ -2,6 +2,7 @@ export type {
   AnswerBlock,
   BiomeThemeId,
   PlatformerInput,
+  PlayerDeathState,
   QuestionBay,
   StageMonsterNode,
   StageStepEvents,
@@ -12,9 +13,13 @@ export type {
   VillageWorldState,
 } from './types';
 
+export { camera } from './camera';
+
 export {
   createStageWorld,
   extractOrderedWordChunks,
+  startPlayerDeath,
+  stepPlayerDeath,
   stepStageWorld,
   tapStageCanvasBlock,
   triggerMonsterCounterAttack,

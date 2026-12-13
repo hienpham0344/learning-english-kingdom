@@ -180,10 +180,11 @@ const still: Record<Exclude<Pose, 'run' | 'idle'>, Motion> = {
   land:   { head: [0, 3], torso: [0, 2], left: [-2, 0], right: [2, 0] },
   attack: { head: [2, 0], torso: [3, -1], left: [-2, 0], right: [2, 0] },
   hurt:   { head: [-3, 1], torso: [-2, 2], left: [-1, 0], right: [1, -1] },
+  die:    { head: [0, -1], torso: [0, 0], left: [-5, -3], right: [5, -1] },
 };
 
 export const frameCounts: Record<Pose, number> = {
-  run: 6, idle: 4, jump: 1, apex: 1, fall: 1, skid: 1, land: 1, attack: 1, hurt: 1,
+  run: 6, idle: 4, jump: 1, apex: 1, fall: 1, skid: 1, land: 1, attack: 1, hurt: 1, die: 1,
 };
 
 // Offsets are in logical pixels at the hero's on-screen height.

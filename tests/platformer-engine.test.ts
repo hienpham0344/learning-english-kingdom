@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { AVATAR_OPTIONS, MONSTER_SPRITE_LIST } from '@/lib/constants';
 import {
+  camera,
   createStageWorld,
   createVillageWorld,
   extractOrderedWordChunks,
@@ -12,6 +13,8 @@ import {
   renderStageWorld,
   renderTitleBackgroundPreview,
   renderVillageWorld,
+  startPlayerDeath,
+  stepPlayerDeath,
   stepStageWorld,
   stepVillageWorld,
   tapStageCanvasBlock,
@@ -22,11 +25,12 @@ import {
   type StageWorldState,
   type StepAnswerEvent,
 } from '@/lib/platformer';
-import { camera } from '@/lib/platformer/camera';
 import { playerPose } from '@/lib/platformer/physics';
 import { knight, type Pose } from '@/lib/platformer/pixel-sprites';
 import { drawTerrain } from '@/lib/platformer/pixel-tiles';
 import { analyzeActor, composeActorFrame, getActorFrame } from '@/lib/platformer/sprite-cache';
+import * as worldAssets from '@/lib/platformer/world-assets';
+import { playMarioDeath } from '@/lib/sound-8bit';
 import type { QuestionItem, StageSummary } from '@/types/kingdom';
 
 const stages: StageSummary[] = MONSTER_SPRITE_LIST.map(({ id, nameVi }, i) => ({
@@ -434,6 +438,145 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
   });
 });
 
+describe('Last-heart animation', () => {
+  function createWorld() {
+    return createStageWorld({
+      stage: stages[0],
+      questions: sampleQuestions(),
+      playerAvatarId: 'knight-1',
+      playerName: 'Minh',
+    });
+  }
+
+  it('locks inputs on impact, finishes wrong-answer effects and falls through the runway', () => {
+    const world = createWorld();
+    expect(world.deathAnim).toBeNull();
+    expect(stepPlayerDeath(world, dt)).toBe(true);
+    const bay = world.bays[0];
+    const wrong = bay.blocks.find((block) => !block.isCorrect)!;
+    const right = bay.blocks.find((block) => block.isCorrect)!;
+    const view = camera(world, 1280, 720);
+    const tap = (block: AnswerBlock) => tapStageCanvasBlock(
+      world, block.x + block.width / 2 - view.x, block.y + block.height / 2 - view.y, 1280, 720,
+    );
+    expect(tap(wrong)).toBe(wrong);
+    for (let i = 0; i < 220 && !wrong.wrongTried; i++) stepStageWorld(world, idle, dt);
+    expect(wrong.wrongFlashTimer).toBeGreaterThan(0);
+    expect(world.floatingTexts.some((text) => text.text === 'Chưa đúng!')).toBe(true);
+    expect(tap(right)).toBe(right);
+    const { x, y } = world.player;
+    const monster = { ...bay.monster };
+    const particleCount = world.particles.length;
+    startPlayerDeath(world);
+    const death = world.deathAnim!;
+    expect(death).toMatchObject({ phase: 'freeze', originX: x, elapsedSec: 0 });
+    expect(world.particles).toHaveLength(particleCount + 8);
+    expect(world.player).toMatchObject({
+      vx: 0, vy: 0, grounded: false, standingOn: null, attackTimer: 0, hurtTimer: 0,
+    });
+    expect(tap(right)).toBeNull();
+    expect(world.autoBonkBlockId).toBeNull();
+    const frozen = structuredClone(world);
+    expect(stepStageWorld(world, { ...jumpOnce, right: true }, dt)).toMatchObject({
+      answerEvents: [], coinsCollectedDelta: 0, reachedGoalFlag: false,
+    });
+    expect(world).toEqual(frozen);
+
+    for (let i = 0; i < 20; i++) expect(stepPlayerDeath(world, dt)).toBe(false);
+    expect(death.phase).toBe('freeze');
+    expect(world.player).toMatchObject({ x, y, vy: 0 });
+    expect(wrong.bumpTimer).toBe(0);
+    expect(wrong.wrongFlashTimer).toBeLessThan(0.55);
+    expect(stepPlayerDeath(world, dt)).toBe(false);
+    expect(death.phase).toBe('bounce');
+    expect(world.player.vy).toBe(-620);
+    stepPlayerDeath(world, dt);
+    expect(world.player.y).toBeLessThan(y);
+
+    const exitBelowY = view.y + 720 + 96;
+    let done = false;
+    for (let i = 0; i < 100 && !done; i++) {
+      done = stepPlayerDeath(world, dt, exitBelowY);
+      expect(done).toBe(world.player.y > exitBelowY && death.elapsedSec >= 1.42);
+    }
+    expect(done).toBe(true);
+    expect(death.phase).toBe('done');
+    expect(world.player.y).toBeGreaterThan(world.groundY + 180);
+    expect(world.player).toMatchObject({ x, grounded: false, standingOn: null });
+    expect(bay.monster).toEqual(monster);
+    expect(wrong.wrongFlashTimer).toBe(0);
+    expect(world.floatingTexts).toHaveLength(0);
+    expect(world.particles).toHaveLength(0);
+    const finalY = world.player.y;
+    expect(stepPlayerDeath(world, dt)).toBe(true);
+    stepStageWorld(world, moveRight, dt);
+    expect(world.player.y).toBe(finalY);
+  });
+
+  it('clamps frame time, waits for the default exit and times out for an unreachable exit', () => {
+    const world = createWorld();
+    startPlayerDeath(world);
+    stepPlayerDeath(world, -1);
+    stepPlayerDeath(world, Number.NaN);
+    stepPlayerDeath(world, 10);
+    expect(world.timeSec).toBe(0.05);
+    for (let i = 0; i < 100 && world.player.y <= world.groundY + 420; i++) {
+      const done = stepPlayerDeath(world, dt);
+      expect(done).toBe(world.player.y > world.groundY + 420);
+    }
+    expect(world.deathAnim?.phase).toBe('done');
+    const retry = createWorld();
+    expect(retry.deathAnim).toBeNull();
+    startPlayerDeath(retry);
+    for (let i = 0; i < 55; i++) expect(stepPlayerDeath(retry, 0.05, 1e6)).toBe(false);
+    stepPlayerDeath(retry, 0.05, 1e6);
+    expect(stepPlayerDeath(retry, 0.05, 1e6)).toBe(true);
+    expect(retry.deathAnim?.phase).toBe('done');
+  });
+
+  it('renders both phases headlessly without the question sign or aim prompt', () => {
+    const world = createWorld();
+    const { ctx, labels, stack } = createMockCanvas();
+    const block = world.bays[0].blocks[0];
+    world.player.x = block.x + (block.width - world.player.width) / 2;
+    startPlayerDeath(world);
+    expect(() => renderStageWorld(ctx, world, 1280, 720)).not.toThrow();
+    ctx.rotate = vi.fn();
+    for (let i = 0; i < 42; i++) stepPlayerDeath(world, dt);
+    expect(world.deathAnim?.phase).toBe('bounce');
+    expect(() => renderStageWorld(ctx, world, 1280, 720)).not.toThrow();
+    expect(ctx.rotate).toHaveBeenCalledWith(-(0.22 + world.deathAnim!.bounceElapsedSec * 5.4));
+    expect(stack).toHaveLength(0);
+    expect(labels.some(({ text }) => text === 'Câu 1/3' || text === '▲ NHẢY HÚC')).toBe(false);
+  });
+
+  it('pivots the loaded sprite at mid-body and flashes only on impact', () => {
+    const world = createWorld();
+    world.player.facing = -1;
+    const { ctx, stack } = createMockCanvas();
+    ctx.rotate = vi.fn();
+    ctx.drawImage = vi.fn();
+    const translate = vi.spyOn(ctx, 'translate');
+    const img = { naturalWidth: 64, naturalHeight: 78 } as HTMLImageElement;
+    const actor = vi.spyOn(worldAssets, 'getActorImage').mockReturnValue(img);
+    const flash = vi.spyOn(worldAssets, 'getFlashSilhouette').mockReturnValue(null);
+    try {
+      startPlayerDeath(world);
+      renderStageWorld(ctx, world, 1280, 720);
+      expect(translate).toHaveBeenCalledWith(world.player.x + world.player.width / 2, world.groundY - 39);
+      expect(ctx.rotate).toHaveBeenCalledWith(0.22);
+      expect(flash).toHaveBeenCalledWith(img);
+      for (let i = 0; i < 8; i++) stepPlayerDeath(world, dt);
+      renderStageWorld(ctx, world, 1280, 720);
+      expect(flash).toHaveBeenCalledTimes(1);
+      expect(stack).toHaveLength(0);
+    } finally {
+      actor.mockRestore();
+      flash.mockRestore();
+    }
+  });
+});
+
 describe('Canvas renderer & audio helpers', () => {
   it('renders Sky Question Sign, Aim Indicator (▲ NHẢY HÚC), all biomes, and Title Preview cleanly without DOM', () => {
     const { ctx, labels, stack, fills } = createMockCanvas();
@@ -497,11 +640,12 @@ describe('Canvas renderer & audio helpers', () => {
       expect(fn).not.toThrow();
     }
 
+    const starts: number[] = [];
     const tone = vi.fn(() => ({
       type: '',
       frequency: { setValueAtTime() {}, exponentialRampToValueAtTime() {} },
       connect() {},
-      start() {},
+      start(time: number) { starts.push(time); },
       stop() {},
     }));
     const audio = {
@@ -528,6 +672,7 @@ describe('Canvas renderer & audio helpers', () => {
     });
     try {
       playCoinSfx();
+      playMarioDeath();
       expect(tone).not.toHaveBeenCalled();
       muted = false;
       playCoinSfx();
@@ -536,6 +681,12 @@ describe('Canvas renderer & audio helpers', () => {
       audio.currentTime += 0.05;
       playCoinSfx();
       expect(tone).toHaveBeenCalledTimes(4);
+      starts.length = 0;
+      playMarioDeath();
+      const waves = tone.mock.results.slice(4).map(({ value }) => value.type);
+      expect(waves).toContain('square');
+      expect(waves).toContain('triangle');
+      expect(Math.min(...starts.slice(1)) - starts[0]).toBeCloseTo(0.33);
     } finally {
       vi.unstubAllGlobals();
     }
@@ -685,13 +836,13 @@ describe('Integer RGBA animation frames', () => {
     }
     const run = Array.from({ length: 6 }, (_, i) => frame('run', i));
     const idle = Array.from({ length: 4 }, (_, i) => frame('idle', i));
-    const poses = (['jump', 'apex', 'fall', 'skid', 'land', 'attack', 'hurt'] as const).map(p => frame(p));
+    const poses = (['jump', 'apex', 'fall', 'skid', 'land', 'attack', 'hurt', 'die'] as const).map(p => frame(p));
     for (const sprite of [...run, ...idle, ...poses]) {
       expect(sprite.data.every((v, i) => i % 4 !== 3 || v === 0 || v === 255)).toBe(true);
     }
     const signature = (s: ReturnType<typeof frame>) => [60, 90, 120, 160].map(c => footprint(s, c));
     expect(new Set(run.map(s => JSON.stringify(signature(s)))).size).toBe(6);
-    expect(new Set(poses.map(s => JSON.stringify(signature(s)))).size).toBe(7);
+    expect(new Set(poses.map(s => JSON.stringify(signature(s)))).size).toBe(8);
     expect(footprint(run[0], 120).x).toBeLessThan(footprint(run[3], 120).x);
     expect(footprint(run[0], 160).x).toBeGreaterThan(footprint(run[3], 160).x);
     expect(footprint(run[1], 120).y).toBeLessThan(footprint(run[1], 160).y);
@@ -733,7 +884,10 @@ describe('Integer RGBA animation frames', () => {
       expect(flash.x).toBe(normal.x);
       expect(flash.y).toBe(normal.height);
       expect(ctx.getImageData).toHaveBeenCalledTimes(1);
-      expect(ctx.putImageData).toHaveBeenCalledTimes(17);
+      const death = getActorFrame(img, 'die', 0, false)!;
+      expect(death.canvas).toBe(normal.canvas);
+      expect(getActorFrame(img, 'die', 0, true)).toMatchObject({ x: death.x, y: death.height });
+      expect(ctx.putImageData).toHaveBeenCalledTimes(18);
       expect(ctx.imageSmoothingEnabled).toBe(false);
       expect(ctx.globalCompositeOperation).toBe('source-atop');
       expect(ctx.fillStyle).toBe('#fffde4');
@@ -764,7 +918,7 @@ describe('Pixel gameplay rendering', () => {
     };
     expect(new Set(Array.from({ length: 6 }, (_, i) => draw('run', i))).size).toBe(6);
     expect(draw('idle', 0)).not.toBe(draw('idle', 2));
-    const poses: Pose[] = ['jump', 'apex', 'fall', 'skid', 'land', 'attack', 'hurt'];
+    const poses: Pose[] = ['jump', 'apex', 'fall', 'skid', 'land', 'attack', 'hurt', 'die'];
     expect(new Set(poses.map(pose => draw(pose))).size).toBe(poses.length);
   });
 
