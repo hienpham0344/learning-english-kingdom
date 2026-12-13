@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { RotateCcw, Volume2 } from 'lucide-react';
 import { playClick } from '@/lib/sound-8bit';
 import { speakEnglish } from '@/lib/tts';
 import type { QuestionItem } from '@/types/kingdom';
-import { PixelButton } from '@/components/pixel/PixelFrame';
 import { prepareWordOrderTokens } from '@/components/battle/answer-utils';
 
 interface WordOrderCardProps {
@@ -88,12 +88,12 @@ export function WordOrderCard({
   }, [locked, placedChipIds, chips.length, constructedSentence]);
 
   return (
-    <div className="space-y-4">
-      {/* Header Badge & TTS */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-purple-400/50 bg-purple-500/15 px-3 py-1 font-heading text-xs font-extrabold tracking-wide text-purple-200 uppercase sm:text-sm">
-          📜 Sắp Xếp Từ Thành Câu Hoàn Chỉnh
-        </span>
+    <div>
+      {/* Top row: Clean question sentence + quiet speaker */}
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-lg leading-snug font-bold text-slate-50 sm:text-xl">
+          {question.prompt}
+        </p>
 
         <button
           type="button"
@@ -101,36 +101,22 @@ export function WordOrderCard({
             playClick();
             speakEnglish(question.ttsText || question.prompt);
           }}
-          className="pixel-arcade-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border-2 border-amber-300 bg-amber-500/20 px-3.5 py-1.5 text-sm font-extrabold text-amber-200 hover:bg-amber-500/30"
+          className="inline-flex h-8 shrink-0 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white"
         >
-          <span aria-hidden="true">🔊</span>
-          <span>Nghe đọc</span>
+          <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
+          <span>Nghe</span>
         </button>
       </div>
 
-      {/* Prompt */}
-      <div className="rounded-xl border-2 border-indigo-400/40 bg-[#0c1226] p-4 sm:p-5">
-        <p className="text-xl leading-relaxed font-extrabold text-white sm:text-2xl">
-          {question.prompt}
-        </p>
-      </div>
-
-      {/* Sentence Assembly Tray */}
-      <div className="min-h-[96px] rounded-xl border-3 border-amber-400/60 bg-[#121936] p-4">
-        <div className="mb-2.5 flex items-center justify-between text-xs font-bold text-amber-200 sm:text-sm">
-          <span>✍️ Khay Ghép Câu (chạm vào từ đã đặt để trả về kho):</span>
-          <span>
-            Đã chọn {placedChipIds.length}/{chips.length} từ
-          </span>
-        </div>
-
-        {placedChipIds.length === 0 ? (
-          <div className="flex min-h-[52px] items-center justify-center rounded-lg border-2 border-dashed border-indigo-400/40 px-3 py-2 text-base font-semibold text-slate-400">
-            Hãy chạm lần lượt các thẻ từ bên dưới để ghép thành câu đúng...
-          </div>
-        ) : (
-          <div className="flex flex-wrap items-center gap-2">
-            {placedChipIds.map((chipId) => {
+      <div className="mt-4 space-y-3.5">
+        {/* Clean flat sentence assembly strip */}
+        <div className="flex min-h-[48px] flex-wrap items-center gap-2 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3 py-2.5">
+          {placedChipIds.length === 0 ? (
+            <span className="text-xs text-slate-500 sm:text-sm">
+              Chọn các từ bên dưới để ghép thành câu...
+            </span>
+          ) : (
+            placedChipIds.map((chipId) => {
               const chip = chipById.get(chipId);
               if (!chip) return null;
               return (
@@ -139,68 +125,68 @@ export function WordOrderCard({
                   type="button"
                   disabled={locked}
                   onClick={() => handleRemoveChip(chip.id)}
-                  className="pixel-arcade-btn inline-flex min-h-[46px] cursor-pointer items-center rounded-lg border-2 border-yellow-200 bg-gradient-to-b from-amber-300 to-amber-500 px-3.5 py-2 text-lg font-extrabold text-slate-950"
+                  className="cursor-pointer rounded-md border border-amber-400/70 bg-amber-500/15 px-3 py-1.5 text-sm font-semibold text-amber-200 transition-colors hover:bg-amber-500/25"
                 >
                   {chip.word}
                 </button>
               );
-            })}
-          </div>
-        )}
-      </div>
-
-      {/* Scrambled Word Bank */}
-      <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-xl border-2 border-indigo-400/35 bg-[#0d1328] p-4">
-        {chips.map((chip) => {
-          const isPlaced = placedSet.has(chip.id);
-          return (
-            <button
-              key={chip.id}
-              type="button"
-              disabled={locked || isPlaced}
-              onClick={() => handleAddChip(chip.id)}
-              className={`pixel-arcade-btn inline-flex min-h-[48px] items-center rounded-lg border-2 px-4 py-2 text-lg font-extrabold transition ${
-                isPlaced
-                  ? 'cursor-default border-slate-700 bg-slate-900/50 text-slate-600 opacity-35 shadow-none'
-                  : 'cursor-pointer border-indigo-300 bg-gradient-to-b from-indigo-600 to-indigo-800 text-white hover:border-amber-300 hover:from-indigo-500 hover:to-indigo-700'
-              }`}
-            >
-              {chip.word}
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Controls */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-center gap-2">
-          <PixelButton
-            variant="slate"
-            size="sm"
-            disabled={locked || placedChipIds.length === 0}
-            onClick={handlePopLast}
-          >
-            ↩️ Xóa từ cuối
-          </PixelButton>
-          <PixelButton
-            variant="slate"
-            size="sm"
-            disabled={locked || placedChipIds.length === 0}
-            onClick={handleReset}
-          >
-            🔄 Xếp lại
-          </PixelButton>
+            })
+          )}
         </div>
 
-        <PixelButton
-          variant="emerald"
-          size="lg"
-          disabled={!canSubmit}
-          onClick={handleSubmit}
-          className="flex-1 sm:flex-none"
-        >
-          ⚡ TUNG CHIÊU!
-        </PixelButton>
+        {/* Clean clickable word tokens */}
+        <div className="flex flex-wrap items-center gap-2">
+          {chips.map((chip) => {
+            const isPlaced = placedSet.has(chip.id);
+            return (
+              <button
+                key={chip.id}
+                type="button"
+                disabled={locked || isPlaced}
+                onClick={() => handleAddChip(chip.id)}
+                className={`rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+                  isPlaced
+                    ? 'cursor-default border-slate-800 bg-slate-900/40 text-slate-600 opacity-40'
+                    : 'cursor-pointer border-slate-700 bg-slate-800/70 text-slate-100 hover:border-amber-400/70 hover:bg-slate-800'
+                }`}
+              >
+                {chip.word}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={locked || placedChipIds.length === 0}
+              onClick={handlePopLast}
+              className="h-9 cursor-pointer rounded-lg border border-slate-700 bg-slate-800/70 px-3 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Xóa từ cuối
+            </button>
+            <button
+              type="button"
+              disabled={locked || placedChipIds.length === 0}
+              onClick={handleReset}
+              className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
+              <span>Đặt lại</span>
+            </button>
+          </div>
+
+          <button
+            type="button"
+            disabled={!canSubmit}
+            onClick={handleSubmit}
+            className="h-10 cursor-pointer rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Tung chiêu
+          </button>
+        </div>
       </div>
     </div>
   );

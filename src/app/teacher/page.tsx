@@ -3,8 +3,7 @@ import { TeacherDashboard } from '@/components/teacher/TeacherDashboard';
 
 export const metadata: Metadata = {
   title: 'Trang Giáo Viên — Tiểu Vương Quốc Phước Tân',
-  description:
-    'Cổng Giáo Viên gọn nhẹ: AI Tạo Đề Tiếng Anh 6, Nạp đề Word/Excel, Cấu hình NPC Cô Giáo và Điều phối Bảng Phong Thần.',
+  description: 'Tạo đề, quản lý kho câu hỏi, cấu hình AI và điều phối ca học.',
 };
 
 export default function TeacherPage() {

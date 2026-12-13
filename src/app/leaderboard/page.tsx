@@ -2,9 +2,8 @@ import type { Metadata } from 'next';
 import { RoyalLeaderboard } from '@/components/leaderboard/RoyalLeaderboard';
 
 export const metadata: Metadata = {
-  title: 'Bảng Phong Thần — Tiểu Vương Quốc Phước Tân',
-  description:
-    'Bảng xếp hạng trực tiếp Quốc Vương, Tể Tướng, Đại Tướng Quân và Hiệp Sĩ Lớp 6 Tiểu Vương Quốc Phước Tân.',
+  title: 'Bảng xếp hạng — Tiểu Vương Quốc Phước Tân',
+  description: 'Theo dõi điểm số và thứ hạng của học sinh trong ca học hiện tại.',
 };
 
 export default function LeaderboardPage() {

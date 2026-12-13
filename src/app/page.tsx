@@ -1,11 +1,11 @@
 'use client';
 
 import React, { useCallback, useEffect, useState } from 'react';
+import { RotateCcw } from 'lucide-react';
 import {
   DEFAULT_NPC_GREETING,
   DEFAULT_NPC_NAME,
   DEFAULT_SESSION_NAME,
-  KINGDOM_TITLE,
   NPC_TEACHER_SPRITE,
   SCHOOL_NAME,
 } from '@/lib/constants';
@@ -15,7 +15,6 @@ import type {
   PlayerProfile,
   StageSummary,
 } from '@/types/kingdom';
-import { PixelButton, PixelFrame } from '@/components/pixel/PixelFrame';
 import { TopHudBar } from '@/components/game/TopHudBar';
 import {
   KingdomGate,
@@ -64,7 +63,6 @@ export default function HomePage() {
       if (data.player) {
         persistPlayerLocally(data.player);
       } else if (token) {
-        // Token belonged to a reset/archived session -> clean up stale token
         clearStoredPlayer();
       }
 
@@ -75,7 +73,7 @@ export default function HomePage() {
       setBootError(
         err instanceof Error
           ? err.message
-          : 'Không thể kết nối máy chủ Vương Quốc.',
+          : 'Không thể kết nối máy chủ.',
       );
       return null;
     } finally {
@@ -96,7 +94,6 @@ export default function HomePage() {
     setActiveStage(null);
     persistPlayerLocally(joinedPlayer);
 
-    // Refresh full kingdom state with the joined player's token so stage progress is synced
     const refreshed = await fetchKingdomState(joinedPlayer.playerToken);
     if (!refreshed) {
       setKingdomState((prev) =>
@@ -191,7 +188,7 @@ export default function HomePage() {
   const npcAvatarUrl = kingdomState?.npcAvatarUrl || NPC_TEACHER_SPRITE;
 
   return (
-    <div className="kingdom-starfield flex min-h-screen flex-col">
+    <div className="flex min-h-dvh flex-col bg-[#0d121d] text-slate-100">
       <TopHudBar
         sessionName={sessionName}
         player={switchingKnight ? null : currentPlayer}
@@ -201,45 +198,39 @@ export default function HomePage() {
         onSwitchKnight={handleSwitchKnight}
       />
 
-      <main className="flex-1 pb-12">
+      <main className="flex-1">
         {bootLoading ? (
-          <div className="mx-auto flex max-w-xl flex-col items-center justify-center px-4 py-20 text-center">
-            <PixelFrame variant="gold" className="w-full p-8">
+          <div className="flex min-h-[calc(100dvh-3rem)] items-center justify-center px-4">
+            <div className="flex items-center gap-3 rounded-xl border border-slate-800 bg-[#151c2c] px-5 py-4">
               <img
                 src={NPC_TEACHER_SPRITE}
                 alt={npcName}
-                className="pixel-art animate-rpg-float mx-auto h-24 w-24 object-contain"
+                className="pixel-art h-8 w-8 object-contain"
               />
-              <p className="mt-4 font-pixel text-2xl tracking-widest text-amber-300 uppercase">
-                🏰 Đang mở cổng {KINGDOM_TITLE}...
-              </p>
-              <p className="mt-1 text-base font-semibold text-slate-300">
-                {SCHOOL_NAME} • Đấu Trường Tiếng Anh 6
-              </p>
-            </PixelFrame>
+              <span className="text-sm font-medium text-slate-300">
+                Đang tải dữ liệu...
+              </span>
+            </div>
           </div>
         ) : bootError && !kingdomState ? (
-          <div className="mx-auto max-w-xl px-4 py-16 text-center">
-            <PixelFrame variant="crimson" className="p-7">
-              <h2 className="text-2xl font-extrabold text-rose-200">
-                ⚠️ Chưa Kết Nối Được Cổng Vương Quốc
+          <div className="mx-auto max-w-md px-4 py-16 text-center">
+            <div className="rounded-xl border border-slate-700/90 bg-[#151c2c] p-6">
+              <h2 className="text-base font-bold text-slate-100">
+                Không thể kết nối máy chủ
               </h2>
-              <p className="mt-2 text-lg font-semibold text-rose-100">
-                {bootError}
-              </p>
-              <div className="mt-5">
-                <PixelButton
-                  variant="gold"
-                  size="md"
-                  onClick={() => {
-                    setBootLoading(true);
-                    fetchKingdomState();
-                  }}
-                >
-                  🔄 Kết nối lại ngay
-                </PixelButton>
-              </div>
-            </PixelFrame>
+              <p className="mt-1.5 text-sm text-slate-400">{bootError}</p>
+              <button
+                type="button"
+                onClick={() => {
+                  setBootLoading(true);
+                  fetchKingdomState();
+                }}
+                className="mt-4 inline-flex h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400"
+              >
+                <RotateCcw className="h-4 w-4" strokeWidth={2} />
+                <span>Thử lại</span>
+              </button>
+            </div>
           </div>
         ) : !currentPlayer || switchingKnight ? (
           <KingdomGate
@@ -279,11 +270,6 @@ export default function HomePage() {
           />
         )}
       </main>
-
-      <footer className="border-t border-indigo-400/20 bg-[#090d1c]/90 px-4 py-4 text-center text-sm font-semibold text-slate-400">
-        🏰 <span className="font-bold text-amber-300">{KINGDOM_TITLE}</span> •{' '}
-        {SCHOOL_NAME} — Học Tiếng Anh Lớp 6 Qua Thế Giới RPG 16-Bit
-      </footer>
 
       <TeacherNpcDialog
         open={tutorialOpen}

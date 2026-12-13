@@ -1,10 +1,10 @@
 'use client';
 
 import React, { useEffect, useMemo, useState } from 'react';
+import { RotateCcw, Volume2 } from 'lucide-react';
 import { playClick } from '@/lib/sound-8bit';
 import { speakEnglish } from '@/lib/tts';
 import type { QuestionItem } from '@/types/kingdom';
-import { PixelButton } from '@/components/pixel/PixelFrame';
 import { prepareLetterTilesData } from '@/components/battle/answer-utils';
 
 interface LetterTilesCardProps {
@@ -23,7 +23,6 @@ export function LetterTilesCard({
     [question.correctAnswer, question.letterTiles],
   );
 
-  // Maps fillable slotIndex -> tile.id
   const [slotAssignments, setSlotAssignments] = useState<Record<number, string>>(
     {},
   );
@@ -114,7 +113,6 @@ export function LetterTilesCard({
     onSubmitAnswer(buildAnswerFromSlots());
   };
 
-  // Keyboard support in Tile Mode (A-Z, Backspace, Enter)
   useEffect(() => {
     if (locked || typingMode) return;
 
@@ -158,7 +156,6 @@ export function LetterTilesCard({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [locked, typingMode, allSlotsFilled, pool, usedTileIds, slotAssignments]);
 
-  // Group slots by word (split on space fixed slots) so multi-word answers wrap cleanly!
   const wordGroups = useMemo(() => {
     const groups: Array<typeof slots> = [];
     let currentGroup: typeof slots = [];
@@ -179,14 +176,14 @@ export function LetterTilesCard({
   }, [slots]);
 
   return (
-    <div className="space-y-4">
-      {/* Mode Header + Toggle + TTS */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-md border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 font-heading text-xs font-extrabold tracking-wide text-emerald-200 uppercase sm:text-sm">
-          🧩 Ghép Chữ Cái 16-Bit ({fillableSlots.length} chữ cái)
-        </span>
+    <div>
+      {/* Top row: Clean question sentence + mode switch & speaker */}
+      <div className="flex items-start justify-between gap-3">
+        <p className="text-lg leading-snug font-bold text-slate-50 sm:text-xl">
+          {question.prompt}
+        </p>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5">
           <button
             type="button"
             disabled={locked}
@@ -194,9 +191,9 @@ export function LetterTilesCard({
               playClick();
               setTypingMode((prev) => !prev);
             }}
-            className="pixel-arcade-btn inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border-2 border-indigo-400/70 bg-indigo-950/80 px-3 py-1.5 text-xs font-extrabold text-indigo-100 hover:border-amber-300 sm:text-sm"
+            className="inline-flex h-8 cursor-pointer items-center rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:opacity-50"
           >
-            {typingMode ? '🧩 Đổi sang Ghép Thẻ Chữ' : '⌨️ Đổi sang Gõ Bàn Phím'}
+            {typingMode ? 'Ghép chữ' : 'Gõ phím'}
           </button>
 
           <button
@@ -205,83 +202,67 @@ export function LetterTilesCard({
               playClick();
               speakEnglish(question.ttsText || question.prompt);
             }}
-            className="pixel-arcade-btn inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border-2 border-amber-300 bg-amber-500/20 px-3.5 py-1.5 text-sm font-extrabold text-amber-200 hover:bg-amber-500/30"
+            className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white"
           >
-            <span aria-hidden="true">🔊</span>
-            <span>Nghe đọc</span>
+            <Volume2 className="h-3.5 w-3.5" strokeWidth={2} />
+            <span>Nghe</span>
           </button>
         </div>
       </div>
 
-      {/* Question Prompt */}
-      <div className="rounded-xl border-2 border-indigo-400/40 bg-[#0c1226] p-4 sm:p-5">
-        <p className="text-xl leading-relaxed font-extrabold text-white sm:text-2xl">
-          {question.prompt}
-        </p>
-      </div>
-
       {!typingMode ? (
-        <>
-          {/* 16-Bit Answer Slots Tray (supports multi-word gaps automatically) */}
-          <div className="rounded-xl border-3 border-amber-400/60 bg-[#121936] p-4">
-            <div className="mb-2 flex items-center justify-between text-xs font-bold text-amber-200/90 sm:text-sm">
-              <span>✨ Chạm vào thẻ chữ bên dưới để lấp đầy ô trống (chạm ô đã điền để gỡ):</span>
-              {wordGroups.length > 1 && (
-                <span className="rounded bg-amber-400/20 px-2 py-0.5 text-amber-300">
-                  {wordGroups.length} từ (đã tách sẵn khoảng trắng)
-                </span>
-              )}
-            </div>
-
-            <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-3 py-2">
-              {wordGroups.map((group, gIdx) => (
-                <div
-                  key={`word-group-${gIdx}`}
-                  className="flex flex-wrap items-center gap-1.5 sm:gap-2"
-                >
-                  {group.map((slot) => {
-                    if (slot.isFixed) {
-                      return (
-                        <span
-                          key={slot.slotIndex}
-                          className="inline-flex h-12 min-w-[36px] items-center justify-center rounded-lg border-2 border-amber-400/40 bg-amber-500/10 px-2 font-heading text-xl font-extrabold text-amber-300"
-                        >
-                          {slot.fixedChar}
-                        </span>
-                      );
-                    }
-
-                    const assignedTileId = slotAssignments[slot.slotIndex];
-                    const char = assignedTileId
-                      ? tileById.get(assignedTileId)?.char ?? ''
-                      : '';
-
+        <div className="mt-4 space-y-3.5">
+          {/* Answer slots */}
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-slate-700/80 bg-slate-900/60 px-3.5 py-3">
+            {wordGroups.map((group, gIdx) => (
+              <div
+                key={`word-group-${gIdx}`}
+                className="flex flex-wrap items-center gap-1.5"
+              >
+                {group.map((slot) => {
+                  if (slot.isFixed) {
                     return (
-                      <button
+                      <span
                         key={slot.slotIndex}
-                        type="button"
-                        disabled={locked || !assignedTileId}
-                        onClick={() => handleRemoveFromSlot(slot.slotIndex)}
-                        aria-label={
-                          char ? `Gỡ chữ ${char}` : `Ô trống thứ ${slot.slotIndex + 1}`
-                        }
-                        className={`flex h-12 w-11 items-center justify-center rounded-lg border-3 font-heading text-xl font-extrabold transition sm:h-13 sm:w-12 sm:text-2xl ${
-                          char
-                            ? 'cursor-pointer border-amber-300 bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 shadow-[0_3px_0_#78350f] hover:brightness-110'
-                            : 'border-dashed border-indigo-400/60 bg-[#0a0f22] text-slate-500'
-                        }`}
+                        className="inline-flex h-10 min-w-[30px] items-center justify-center rounded-md border border-slate-700 bg-slate-800/60 px-2 text-base font-bold text-slate-300"
                       >
-                        {char || '_'}
-                      </button>
+                        {slot.fixedChar}
+                      </span>
                     );
-                  })}
-                </div>
-              ))}
-            </div>
+                  }
+
+                  const assignedTileId = slotAssignments[slot.slotIndex];
+                  const char = assignedTileId
+                    ? tileById.get(assignedTileId)?.char ?? ''
+                    : '';
+
+                  return (
+                    <button
+                      key={slot.slotIndex}
+                      type="button"
+                      disabled={locked || !assignedTileId}
+                      onClick={() => handleRemoveFromSlot(slot.slotIndex)}
+                      aria-label={
+                        char
+                          ? `Gỡ chữ ${char}`
+                          : `Ô trống thứ ${slot.slotIndex + 1}`
+                      }
+                      className={`flex h-10 w-9 items-center justify-center rounded-md border text-base font-bold transition-colors sm:h-11 sm:w-10 sm:text-lg ${
+                        char
+                          ? 'cursor-pointer border-amber-400/80 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                          : 'border-dashed border-slate-700 bg-slate-950/60 text-slate-600'
+                      }`}
+                    >
+                      {char || '_'}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
           </div>
 
-          {/* Clickable 16-Bit Letter Tile Bank */}
-          <div className="flex flex-wrap items-center justify-center gap-2.5 rounded-xl border-2 border-indigo-400/35 bg-[#0d1328] p-4">
+          {/* Available letter tiles */}
+          <div className="flex flex-wrap items-center gap-2">
             {pool.map((tile) => {
               const isUsed = usedTileIds.has(tile.id);
               return (
@@ -290,10 +271,10 @@ export function LetterTilesCard({
                   type="button"
                   disabled={locked || isUsed}
                   onClick={() => handleTapTile(tile.id)}
-                  className={`pixel-arcade-btn flex min-h-[50px] min-w-[50px] items-center justify-center rounded-lg border-2 px-3 font-heading text-xl font-extrabold transition sm:min-h-[54px] sm:min-w-[54px] sm:text-2xl ${
+                  className={`flex h-10 min-w-[40px] items-center justify-center rounded-lg border px-2.5 text-base font-bold transition-colors ${
                     isUsed
-                      ? 'cursor-default border-slate-700 bg-slate-900/50 text-slate-600 opacity-35 shadow-none'
-                      : 'cursor-pointer border-indigo-300 bg-gradient-to-b from-indigo-500 to-indigo-700 text-white hover:border-amber-300 hover:from-indigo-400 hover:to-indigo-600'
+                      ? 'cursor-default border-slate-800 bg-slate-900/40 text-slate-600 opacity-40'
+                      : 'cursor-pointer border-slate-700 bg-slate-800/70 text-slate-100 hover:border-amber-400/70 hover:bg-slate-800'
                   }`}
                 >
                   {tile.char}
@@ -302,53 +283,46 @@ export function LetterTilesCard({
             })}
           </div>
 
-          {/* Action Controls */}
-          <div className="flex flex-wrap items-center justify-between gap-3">
+          {/* Actions */}
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
             <div className="flex items-center gap-2">
-              <PixelButton
-                variant="slate"
-                size="sm"
+              <button
+                type="button"
                 disabled={locked || usedTileIds.size === 0}
                 onClick={handleBackspace}
+                className="h-9 cursor-pointer rounded-lg border border-slate-700 bg-slate-800/70 px-3 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
               >
-                ↩️ Xóa 1 chữ
-              </PixelButton>
-              <PixelButton
-                variant="slate"
-                size="sm"
+                Xóa 1 chữ
+              </button>
+              <button
+                type="button"
                 disabled={locked || usedTileIds.size === 0}
                 onClick={handleClearAll}
+                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/70 px-3 text-xs font-medium text-slate-300 transition-colors hover:border-slate-600 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
               >
-                🔄 Xếp lại
-              </PixelButton>
+                <RotateCcw className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>Đặt lại</span>
+              </button>
             </div>
 
-            <PixelButton
-              variant="emerald"
-              size="lg"
+            <button
+              type="button"
               disabled={locked || !allSlotsFilled}
               onClick={handleSubmit}
-              className="flex-1 sm:flex-none"
+              className="h-10 cursor-pointer rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              ⚡ TUNG CHIÊU!
-            </PixelButton>
+              Tung chiêu
+            </button>
           </div>
-        </>
+        </div>
       ) : (
-        /* Optional Unikey-Safe Keyboard Typing Mode */
         <form
           onSubmit={(e) => {
             e.preventDefault();
             handleSubmit();
           }}
-          className="space-y-3 rounded-xl border-3 border-amber-400/60 bg-[#121936] p-4 sm:p-5"
+          className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center"
         >
-          <label
-            htmlFor={`type-input-${question.id}`}
-            className="block text-base font-bold text-amber-200"
-          >
-            ⌨️ Nhập đáp án tiếng Anh của em ({fillableSlots.length} chữ cái):
-          </label>
           <input
             id={`type-input-${question.id}`}
             type="text"
@@ -357,23 +331,17 @@ export function LetterTilesCard({
             autoFocus
             autoComplete="off"
             spellCheck={false}
-            placeholder="Gõ đáp án tại đây..."
+            placeholder={`Nhập đáp án (${fillableSlots.length} ký tự)...`}
             onChange={(e) => setTypedText(e.target.value)}
-            className="min-h-[54px] w-full rounded-xl border-3 border-indigo-400 bg-[#090e1f] px-4 py-3 text-xl font-extrabold text-white placeholder:text-slate-500 focus:border-amber-300 focus:outline-none"
+            className="h-10 flex-1 rounded-lg border border-slate-700 bg-slate-900/80 px-3.5 text-sm font-semibold text-slate-100 placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
           />
-          <p className="text-sm font-semibold text-emerald-300">
-            💡 Mẹo thân thiện: Dù máy đang bật Unikey lỡ dính dấu tiếng Việt, hệ thống vẫn tự nhận diện chuẩn cho em!
-          </p>
-          <div className="flex justify-end pt-1">
-            <PixelButton
-              type="submit"
-              variant="emerald"
-              size="lg"
-              disabled={locked || typedText.trim().length === 0}
-            >
-              ⚡ TUNG CHIÊU!
-            </PixelButton>
-          </div>
+          <button
+            type="submit"
+            disabled={locked || typedText.trim().length === 0}
+            className="h-10 shrink-0 cursor-pointer rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            Tung chiêu
+          </button>
         </form>
       )}
     </div>

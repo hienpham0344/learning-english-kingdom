@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 
 export interface TouchGamepadProps {
   onLeftChange: (pressed: boolean) => void;
@@ -13,6 +14,7 @@ export interface TouchGamepadProps {
   disabled?: boolean;
   compact?: boolean;
   keyboardHint?: string;
+  forceVisible?: boolean;
 }
 
 export function TouchGamepad({
@@ -22,10 +24,8 @@ export function TouchGamepad({
   onJumpRelease,
   onInteract,
   interactLabel = null,
-  interactVariant = 'portal',
   disabled = false,
-  compact = false,
-  keyboardHint = '⬅️➡️ Di chuyển • Space/⬆️ Nhảy đúp • E Vào cổng',
+  forceVisible = false,
 }: TouchGamepadProps) {
   const [leftActive, setLeftActive] = useState(false);
   const [rightActive, setRightActive] = useState(false);
@@ -64,30 +64,15 @@ export function TouchGamepad({
     }
   };
 
-  const interactStyles =
-    interactVariant === 'npc'
-      ? 'border-sky-300 bg-gradient-to-b from-sky-400/90 to-indigo-700/95 text-white shadow-[0_0_20px_rgba(56,189,248,0.55)]'
-      : interactVariant === 'monument'
-        ? 'border-amber-200 bg-gradient-to-b from-amber-400/95 to-amber-700/95 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.65)]'
-        : 'border-emerald-200 bg-gradient-to-b from-emerald-400/95 to-emerald-700/95 text-slate-950 shadow-[0_0_22px_rgba(52,211,153,0.65)]';
-
-  const dpadSize = compact
-    ? 'h-12 w-14 sm:h-13 sm:w-16 text-xl'
-    : 'h-14 w-16 sm:h-15 sm:w-18 text-2xl';
-
-  const jumpSize = compact
-    ? 'h-12 px-4 text-sm sm:h-13 sm:px-5 sm:text-base'
-    : 'h-14 px-4 text-base sm:h-15 sm:px-6 sm:text-lg';
-
   return (
     <div
-      className={`pointer-events-none flex w-full items-end justify-between gap-2 select-none ${
-        compact ? 'px-2 py-2 sm:px-3' : 'px-2.5 py-2.5 sm:px-4 sm:py-3'
-      }`}
+      className={`${
+        forceVisible ? 'flex' : 'flex md:hidden'
+      } pointer-events-none w-full items-center justify-between gap-2 px-3 py-2.5 select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >
-      {/* Left Cluster: D-Pad ◀ ▶ */}
-      <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
+      {/* Left: Minimal translucent circular left/right D-pad */}
+      <div className="pointer-events-auto flex items-center gap-2">
         <button
           type="button"
           disabled={disabled}
@@ -102,13 +87,13 @@ export function TouchGamepad({
           onPointerLeave={() => {
             if (leftActive) setLeft(false);
           }}
-          className={`flex ${dpadSize} cursor-pointer items-center justify-center rounded-xl border-3 font-extrabold transition-transform select-none ${
+          className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-colors select-none ${
             leftActive
-              ? 'translate-y-0.5 border-amber-300 bg-amber-400/90 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.6)]'
-              : 'border-indigo-300/75 bg-slate-950/75 text-white shadow-[0_4px_0_rgba(15,23,42,0.9)] backdrop-blur-xs hover:border-amber-300/90 hover:bg-slate-900/85'
+              ? 'border-amber-400 bg-amber-500 text-slate-950'
+              : 'border-slate-700/80 bg-slate-900/75 text-slate-200'
           } disabled:opacity-40`}
         >
-          ◀
+          <ChevronLeft className="h-5 w-5" strokeWidth={2} />
         </button>
 
         <button
@@ -125,23 +110,18 @@ export function TouchGamepad({
           onPointerLeave={() => {
             if (rightActive) setRight(false);
           }}
-          className={`flex ${dpadSize} cursor-pointer items-center justify-center rounded-xl border-3 font-extrabold transition-transform select-none ${
+          className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-colors select-none ${
             rightActive
-              ? 'translate-y-0.5 border-amber-300 bg-amber-400/90 text-slate-950 shadow-[0_0_16px_rgba(251,191,36,0.6)]'
-              : 'border-indigo-300/75 bg-slate-950/75 text-white shadow-[0_4px_0_rgba(15,23,42,0.9)] backdrop-blur-xs hover:border-amber-300/90 hover:bg-slate-900/85'
+              ? 'border-amber-400 bg-amber-500 text-slate-950'
+              : 'border-slate-700/80 bg-slate-900/75 text-slate-200'
           } disabled:opacity-40`}
         >
-          ▶
+          <ChevronRight className="h-5 w-5" strokeWidth={2} />
         </button>
       </div>
 
-      {/* Desktop Keyboard Legend Pill */}
-      <div className="hidden items-center rounded-full border border-indigo-300/45 bg-slate-950/75 px-3.5 py-1.5 text-xs font-bold tracking-wide text-indigo-100 shadow-md backdrop-blur-xs lg:flex">
-        <span>🎮 {keyboardHint}</span>
-      </div>
-
-      {/* Right Cluster: Context-Sensitive Interact + Jump (x2) */}
-      <div className="pointer-events-auto flex items-center gap-2 sm:gap-2.5">
+      {/* Right: Optional contextual interact + minimal circular Jump */}
+      <div className="pointer-events-auto flex items-center gap-2">
         {interactLabel && onInteract && (
           <button
             type="button"
@@ -151,16 +131,16 @@ export function TouchGamepad({
               e.preventDefault();
               if (!disabled) onInteract();
             }}
-            className={`flex ${jumpSize} animate-pulse cursor-pointer items-center justify-center gap-1.5 rounded-xl border-3 font-extrabold tracking-wide uppercase transition-transform select-none active:translate-y-0.5 ${interactStyles} disabled:opacity-40`}
+            className="flex h-10 cursor-pointer items-center justify-center rounded-full bg-amber-500 px-3.5 text-xs font-bold text-slate-950 shadow-md transition-colors select-none active:bg-amber-400 disabled:opacity-40"
           >
-            <span>{interactLabel}</span>
+            <span>{interactLabel.replace(/[^\p{L}\p{N}\s[\]/:-]+/gu, '').trim()}</span>
           </button>
         )}
 
         <button
           type="button"
           disabled={disabled}
-          aria-label="Nhảy đúp"
+          aria-label="Nhảy"
           style={{ touchAction: 'none', WebkitUserSelect: 'none' }}
           onPointerDown={(e) => {
             e.preventDefault();
@@ -171,13 +151,13 @@ export function TouchGamepad({
           onPointerLeave={() => {
             if (jumpActive) setJump(false);
           }}
-          className={`flex ${jumpSize} cursor-pointer items-center justify-center gap-1.5 rounded-xl border-3 font-extrabold tracking-wide uppercase transition-transform select-none ${
+          className={`flex h-11 w-11 cursor-pointer items-center justify-center rounded-full border backdrop-blur-sm transition-colors select-none ${
             jumpActive
-              ? 'translate-y-0.5 border-amber-200 bg-amber-300 text-slate-950 shadow-[0_0_20px_rgba(251,191,36,0.75)]'
-              : 'border-amber-300/85 bg-gradient-to-b from-amber-400/90 to-orange-600/90 text-slate-950 shadow-[0_4px_0_rgba(120,53,15,0.95)] hover:from-amber-300 hover:to-orange-500'
+              ? 'border-amber-400 bg-amber-500 text-slate-950'
+              : 'border-slate-700/80 bg-slate-900/75 text-slate-200'
           } disabled:opacity-40`}
         >
-          <span>⬆️ NHẢY (x2)</span>
+          <ChevronUp className="h-5 w-5" strokeWidth={2} />
         </button>
       </div>
     </div>

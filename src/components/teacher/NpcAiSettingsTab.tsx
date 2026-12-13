@@ -1,7 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import { Check, Eye, EyeOff, Settings, Sparkles } from 'lucide-react';
+import { Check, Eye, EyeOff } from 'lucide-react';
 import type {
   AiProvider,
   TeacherSettingsPublic,
@@ -20,21 +20,27 @@ interface NpcAiSettingsTabProps {
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
+const fieldClassName =
+  'w-full rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none';
+const labelClassName = 'mb-2 block text-sm font-medium text-slate-200';
+const visibilityButton =
+  'absolute right-1 flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:text-slate-100';
+
 const AI_PROVIDERS: Array<{ id: AiProvider; label: string; hint: string }> = [
   {
     id: 'auto',
-    label: '✨ Tự động (Khuyên dùng)',
-    hint: 'Tự chọn Gemini hoặc OpenAI nếu có Key, tự chuyển sang Trợ lý Sư phạm dự phòng nếu trống.',
+    label: 'Tự động',
+    hint: 'Tự chọn Gemini hoặc OpenAI. Nếu không có khóa, dùng trợ lý dự phòng.',
   },
   {
     id: 'gemini',
-    label: '💎 Google Gemini',
-    hint: 'Ưu tiên model nhanh như gemini-2.5-flash.',
+    label: 'Google Gemini',
+    hint: 'Có thể dùng mô hình gemini-2.5-flash.',
   },
   {
     id: 'openai',
-    label: '🧠 OpenAI / Tương thích OpenAI',
-    hint: 'Hỗ trợ gpt-4o-mini hoặc bất kỳ cổng OpenAI Base URL nào.',
+    label: 'OpenAI',
+    hint: 'Hỗ trợ OpenAI và các dịch vụ tương thích qua Base URL.',
   },
 ];
 
@@ -76,7 +82,7 @@ export function NpcAiSettingsTab({
     if (!npcName.trim() || !npcGreeting.trim()) {
       onNotify(
         'error',
-        'Tên NPC Cô Giáo và Lời chào Vương Quốc không được để trống.',
+        'Vui lòng nhập tên NPC và lời chào.',
       );
       return;
     }
@@ -127,168 +133,97 @@ export function NpcAiSettingsTab({
       await onSettingsUpdated(updated);
       onNotify(
         'success',
-        'Đã lưu cấu hình NPC Cô Giáo & Trợ lý AI cho Tiểu Vương Quốc Phước Tân!',
+        'Đã lưu cấu hình NPC và AI.',
       );
     } catch {
-      onNotify('error', 'Lỗi kết nối khi lưu cấu hình Giáo Viên.');
+      onNotify('error', 'Lỗi kết nối khi lưu cấu hình.');
     } finally {
       setIsSaving(false);
     }
   };
 
   return (
-    <form onSubmit={handleSave} className="space-y-6">
-      {/* SECTION 1: NPC CÔ GIÁO & LIVE 16-BIT RPG DIALOG PREVIEW */}
-      <section className="border-4 border-amber-400/80 bg-[#141c36]/95 p-5 shadow-[0_6px_0_0_#78350f] sm:p-6">
-        <div className="mb-4">
-          <h2 className="flex items-center gap-2 font-[family-name:var(--font-heading)] text-xl font-bold text-amber-200">
-            <Sparkles className="h-5 w-5 text-amber-300" />
-            <span>👩‍🏫 Cá Nhân Hóa NPC Cô Giáo Dẫn Đường</span>
-          </h2>
-          <p className="mt-1 text-sm text-slate-300">
-            Tên và lời chào của NPC sẽ xuất hiện ngay tại Cổng Vương Quốc, hộp
-            thoại hướng dẫn luật chơi và phần giải thích câu sai bằng AI cho cả
-            lớp!
-          </p>
-        </div>
-
-        <div className="grid gap-6 lg:grid-cols-2 lg:items-start">
-          <div className="space-y-4">
-            <div>
-              <label
-                htmlFor="npc-name-input"
-                className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-              >
-                Tên NPC Cô Giáo dẫn đường
-              </label>
-              <input
-                id="npc-name-input"
-                type="text"
-                value={npcName}
-                onChange={(e) => setNpcName(e.target.value)}
-                placeholder="VD: Cô Lan Tiếng Anh 6 / Cô Giáo Dẫn Đường"
-                className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 px-3 py-2 text-sm font-bold text-white focus:border-amber-400 focus:outline-none"
-              />
-            </div>
-
-            <div>
-              <label
-                htmlFor="npc-greeting-input"
-                className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-              >
-                Lời chào Tiểu Vương Quốc Phước Tân
-              </label>
-              <textarea
-                id="npc-greeting-input"
-                rows={4}
-                value={npcGreeting}
-                onChange={(e) => setNpcGreeting(e.target.value)}
-                placeholder="Nhập lời chào khích lệ học sinh trước giờ chinh phục các ải..."
-                className="w-full border-2 border-indigo-400/60 bg-slate-950 p-3 text-sm leading-relaxed text-slate-100 focus:border-amber-400 focus:outline-none"
-              />
-            </div>
-          </div>
-
-          {/* LIVE 16-BIT RPG DIALOG PREVIEW BOX */}
+    <form onSubmit={handleSave} className="space-y-6 rounded-xl border border-slate-800 bg-[#141b2b] p-5 sm:p-6">
+      <div className="grid gap-6 lg:grid-cols-2 lg:gap-10">
+        <section className="min-w-0 space-y-4">
+          <h2 className="font-sans text-lg font-semibold">NPC hướng dẫn</h2>
           <div>
-            <div className="mb-2 font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase">
-              🎮 Xem trước Hộp Thoại RPG 16-Bit Trên Màn Hình Học Sinh:
-            </div>
-            <div className="relative border-4 border-[#d97706] bg-gradient-to-b from-[#2b1c14] to-[#1a120d] p-4 shadow-[inset_0_0_0_3px_#fde68a,0_6px_0_0_#451a03]">
-              <div className="flex items-start gap-3.5">
-                <div className="h-20 w-20 shrink-0 border-4 border-amber-300 bg-[#0b1022] p-1.5 shadow-[0_3px_0_0_#78350f]">
-                  <img
-                    src={NPC_TEACHER_SPRITE}
-                    alt={npcName || 'NPC Cô Giáo'}
-                    className="h-full w-full object-contain [image-rendering:pixelated]"
-                  />
-                </div>
-
-                <div className="min-w-0 flex-1">
-                  <div className="inline-block border-2 border-amber-200 bg-amber-400 px-2.5 py-0.5 font-[family-name:var(--font-heading)] text-xs font-extrabold text-slate-950">
-                    👩‍🏫 {npcName.trim() || DEFAULT_NPC_NAME}
-                  </div>
-                  <p className="mt-2.5 text-sm leading-relaxed font-semibold text-amber-50">
-                    &ldquo;{npcGreeting.trim() || DEFAULT_NPC_GREETING}&rdquo;
-                    <span
-                      aria-hidden="true"
-                      className="ml-1.5 inline-block animate-bounce text-xs text-amber-300"
-                    >
-                      ▼
-                    </span>
-                  </p>
-                </div>
+            <label htmlFor="npc-name-input" className={labelClassName}>Tên NPC</label>
+            <input
+              id="npc-name-input"
+              type="text"
+              value={npcName}
+              onChange={(e) => setNpcName(e.target.value)}
+              placeholder="Cô Lan"
+              className={fieldClassName}
+            />
+          </div>
+          <div>
+            <label htmlFor="npc-greeting-input" className={labelClassName}>Lời chào học sinh</label>
+            <textarea
+              id="npc-greeting-input"
+              rows={4}
+              value={npcGreeting}
+              onChange={(e) => setNpcGreeting(e.target.value)}
+              placeholder="Nhập lời chào khi học sinh vào game"
+              className={`${fieldClassName} block resize-y leading-relaxed`}
+            />
+          </div>
+          <div className="space-y-3 pt-1">
+            <h3 className="font-sans text-sm font-medium text-slate-400">Xem trước</h3>
+            <div className="flex items-start gap-3">
+              <img
+                src={NPC_TEACHER_SPRITE}
+                alt={npcName || 'NPC Cô Giáo'}
+                className="h-14 w-14 shrink-0 object-contain [image-rendering:pixelated]"
+              />
+              <div className="min-w-0 rounded-lg bg-slate-900/70 p-4 text-sm break-words">
+                <p className="font-semibold text-amber-300">{npcName.trim() || DEFAULT_NPC_NAME}</p>
+                <p className="mt-1 leading-relaxed whitespace-pre-line text-slate-300">
+                  {npcGreeting.trim() || DEFAULT_NPC_GREETING}
+                </p>
               </div>
             </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      {/* SECTION 2: AI PROVIDER & OPTIONAL CREDENTIALS */}
-      <section className="border-4 border-[#92400e] bg-[#131b33]/95 p-5 shadow-[0_6px_0_0_#451a03] sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 font-[family-name:var(--font-heading)] text-xl font-bold text-amber-200">
-              <Settings className="h-5 w-5 text-amber-300" />
-              <span>🤖 Cấu Hình Trợ Lý AI &amp; Bảo Mật Cổng Giáo Viên</span>
-            </h2>
-            <p className="mt-1 text-xs text-slate-300">
-              Không bắt buộc nhập Key: nếu chưa có API Key, Vương Quốc vẫn hoạt
-              động 100% nhờ Trợ lý Sư phạm dự phòng thông minh Lớp 6!
-            </p>
-          </div>
-
-          {settings?.hasAiKey ? (
-            <span className="inline-flex items-center gap-1.5 border-2 border-emerald-400 bg-emerald-500/20 px-3 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-emerald-200">
-              ✅ Đã lưu API Key trên server
-            </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 border-2 border-indigo-400/60 bg-indigo-950 px-3 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-indigo-200">
-              📚 Đang dùng Key môi trường / Trợ lý dự phòng
-            </span>
-          )}
-        </div>
-
-        {/* AI Provider Selector */}
-        <div className="mb-4">
-          <div className="mb-2 font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase">
-            Nguồn AI ưu tiên
-          </div>
-          <div className="grid gap-2.5 sm:grid-cols-3">
-            {AI_PROVIDERS.map((prov) => {
-              const active = aiProvider === prov.id;
-              return (
-                <button
-                  key={prov.id}
-                  type="button"
-                  onClick={() => setAiProvider(prov.id)}
-                  className={`flex cursor-pointer flex-col items-start border-2 p-3 text-left transition ${
-                    active
-                      ? 'border-amber-300 bg-amber-500/15 shadow-[0_3px_0_0_#92400e]'
-                      : 'border-indigo-500/40 bg-slate-950/80 hover:border-amber-400/60'
-                  }`}
-                >
-                  <span className="font-[family-name:var(--font-heading)] text-sm font-bold text-amber-200">
+        <section className="min-w-0 space-y-4">
+          <h2 className="font-sans text-lg font-semibold">Cấu hình AI</h2>
+          <fieldset>
+            <legend className={labelClassName}>Nhà cung cấp</legend>
+            <div className="flex flex-wrap gap-2">
+              {AI_PROVIDERS.map((prov) => {
+                const active = aiProvider === prov.id;
+                return (
+                  <button
+                    key={prov.id}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => setAiProvider(prov.id)}
+                    className={`flex-1 cursor-pointer rounded-lg border px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+                      active
+                        ? 'border-amber-500/50 bg-amber-500/10 text-amber-300'
+                        : 'border-slate-700 bg-slate-800/80 text-slate-200 hover:bg-slate-800'
+                    }`}
+                  >
                     {prov.label}
-                  </span>
-                  <span className="mt-1 text-xs leading-snug text-slate-300">
-                    {prov.hint}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {/* API Key Input */}
+                  </button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs leading-relaxed text-slate-400">
+              {AI_PROVIDERS.find((prov) => prov.id === aiProvider)?.hint}
+            </p>
+          </fieldset>
           <div>
-            <label
-              htmlFor="ai-api-key-input"
-              className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-            >
-              API Key (Gemini hoặc OpenAI — Để trống để giữ nguyên)
-            </label>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-1">
+              <label htmlFor="ai-api-key-input" className="text-sm font-medium text-slate-200">
+                Khóa API
+              </label>
+              <span className="text-xs text-slate-400">
+                {settings?.hasAiKey ? 'Đã lưu khóa' : 'Dùng khóa môi trường hoặc trợ lý dự phòng'}
+              </span>
+            </div>
             <div className="relative flex items-center">
               <input
                 id="ai-api-key-input"
@@ -296,111 +231,76 @@ export function NpcAiSettingsTab({
                 autoComplete="off"
                 value={aiApiKey}
                 onChange={(e) => setAiApiKey(e.target.value)}
-                placeholder={
-                  settings?.hasAiKey
-                    ? '✅ Đã lưu API Key trên server (để trống nếu không đổi)'
-                    : 'Dán AIza... (Gemini) hoặc sk-... (OpenAI) nếu có'
-                }
-                className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 py-2 pr-10 pl-3 font-mono text-xs text-amber-100 placeholder:font-sans placeholder:text-slate-400 focus:border-amber-400 focus:outline-none"
+                placeholder={settings?.hasAiKey ? 'Để trống để giữ khóa hiện tại' : 'Nhập khóa API (tùy chọn)'}
+                className={`${fieldClassName} pr-11`}
               />
               <button
                 type="button"
                 onClick={() => setShowApiKey((v) => !v)}
-                aria-label={showApiKey ? 'Ẩn API Key' : 'Hiện API Key'}
-                className="absolute right-2 flex h-8 w-8 cursor-pointer items-center justify-center text-slate-400 hover:text-amber-300"
+                aria-label={showApiKey ? 'Ẩn khóa API' : 'Hiện khóa API'}
+                className={visibilityButton}
               >
-                {showApiKey ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
+                {showApiKey ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
               </button>
             </div>
           </div>
-
-          {/* Model Override */}
           <div>
-            <label
-              htmlFor="ai-model-input"
-              className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-            >
-              Tên Model tùy chọn (Để trống dùng mặc định tối ưu)
-            </label>
+            <label htmlFor="ai-model-input" className={labelClassName}>Mô hình (tùy chọn)</label>
             <input
               id="ai-model-input"
               type="text"
               value={aiModel}
               onChange={(e) => setAiModel(e.target.value)}
-              placeholder="VD: gemini-2.5-flash hoặc gpt-4o-mini"
-              className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:font-sans placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              placeholder="Để trống để dùng mô hình mặc định"
+              className={fieldClassName}
             />
           </div>
-
-          {/* Optional Base URL */}
           <div>
-            <label
-              htmlFor="ai-baseurl-input"
-              className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-            >
-              OpenAI Base URL tùy chọn (Chỉ dùng khi qua Proxy riêng)
-            </label>
+            <label htmlFor="ai-baseurl-input" className={labelClassName}>OpenAI Base URL (tùy chọn)</label>
             <input
               id="ai-baseurl-input"
               type="text"
               value={aiBaseUrl}
               onChange={(e) => setAiBaseUrl(e.target.value)}
-              placeholder="VD: https://api.openai.com/v1"
-              className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:font-sans placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              placeholder="https://api.openai.com/v1"
+              className={fieldClassName}
             />
           </div>
+        </section>
+      </div>
 
-          {/* Optional New Teacher PIN */}
-          <div>
-            <label
-              htmlFor="new-teacher-pin-input"
-              className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
+      <div className="flex flex-wrap items-end justify-between gap-4 border-t border-slate-800 pt-5">
+        <div className="w-full lg:w-[calc(50%-1.25rem)]">
+          <label htmlFor="new-teacher-pin-input" className={labelClassName}>Mã PIN giáo viên mới</label>
+          <div className="relative flex items-center">
+            <input
+              id="new-teacher-pin-input"
+              type={showNewPin ? 'text' : 'password'}
+              autoComplete="new-password"
+              value={newPin}
+              onChange={(e) => setNewPin(e.target.value)}
+              placeholder="Để trống để giữ mã PIN hiện tại"
+              className={`${fieldClassName} pr-11`}
+            />
+            <button
+              type="button"
+              onClick={() => setShowNewPin((v) => !v)}
+              aria-label={showNewPin ? 'Ẩn PIN mới' : 'Hiện PIN mới'}
+              className={visibilityButton}
             >
-              Đổi Mã PIN Giáo Viên (Để trống nếu giữ PIN hiện tại)
-            </label>
-            <div className="relative flex items-center">
-              <input
-                id="new-teacher-pin-input"
-                type={showNewPin ? 'text' : 'password'}
-                autoComplete="new-password"
-                value={newPin}
-                onChange={(e) => setNewPin(e.target.value)}
-                placeholder="Nhập PIN mới nếu muốn thay đổi..."
-                className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 py-2 pr-10 pl-3 font-mono text-xs text-white placeholder:font-sans placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-              />
-              <button
-                type="button"
-                onClick={() => setShowNewPin((v) => !v)}
-                aria-label={showNewPin ? 'Ẩn PIN mới' : 'Hiện PIN mới'}
-                className="absolute right-2 flex h-8 w-8 cursor-pointer items-center justify-center text-slate-400 hover:text-amber-300"
-              >
-                {showNewPin ? (
-                  <EyeOff className="h-4 w-4" />
-                ) : (
-                  <Eye className="h-4 w-4" />
-                )}
-              </button>
-            </div>
+              {showNewPin ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+            </button>
           </div>
         </div>
-
-        <div className="mt-5 flex justify-end border-t-2 border-indigo-900/80 pt-4">
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="inline-flex min-h-[48px] cursor-pointer items-center gap-2 border-2 border-amber-200 bg-amber-400 px-6 py-2.5 font-[family-name:var(--font-heading)] text-base font-extrabold text-slate-950 shadow-[0_4px_0_0_#92400e] transition hover:bg-amber-300 active:translate-y-1 disabled:opacity-60"
-          >
-            <Check className="h-5 w-5" />
-            <span>
-              {isSaving ? 'Đang lưu cấu hình...' : '💾 Lưu Toàn Bộ Cấu Hình'}
-            </span>
-          </button>
-        </div>
-      </section>
+        <button
+          type="submit"
+          disabled={isSaving}
+          className="inline-flex min-h-10 cursor-pointer items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-wait disabled:opacity-70"
+        >
+          <Check className="h-4 w-4" />
+          {isSaving ? 'Đang lưu…' : 'Lưu cấu hình'}
+        </button>
+      </div>
     </form>
   );
 }

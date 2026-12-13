@@ -8,22 +8,41 @@ import { stageTheme } from './stage-world';
 import type { BiomeThemeId, Box, CommonWorld, Monster, StageWorldState, VillageWorldState } from './types';
 import { proximity, syncPortals } from './village-world';
 
-const ink = '#231e40';
-const gold = '#ffda62';
+const ink = '#0d121d';
+const pillBg = 'rgba(13, 18, 29, 0.75)';
+const gold = '#fbbf24';
 
-function plate(c: Ctx, x: number, y: number, text: string, max: number, color = '#fffbe1', size = 13) {
-  c.font = 'bold ' + size + 'px system-ui, sans-serif';
+const SHORT_STAGE_LABELS: Record<string, string> = {
+  'unit-1-my-new-school': 'Unit 1',
+  'unit-2-my-house': 'Unit 2',
+  'unit-3-my-friends': 'Unit 3',
+  'boss-present-simple': 'Hiện Tại Đơn',
+  'boss-present-continuous': 'Tiếp Diễn',
+  'royal-arena-boss': 'Đấu Trường',
+};
+
+function shortPortalLabel(stage: VillageWorldState['portals'][number]['stage']): string {
+  const mapped = SHORT_STAGE_LABELS[stage.slug] ?? SHORT_STAGE_LABELS[stage.id];
+  if (mapped) return mapped;
+  if (stage.title.length <= 16) return stage.title;
+  const prefix = stage.title.split(/[:—–-]/)[0]?.trim();
+  if (prefix && prefix.length >= 2 && prefix.length <= 16) return prefix;
+  return stage.title.slice(0, 15).trimEnd() + '…';
+}
+
+function plate(c: Ctx, x: number, y: number, text: string, max: number, color = '#e2e8f0', size = 11) {
+  c.font = '600 ' + size + 'px system-ui, sans-serif';
   c.textBaseline = 'middle';
   c.textAlign = 'center';
-  const length = c.measureText?.(text)?.width ?? text.length * size * 0.66;
-  const width = Math.min(max, Math.ceil(length) + 18);
+  const length = c.measureText?.(text)?.width ?? text.length * size * 0.62;
+  const width = Math.min(max, Math.ceil(length) + 14);
+  const height = size + 8;
   const left = Math.round(x - width / 2);
-  const top = Math.round(y - (size + 10) / 2);
-  rect(c, ink, left + 3, top, width - 6, size + 10);
-  rect(c, ink, left, top + 3, width, size + 4);
-  rect(c, color, left + 4, top + 1, width - 8, 1);
+  const top = Math.round(y - height / 2);
+  rect(c, pillBg, left + 2, top, width - 4, height);
+  rect(c, pillBg, left, top + 2, width, height - 4);
   c.fillStyle = color;
-  c.fillText(text, Math.round(x), Math.round(y), width - 12);
+  c.fillText(text, Math.round(x), Math.round(y), width - 10);
 }
 
 function oval(c: Ctx, x: number, y: number, rx: number, ry: number, color: string, unit = 4) {
@@ -62,7 +81,7 @@ function hero(c: Ctx, w: CommonWorld, showName = true) {
   if (p.grounded) oval(c, center(p), foot - 2, 22, 4, '#38254078', 2);
   knight(c, w.playerAvatarId, x, foot, w.timeSec, pose, p.facing, Math.ceil(p.hurtTimer * 20) % 2 === 0 && !!p.hurtTimer);
   if (p.attackTimer) slash(c, x, foot - 32, w.playerAvatarId, progress, p.facing);
-  if (showName && w.playerName && !p.hurtTimer) plate(c, center(p), foot - 76, w.playerName, 124, '#b2f8ff', 12);
+  if (showName && w.playerName && !p.hurtTimer) plate(c, center(p), foot - 76, w.playerName, 116, '#f1f5f9', 11);
 }
 
 function effects(c: Ctx, w: CommonWorld, top: number) {
@@ -76,7 +95,7 @@ function effects(c: Ctx, w: CommonWorld, top: number) {
   }
   for (const f of w.floatingTexts) {
     c.globalAlpha = Math.min(1, f.life * 4);
-    plate(c, f.x, Math.max(top + 17, f.y), f.text, 176, f.color, 16);
+    plate(c, f.x, Math.max(top + 17, f.y), f.text, 156, f.color, 13);
   }
   c.globalAlpha = 1;
 }
@@ -115,42 +134,48 @@ function portal(c: Ctx, b: VillageWorldState['portals'][number], time: number, n
   const x = center(b);
   const y = bottom(b) - 48;
   const color = magic(stageTheme(stage));
-  c.globalAlpha = 0.35 + 0.1 * Math.sin(time * 4);
-  oval(c, x, y, 47, 56, color);
+  c.globalAlpha = 0.3 + 0.08 * Math.sin(time * 4);
+  oval(c, x, y, 45, 54, color);
   c.globalAlpha = 1;
-  oval(c, x, y, 38, 50, '#fff9c9');
-  oval(c, x, y, 34, 46, color);
-  oval(c, x, y, 28, 42, '#49337f');
-  for (let i = 0; i < 48; i++) {
-    const phase = (i / 48 + time * 0.5) % 1;
+  oval(c, x, y, 37, 49, '#fff9c9');
+  oval(c, x, y, 33, 45, color);
+  oval(c, x, y, 27, 41, '#261e47');
+  for (let i = 0; i < 40; i++) {
+    const phase = (i / 40 + time * 0.45) % 1;
     const angle = phase * Math.PI * 5 - time * 3;
-    rect(c, i % 3 ? color : '#fff', x + Math.cos(angle) * phase * 26 - 2,
-      y + Math.sin(angle) * phase * 38, 4, 4);
+    rect(c, i % 3 ? color : '#fff', x + Math.cos(angle) * phase * 25 - 2,
+      y + Math.sin(angle) * phase * 37, 3, 3);
   }
-  for (let i = 0; i < 6; i++) {
-    const a = time * 2 + i * Math.PI / 3;
-    sparkle(c, x + Math.cos(a) * 39, y + Math.sin(a) * 49, '#fff');
+  for (let i = 0; i < 4; i++) {
+    const a = time * 1.8 + i * Math.PI / 2;
+    sparkle(c, x + Math.cos(a) * 38, y + Math.sin(a) * 48, '#fff');
   }
-  const dy = Math.round(Math.sin(time * 2 + x) * 3);
+  const dy = Math.round(Math.sin(time * 2 + x) * 2);
   const stars = clamp(Math.floor(stage.stars) || 0, 0, 3);
-  plate(c, x, b.y - 65 + dy, stage.title, 200, color, 14);
-  plate(c, x + 12, b.y - 41 + dy, stage.monsterName, 154, '#fff8e0', 11);
-  monster(c, stage.isRoyalArena ? 'royal-boss' : stage.monsterSprite, x - 81, b.y - 24 + dy, 33, time);
-  plate(c, x, b.y - 19 + dy, '★'.repeat(stars) + '☆'.repeat(3 - stars) + (stage.cleared ? '  ✓' : ''), 115, gold);
-  if (near) plate(c, x, bottom(b) + 18 + 2 * Math.sin(time * 6), '⬆️ / E: VÀO ẢI', 146, gold, 14);
+
+  // Single minimal pill above portal + 3 crisp star dots
+  plate(c, x, b.y - 58 + dy, shortPortalLabel(stage), 132, stage.isRoyalArena ? gold : '#f1f5f9', 11);
+  for (let i = 0; i < 3; i++) {
+    const dotX = Math.round(x - 10 + i * 8);
+    const dotY = Math.round(b.y - 42 + dy);
+    rect(c, pillBg, dotX - 1, dotY - 1, 6, 6);
+    rect(c, i < stars ? gold : 'rgba(148, 163, 184, 0.35)', dotX, dotY, 4, 4);
+  }
+
+  if (near) plate(c, x, bottom(b) + 18, '⬆️ / E: VÀO ẢI', 120, gold, 11);
 }
 
 function lamp(c: Ctx, x: number, ground: number, time: number) {
   rect(c, '#633649', x - 4, ground - 94, 8, 94);
   rect(c, '#c08052', x - 2, ground - 90, 2, 90);
   rect(c, '#633649', x - 6, ground - 96, 33, 6);
-  c.globalAlpha = 0.32 + 0.08 * Math.sin(time * 4);
-  oval(c, x + 19, ground - 72, 27, 27, '#fff57a');
+  c.globalAlpha = 0.26 + 0.06 * Math.sin(time * 4);
+  oval(c, x + 19, ground - 72, 25, 25, '#fff57a');
   c.globalAlpha = 1;
   prop(c, 'lantern', x + 19, ground - 55, 48);
 }
 
-function monument(c: Ctx, b: Box, king: string | null, time: number, close: boolean) {
+function monument(c: Ctx, b: Box, time: number) {
   const x = center(b);
   const y = bottom(b);
   rect(c, ink, x - 34, y - 64, 68, 64);
@@ -165,9 +190,7 @@ function monument(c: Ctx, b: Box, king: string | null, time: number, close: bool
   prop(c, 'crest', x, y - 17, 66);
   prop(c, 'crown', x, y - 62, 47);
   sparkle(c, x + Math.sin(time * 3) * 18, y - 84, '#fff');
-  plate(c, x, y - 134, '🏆 BẢNG PHONG THẦN', 184, gold, 13);
-  plate(c, x, y - 109, '👑 ' + (king || 'Chưa có Vua'), 176);
-  if (close) plate(c, x, y + 15, 'Nhấn [E] Xem Bảng', 168, gold);
+  plate(c, x, y - 128, '🏆 BẢNG PHONG THẦN', 152, gold, 11);
 }
 
 export function renderVillageWorld(
@@ -185,10 +208,8 @@ export function renderVillageWorld(
   prop(ctx, 'sign', 55, y, 66);
   const x = center(world.teacherNpc);
   knight(ctx, 'teacher', x, y, t, 'idle', 1, false, true);
-  plate(ctx, x, y - 79, '👩‍🏫 ' + world.npcName, 137);
-  plate(ctx, x, y - 109 + Math.sin(t * 4) * 4, '[!]', 48, gold, 16);
-  if (near.nearTeacherNpc) plate(ctx, x, y + 15, 'Nhấn [E] Trò chuyện', 168, gold);
-  monument(ctx, world.leaderboardMonument, world.topKingName, t, near.nearLeaderboardMonument);
+  plate(ctx, x, y - 78, '👩‍🏫 ' + world.npcName, 124, '#e2e8f0', 11);
+  monument(ctx, world.leaderboardMonument, t);
   for (const b of world.portals) {
     if (visible(center(b), 116)) portal(ctx, b, t, near.nearbyPortalStage === b.stage);
   }
@@ -202,12 +223,12 @@ function barrier(c: Ctx, m: Monster, time: number, top: number, theme: BiomeThem
   const color = magic(theme);
   const y = bottom(m);
   const alpha = m.defeated ? m.hurtTimer / 0.32 : 1;
-  c.globalAlpha = alpha * (0.28 + Math.sin(time * 6) * 0.08);
-  rect(c, color, x - 10, top, 23, y - top);
+  c.globalAlpha = alpha * (0.24 + Math.sin(time * 6) * 0.06);
+  rect(c, color, x - 9, top, 21, y - top);
   c.globalAlpha = alpha;
   rect(c, color, x, top, 3, y - top);
   for (let i = 0; i < y - top; i += 8) {
-    const offset = Math.round(Math.sin(i * 0.06 + time * 5) * 7);
+    const offset = Math.round(Math.sin(i * 0.06 + time * 5) * 6);
     rect(c, '#fff', x + offset, y - i - 8, 3, 8);
     if (i % 48 === 0) sparkle(c, x - offset, y - i - (time * 38) % 48, color);
   }
@@ -221,30 +242,24 @@ function enemy(c: Ctx, m: Monster, t: number) {
   const boss = m.isBoss;
   const size = m.width;
   if (boss) {
-    for (let j = 0; j < 2; j++) {
-      c.globalAlpha = 0.28 + Math.sin(t * 6) * 0.09;
-      oval(c, x, y - 45, 66 - 12 * j, 56 - 8 * j, j ? '#ffd33c' : '#ff418c');
-    }
+    c.globalAlpha = 0.22 + Math.sin(t * 5) * 0.06;
+    oval(c, x, y - 45, 58, 48, '#f59e0b');
     c.globalAlpha = 1;
-    for (let i = 0; i < 10; i++) {
-      const a = t * 1.7 + i * Math.PI / 5;
-      sparkle(c, x + Math.cos(a) * 56, y - 48 + Math.sin(a) * 44, i % 2 ? gold : '#ff89d8');
-    }
   }
   oval(c, x, y, size * 0.42, 4, '#33203b77', 2);
   monster(c, m.spriteId, x, y, size, t, m.hurtTimer > 0 && Math.ceil(m.hurtTimer * 25) % 2 === 0);
   if (m.defeated) return;
   const mid = center(m);
-  const bar = boss ? 106 : 68;
+  const bar = boss ? 96 : 64;
   const top = m.y - 8;
-  rect(c, ink, mid - bar / 2 - 2, top - 2, bar + 4, 10);
-  rect(c, '#722d55', mid - bar / 2, top, bar, 6);
-  rect(c, boss ? '#ff6977' : '#80eb93', mid - bar / 2, top, bar * m.currentHp / m.maxHp, 6);
+  rect(c, ink, mid - bar / 2 - 2, top - 2, bar + 4, 9);
+  rect(c, '#334155', mid - bar / 2, top, bar, 5);
+  rect(c, boss ? '#fb7185' : '#34d399', mid - bar / 2, top, bar * m.currentHp / m.maxHp, 5);
   if (m.maxHp <= 10) {
-    for (let j = 1; j < m.maxHp; j++) rect(c, ink, mid - bar / 2 + j * bar / m.maxHp, top, 2, 6);
+    for (let j = 1; j < m.maxHp; j++) rect(c, ink, mid - bar / 2 + j * bar / m.maxHp, top, 2, 5);
   }
-  plate(c, mid, top - 15, m.name, boss ? 198 : 154, boss ? gold : '#fff', boss ? 14 : 12);
-  if (boss) prop(c, 'crown', mid, top - 26 + Math.sin(t * 4) * 3, 36);
+  plate(c, mid, top - 14, m.name, boss ? 176 : 140, boss ? gold : '#f1f5f9', 11);
+  if (boss) prop(c, 'crown', mid, top - 25 + Math.sin(t * 4) * 2, 32);
 }
 
 function finish(c: Ctx, flag: Box, time: number, reached: boolean) {
@@ -256,7 +271,7 @@ function finish(c: Ctx, flag: Box, time: number, reached: boolean) {
   prop(c, 'crown', x, y + 6, 39);
   prop(c, 'chest', x + 57, ground, 67);
   sparkle(c, x + 54 + Math.sin(time * 3) * 22, ground - 47, '#fff');
-  if (reached) plate(c, x + 56, ground - 82, 'CHIẾN THẮNG!', 155, gold, 15);
+  if (reached) plate(c, x + 56, ground - 80, 'Hoàn thành', 132, gold, 12);
 }
 
 export function renderStageWorld(
@@ -296,7 +311,6 @@ export function renderTitleBackgroundPreview(
     travel, travel + width, height);
   ctx.restore();
   const heightScale = Math.min(1, height / 270);
-  // Two ballistic arcs meet at the second jump, with continuous position.
   function lift(seconds: number) {
     if (seconds < 0 || seconds >= 1.35) return 0;
     if (seconds < 0.45) return (395 * seconds - 500 * seconds * seconds) * heightScale;

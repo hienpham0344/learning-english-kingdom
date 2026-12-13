@@ -54,13 +54,13 @@ export function getQuestionTypeLabelVi(type: QuestionType): string {
 export function getQuestionTypeBadgeStyle(type: QuestionType): string {
   switch (type) {
     case 'multiple_choice':
-      return 'border-sky-400/70 bg-sky-500/15 text-sky-200';
+      return 'border-slate-700 bg-slate-800/70 text-slate-300';
     case 'fill_blank':
-      return 'border-amber-400/70 bg-amber-500/15 text-amber-200';
+      return 'border-slate-700 bg-slate-900/70 text-slate-300';
     case 'word_order':
-      return 'border-purple-400/70 bg-purple-500/15 text-purple-200';
+      return 'border-slate-600 bg-slate-800/70 text-slate-200';
     default:
-      return 'border-slate-500 bg-slate-800 text-slate-200';
+      return 'border-slate-800 bg-slate-900/70 text-slate-400';
   }
 }
 

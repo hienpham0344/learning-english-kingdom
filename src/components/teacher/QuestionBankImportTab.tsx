@@ -3,17 +3,22 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   BookOpen,
+  Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   Eye,
   EyeOff,
+  FileText,
   Plus,
   Trash2,
   Upload,
+  X,
 } from 'lucide-react';
 import type {
   ImportQuestionsRequest,
   MonsterSpriteId,
+  QuestionItem,
   QuestionType,
 } from '@/types/kingdom';
 import { MONSTER_SPRITE_LIST, getMonsterSpriteUrl } from '@/lib/constants';
@@ -25,6 +30,16 @@ import {
   getQuestionTypeLabelVi,
   parseApiError,
 } from '@/components/teacher/types';
+
+const fieldClassName =
+  'w-full rounded-lg border border-slate-700 bg-slate-900/70 px-3 py-2 text-sm text-slate-100 placeholder:text-slate-500 focus:border-amber-500 focus:outline-none';
+const labelClassName = 'mb-2 block text-sm font-medium text-slate-200';
+const primaryButton =
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2 text-sm font-semibold text-slate-950 transition-colors hover:bg-amber-400 disabled:cursor-wait disabled:opacity-70';
+const secondaryButton =
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-sm font-medium text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-wait disabled:opacity-70';
+const deleteButton =
+  'inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg px-3 py-2 text-sm font-medium text-rose-300 hover:bg-rose-500/10 disabled:cursor-wait disabled:opacity-70';
 
 const SAMPLE_EXCEL_TSV = [
   'calculator\tmáy tính bỏ túi',
@@ -115,7 +130,7 @@ export function QuestionBankImportTab({
     if (!rawText.trim()) {
       onNotify(
         'error',
-        'Vui lòng dán nội dung từ vựng Excel hoặc câu hỏi Word vào ô nhập liệu.',
+        'Vui lòng dán từ vựng hoặc câu hỏi.',
       );
       return;
     }
@@ -126,7 +141,7 @@ export function QuestionBankImportTab({
     }
 
     if (targetMode === 'new' && !newStageTitle.trim()) {
-      onNotify('error', 'Vui lòng nhập Tên Ải Mới để tạo ải từ đề vừa dán.');
+      onNotify('error', 'Vui lòng nhập tên ải mới.');
       return;
     }
 
@@ -154,7 +169,7 @@ export function QuestionBankImportTab({
       if (!res.ok) {
         const msg = await parseApiError(
           res,
-          'Không nhận diện được câu hỏi hợp lệ. Vui lòng kiểm tra định dạng mẫu!',
+          'Không tìm thấy câu hỏi hợp lệ. Hãy kiểm tra định dạng mẫu.',
         );
         onNotify('error', msg);
         return;
@@ -170,7 +185,7 @@ export function QuestionBankImportTab({
       await onRefreshStages();
       onNotify(
         'success',
-        `Đã nạp thành công ${result.importedCount} câu hỏi vào kho đề!`,
+        `Đã nạp ${result.importedCount} câu hỏi.`,
       );
     } catch {
       onNotify('error', 'Lỗi kết nối khi nạp đề từ Word / Excel.');
@@ -206,8 +221,8 @@ export function QuestionBankImportTab({
       onNotify(
         'success',
         nextPublished
-          ? `Đã mở ải "${stage.title}" trên Bản Đồ học sinh!`
-          : `Đã tạm ẩn ải "${stage.title}" khỏi Bản Đồ học sinh.`,
+          ? `Đã mở ải “${stage.title}” trên bản đồ.`
+          : `Đã ẩn ải “${stage.title}” trên bản đồ.`,
       );
     } catch {
       onNotify('error', 'Lỗi kết nối khi thay đổi trạng thái ải.');
@@ -254,7 +269,7 @@ export function QuestionBankImportTab({
   ) => {
     event.preventDefault();
     if (!manualPrompt.trim() || !manualCorrect.trim()) {
-      onNotify('error', 'Vui lòng nhập Nội dung câu hỏi và Đáp án đúng.');
+      onNotify('error', 'Vui lòng nhập câu hỏi và đáp án đúng.');
       return;
     }
 
@@ -266,7 +281,7 @@ export function QuestionBankImportTab({
       if (options.length < 2) {
         onNotify(
           'error',
-          'Câu trắc nghiệm cần nhập ít nhất 2 phương án lựa chọn (tốt nhất 4 phương án A/B/C/D).',
+          'Câu trắc nghiệm cần ít nhất 2 phương án.',
         );
         return;
       }
@@ -313,7 +328,7 @@ export function QuestionBankImportTab({
       setManualTts('');
       setAddingForStageId(null);
       await onRefreshStages();
-      onNotify('success', 'Đã thêm câu hỏi mới vào ải thành công!');
+      onNotify('success', 'Đã thêm câu hỏi vào ải.');
     } catch {
       onNotify('error', 'Lỗi kết nối khi thêm câu hỏi thủ công.');
     } finally {
@@ -348,165 +363,229 @@ export function QuestionBankImportTab({
     }
   };
 
+  const renderQuestionForm = (stage: TeacherStageWithQuestions) => (
+    <form
+      onSubmit={(e) => void handleAddManualQuestion(e, stage.id)}
+      className="space-y-4 border-b border-slate-800 pb-5"
+    >
+      <div className="grid gap-4 sm:grid-cols-[2fr_1fr]">
+        <div>
+          <label htmlFor="manual-type" className={labelClassName}>Dạng câu hỏi</label>
+          <select
+            id="manual-type"
+            value={manualType}
+            onChange={(e) => setManualType(e.target.value as QuestionType)}
+            className={fieldClassName}
+          >
+            <option value="multiple_choice">Trắc nghiệm 4 đáp án</option>
+            <option value="fill_blank">Ghép thẻ chữ cái</option>
+            <option value="word_order">Sắp xếp từ thành câu</option>
+          </select>
+        </div>
+        <div>
+          <label htmlFor="manual-points" className={labelClassName}>Điểm thưởng</label>
+          <input
+            id="manual-points"
+            type="number"
+            min={50}
+            max={500}
+            step={10}
+            value={manualPoints}
+            onChange={(e) => setManualPoints(Number(e.target.value) || 100)}
+            className={fieldClassName}
+          />
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="manual-prompt" className={labelClassName}>Nội dung câu hỏi</label>
+        <input
+          id="manual-prompt"
+          type="text"
+          value={manualPrompt}
+          onChange={(e) => setManualPrompt(e.target.value)}
+          placeholder={
+            manualType === 'fill_blank'
+              ? '“Máy tính bỏ túi” trong tiếng Anh là gì?'
+              : manualType === 'word_order'
+                ? 'Sắp xếp các từ sau thành câu hoàn chỉnh.'
+                : 'She ___ to school by bike every day.'
+          }
+          className={fieldClassName}
+        />
+      </div>
+      {manualType === 'multiple_choice' && (
+        <fieldset>
+          <legend className={labelClassName}>Phương án (ít nhất 2)</legend>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <input
+              type="text"
+              aria-label="Phương án A"
+              value={manualOptA}
+              onChange={(e) => setManualOptA(e.target.value)}
+              placeholder="A. go"
+              className={fieldClassName}
+            />
+            <input
+              type="text"
+              aria-label="Phương án B"
+              value={manualOptB}
+              onChange={(e) => setManualOptB(e.target.value)}
+              placeholder="B. goes"
+              className={fieldClassName}
+            />
+            <input
+              type="text"
+              aria-label="Phương án C"
+              value={manualOptC}
+              onChange={(e) => setManualOptC(e.target.value)}
+              placeholder="C. going"
+              className={fieldClassName}
+            />
+            <input
+              type="text"
+              aria-label="Phương án D"
+              value={manualOptD}
+              onChange={(e) => setManualOptD(e.target.value)}
+              placeholder="D. is go"
+              className={fieldClassName}
+            />
+          </div>
+        </fieldset>
+      )}
+
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div>
+          <label htmlFor="manual-correct" className={labelClassName}>Đáp án đúng</label>
+          <input
+            id="manual-correct"
+            type="text"
+            value={manualCorrect}
+            onChange={(e) => setManualCorrect(e.target.value)}
+            placeholder={
+              manualType === 'multiple_choice'
+                ? 'Nhập nội dung đáp án, ví dụ goes'
+                : manualType === 'fill_blank'
+                  ? 'calculator'
+                  : 'She goes to school every day'
+            }
+            className={fieldClassName}
+          />
+        </div>
+        <div>
+          <label htmlFor="manual-tts" className={labelClassName}>Câu đọc tiếng Anh (tùy chọn)</label>
+          <input
+            id="manual-tts"
+            type="text"
+            value={manualTts}
+            onChange={(e) => setManualTts(e.target.value)}
+            placeholder="She goes to school by bike every day."
+            className={fieldClassName}
+          />
+        </div>
+      </div>
+      <div>
+        <label htmlFor="manual-explanation" className={labelClassName}>
+          Giải thích bằng tiếng Việt (tùy chọn)
+        </label>
+        <input
+          id="manual-explanation"
+          type="text"
+          value={manualExplanation}
+          onChange={(e) => setManualExplanation(e.target.value)}
+          placeholder="Với chủ ngữ “she”, động từ “go” ở thì hiện tại đơn thêm “es”."
+          className={fieldClassName}
+        />
+      </div>
+
+      <div className="flex flex-wrap justify-end gap-2">
+        <button type="button" onClick={() => setAddingForStageId(null)} className={secondaryButton}>
+          Hủy
+        </button>
+        <button type="submit" disabled={isAddingManual} className={primaryButton}>
+          <Check className="h-4 w-4" />
+          {isAddingManual ? 'Đang lưu…' : 'Lưu câu hỏi'}
+        </button>
+      </div>
+    </form>
+  );
+
   return (
-    <div className="space-y-6">
-      {/* SECTION 1: PASTE FROM WORD / EXCEL */}
-      <section className="border-4 border-amber-400/80 bg-[#141c36]/95 p-5 shadow-[0_6px_0_0_#78350f] sm:p-6">
-        <div className="mb-4">
-          <h2 className="flex items-center gap-2 font-[family-name:var(--font-heading)] text-xl font-bold text-amber-200">
-            <Upload className="h-5 w-5 text-amber-300" />
-            <span>📥 Nạp Đề Có Sẵn Từ Word / Excel (Copy &amp; Paste)</span>
-          </h2>
-          <p className="mt-1 text-sm text-slate-300">
-            Sao chép trực tiếp bảng từ vựng từ <strong>Excel</strong> hoặc đề
-            trắc nghiệm từ <strong>Word</strong> rồi dán vào ô bên dưới — hệ
-            thống tự động tách câu hỏi và tạo thẻ chữ cái cho học sinh lớp 6!
-          </p>
-        </div>
-
-        {/* Visual Examples + 1-Click Sample Fill Buttons */}
-        <div className="mb-5 grid gap-3 lg:grid-cols-2">
-          <div className="border-2 border-indigo-400/40 bg-slate-950/85 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-[family-name:var(--font-heading)] text-xs font-bold text-emerald-300 uppercase">
-                📊 Cách 1: Copy 2 cột từ Excel (Từ TA [Tab] Nghĩa TV)
-              </span>
-              <button
-                type="button"
-                onClick={() => setRawText(SAMPLE_EXCEL_TSV)}
-                className="cursor-pointer border border-emerald-400/60 bg-emerald-500/20 px-2 py-0.5 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/30"
-              >
-                Dán mẫu Excel
-              </button>
-            </div>
-            <pre className="mt-2 overflow-x-auto font-mono text-xs leading-relaxed text-slate-300">
-              {`calculator\tmáy tính bỏ túi\ncompass\tcom-pa\nuniform\tđồng phục`}
-            </pre>
-          </div>
-
-          <div className="border-2 border-indigo-400/40 bg-slate-950/85 p-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-[family-name:var(--font-heading)] text-xs font-bold text-amber-300 uppercase">
-                📝 Cách 2: Copy câu trắc nghiệm từ Word
-              </span>
-              <button
-                type="button"
-                onClick={() => setRawText(SAMPLE_WORD_BLOCKS)}
-                className="cursor-pointer border border-amber-400/60 bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-200 hover:bg-amber-500/30"
-              >
-                Dán mẫu Word
-              </button>
-            </div>
-            <pre className="mt-2 overflow-x-auto font-mono text-xs leading-relaxed text-slate-300">
-              {`Câu 1: My brother ___ judo every Tuesday.\nA. plays   B. does   C. has   D. studies\nĐáp án: B`}
-            </pre>
-          </div>
-        </div>
-
-        <form onSubmit={handleImportSubmit} className="space-y-4">
-          {/* Target Mode Toggle */}
-          <div className="flex flex-wrap gap-2">
+    <div className="space-y-5">
+      <section className="rounded-xl border border-slate-800 bg-[#141b2b] p-5 sm:p-6">
+        <h2 className="font-sans text-lg font-semibold">Nạp câu hỏi từ Word hoặc Excel</h2>
+        <form onSubmit={handleImportSubmit} className="mt-5 space-y-4">
+          <div className="flex flex-wrap gap-2" role="group" aria-label="Nơi lưu câu hỏi">
             <button
               type="button"
+              aria-pressed={targetMode === 'existing'}
               onClick={() => setTargetMode('existing')}
-              className={`min-h-[40px] cursor-pointer border-2 px-3.5 py-1.5 font-[family-name:var(--font-heading)] text-xs font-bold transition ${
-                targetMode === 'existing'
-                  ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_3px_0_0_#92400e]'
-                  : 'border-indigo-400/50 bg-slate-950 text-slate-200 hover:border-amber-300'
-              }`}
+              className={targetMode === 'existing' ? primaryButton : secondaryButton}
             >
-              📂 Nạp thêm vào ải đang có
+              <BookOpen className="h-4 w-4" />
+              Ải có sẵn
             </button>
             <button
               type="button"
+              aria-pressed={targetMode === 'new'}
               onClick={() => setTargetMode('new')}
-              className={`min-h-[40px] cursor-pointer border-2 px-3.5 py-1.5 font-[family-name:var(--font-heading)] text-xs font-bold transition ${
-                targetMode === 'new'
-                  ? 'border-amber-300 bg-amber-400 text-slate-950 shadow-[0_3px_0_0_#92400e]'
-                  : 'border-indigo-400/50 bg-slate-950 text-slate-200 hover:border-amber-300'
-              }`}
+              className={targetMode === 'new' ? primaryButton : secondaryButton}
             >
-              ➕ Tạo thành Ải Quái Vật Mới
+              <Plus className="h-4 w-4" />
+              Tạo ải mới
             </button>
           </div>
 
           {targetMode === 'existing' ? (
             <div>
-              <label
-                htmlFor="import-target-stage"
-                className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-              >
-                Chọn ải đích cần bổ sung câu hỏi
-              </label>
+              <label htmlFor="import-target-stage" className={labelClassName}>Chọn ải</label>
               <select
                 id="import-target-stage"
                 value={selectedStageId}
                 onChange={(e) => setSelectedStageId(e.target.value)}
-                className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-amber-400 focus:outline-none"
+                className={fieldClassName}
               >
                 {regularStages.map((stage) => (
                   <option key={stage.id} value={stage.id}>
-                    {stage.title} — {stage.monsterName} ({stage.questions.length}{' '}
-                    câu)
+                    {stage.title} — {stage.monsterName} ({stage.questions.length} câu)
                   </option>
                 ))}
               </select>
             </div>
           ) : (
-            <div className="grid gap-4 sm:grid-cols-3">
+            <div className="grid gap-4 md:grid-cols-3">
               <div>
-                <label
-                  htmlFor="import-new-stage-title"
-                  className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-                >
-                  Tên Ải Mới
-                </label>
+                <label htmlFor="import-new-stage-title" className={labelClassName}>Tên ải mới</label>
                 <input
                   id="import-new-stage-title"
                   type="text"
                   value={newStageTitle}
                   onChange={(e) => setNewStageTitle(e.target.value)}
-                  placeholder="VD: Đề Ôn Tập Giữa Kỳ 1"
-                  className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-amber-400 focus:outline-none"
+                  placeholder="Ôn tập giữa kỳ 1"
+                  className={fieldClassName}
                 />
               </div>
-
               <div>
-                <label
-                  htmlFor="import-new-monster-name"
-                  className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-                >
-                  Tên Quái Vật
-                </label>
+                <label htmlFor="import-new-monster-name" className={labelClassName}>Tên quái vật</label>
                 <input
                   id="import-new-monster-name"
                   type="text"
                   value={newMonsterName}
                   onChange={(e) => setNewMonsterName(e.target.value)}
-                  placeholder="VD: Rồng Ngữ Pháp"
-                  className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-amber-400 focus:outline-none"
+                  placeholder="Rồng Ngữ Pháp"
+                  className={fieldClassName}
                 />
               </div>
-
               <div>
-                <label
-                  htmlFor="import-new-monster-sprite"
-                  className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-                >
-                  Hình Quái Vật
-                </label>
+                <label htmlFor="import-new-monster-sprite" className={labelClassName}>Hình quái vật</label>
                 <select
                   id="import-new-monster-sprite"
                   value={newMonsterSprite}
-                  onChange={(e) =>
-                    setNewMonsterSprite(e.target.value as MonsterSpriteId)
-                  }
-                  className="min-h-[44px] w-full border-2 border-indigo-400/60 bg-slate-950 px-3 py-2 text-sm font-semibold text-white focus:border-amber-400 focus:outline-none"
+                  onChange={(e) => setNewMonsterSprite(e.target.value as MonsterSpriteId)}
+                  className={fieldClassName}
                 >
                   {MONSTER_SPRITE_LIST.map((sp) => (
-                    <option key={sp.id} value={sp.id}>
-                      {sp.nameVi}
-                    </option>
+                    <option key={sp.id} value={sp.id}>{sp.nameVi}</option>
                   ))}
                 </select>
               </div>
@@ -514,73 +593,67 @@ export function QuestionBankImportTab({
           )}
 
           <div>
-            <label
-              htmlFor="import-raw-textarea"
-              className="mb-1.5 block font-[family-name:var(--font-heading)] text-xs font-bold tracking-wider text-amber-300 uppercase"
-            >
-              Dán nội dung từ Word / Excel tại đây
-            </label>
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="import-raw-textarea" className="text-sm font-medium text-slate-200">
+                Nội dung câu hỏi
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => setRawText(SAMPLE_EXCEL_TSV)}
+                  className={secondaryButton}
+                >
+                  <FileText className="h-4 w-4" />
+                  Dán mẫu Excel
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRawText(SAMPLE_WORD_BLOCKS)}
+                  className={secondaryButton}
+                >
+                  <FileText className="h-4 w-4" />
+                  Dán mẫu Word
+                </button>
+              </div>
+            </div>
             <textarea
               id="import-raw-textarea"
               rows={6}
               value={rawText}
               onChange={(e) => setRawText(e.target.value)}
-              placeholder="Dán danh sách từ vựng Excel (cách nhau bằng phím Tab) hoặc các câu trắc nghiệm Word (Câu 1: ... A. ... B. ... C. ... D. ... Đáp án: A)..."
-              className="w-full border-2 border-indigo-400/60 bg-slate-950 p-3 font-mono text-sm text-slate-100 placeholder:font-sans placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              placeholder="Dán hai cột từ và nghĩa từ Excel hoặc câu trắc nghiệm kèm đáp án từ Word."
+              className={`${fieldClassName} block resize-y leading-relaxed`}
             />
           </div>
-
           <div className="flex flex-wrap items-center justify-between gap-3">
-            {lastImportResult ? (
-              <span className="text-xs font-bold text-emerald-300">
-                ✅ Vừa nạp thành công {lastImportResult.importedCount} câu hỏi!
-              </span>
-            ) : (
-              <span className="text-xs text-slate-400">
-                Hỗ trợ tự động sinh cả Trắc nghiệm &amp; Ghép thẻ chữ cái từ 2
-                cột Excel.
-              </span>
-            )}
-
-            <button
-              type="submit"
-              disabled={isImporting}
-              className="inline-flex min-h-[46px] cursor-pointer items-center gap-2 border-2 border-emerald-300 bg-emerald-500 px-5 py-2 font-[family-name:var(--font-heading)] text-sm font-extrabold text-slate-950 shadow-[0_4px_0_0_#064e3b] transition hover:bg-emerald-400 active:translate-y-1 disabled:opacity-60"
-            >
+            <p role="status" className="flex items-center gap-2 text-sm text-slate-400">
+              {lastImportResult ? (
+                <>
+                  <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" />
+                  Đã nạp {lastImportResult.importedCount} câu hỏi.
+                </>
+              ) : (
+                'Dùng phím Tab để ngăn cách từ tiếng Anh và nghĩa tiếng Việt.'
+              )}
+            </p>
+            <button type="submit" disabled={isImporting} className={primaryButton}>
               <Upload className="h-4 w-4" />
-              <span>
-                {isImporting ? 'Đang phân tích & nạp đề...' : '📥 Nạp Câu Hỏi Vào Kho'}
-              </span>
+              {isImporting ? 'Đang nạp…' : 'Nạp câu hỏi'}
             </button>
           </div>
         </form>
       </section>
 
-      {/* SECTION 2: STAGE & QUESTION BANK MANAGER */}
-      <section className="border-4 border-[#92400e] bg-[#131b33]/95 p-5 shadow-[0_6px_0_0_#451a03] sm:p-6">
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          <div>
-            <h2 className="flex items-center gap-2 font-[family-name:var(--font-heading)] text-xl font-bold text-amber-200">
-              <BookOpen className="h-5 w-5 text-amber-300" />
-              <span>📚 Quản Lý Các Ải &amp; Ngân Hàng Câu Hỏi ({stages.length} ải)</span>
-            </h2>
-            <p className="mt-0.5 text-xs text-slate-300">
-              Bấm vào từng ải để xem chi tiết câu hỏi, thêm câu hỏi thủ công,
-              bật/tắt hiển thị trên bản đồ hoặc xóa ải tự tạo.
-            </p>
-          </div>
-        </div>
-
+      <section className="rounded-xl border border-slate-800 bg-[#141b2b] px-5 sm:px-6">
+        <h2 className="border-b border-slate-800 py-5 font-sans text-lg font-semibold">
+          Kho câu hỏi <span className="ml-2 text-sm font-normal text-slate-400">{stages.length} ải</span>
+        </h2>
         {isLoadingStages ? (
-          <div className="py-8 text-center font-[family-name:var(--font-heading)] text-base font-bold text-amber-200">
-            Đang tải danh sách các ải trong Vương Quốc...
-          </div>
+          <p role="status" className="py-6 text-sm text-slate-400">Đang tải danh sách ải…</p>
         ) : stages.length === 0 ? (
-          <div className="py-8 text-center text-sm text-slate-300">
-            Chưa có ải nào trong cơ sở dữ liệu.
-          </div>
+          <p className="py-6 text-sm text-slate-400">Chưa có ải nào.</p>
         ) : (
-          <div className="space-y-3.5">
+          <div className="divide-y divide-slate-800">
             {stages.map((stage) => {
               const isExpanded = expandedStageId === stage.id;
               const isBusy = busyStageId === stage.id;
@@ -591,124 +664,80 @@ export function QuestionBankImportTab({
                 getMonsterSpriteUrl(stage.monsterSprite);
 
               return (
-                <div
-                  key={stage.id}
-                  className="border-2 border-indigo-800/90 bg-slate-950/75"
-                >
-                  {/* Stage Header Row */}
-                  <div className="flex flex-col gap-3 p-4 lg:flex-row lg:items-center lg:justify-between">
-                    <div className="flex items-center gap-3.5">
-                      <div className="h-14 w-14 shrink-0 border-2 border-amber-400/70 bg-[#0b1022] p-1">
-                        <img
-                          src={spriteUrl}
-                          alt={stage.monsterName}
-                          className="h-full w-full object-contain [image-rendering:pixelated]"
-                        />
-                      </div>
-
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="font-[family-name:var(--font-heading)] text-base font-bold text-white sm:text-lg">
-                            {stage.title}
-                          </span>
-                          {stage.isRoyalArena ? (
-                            <span className="border border-amber-300 bg-amber-500/20 px-2 py-0.5 text-[11px] font-bold text-amber-200">
-                              👑 Đấu Trường Tổng Hợp (Trộn câu tự động)
-                            </span>
-                          ) : isCoreSeeded ? (
-                            <span className="border border-indigo-400/60 bg-indigo-500/20 px-2 py-0.5 text-[11px] font-bold text-indigo-200">
-                              📘 Ải SGK Mặc Định
-                            </span>
-                          ) : (
-                            <span className="border border-purple-400/60 bg-purple-500/20 px-2 py-0.5 text-[11px] font-bold text-purple-200">
-                              ✨ Ải Giáo Viên Tạo
-                            </span>
-                          )}
-                          <span
-                            className={`border px-2 py-0.5 text-[11px] font-bold ${
-                              stage.isPublished
-                                ? 'border-emerald-400/70 bg-emerald-500/20 text-emerald-200'
-                                : 'border-slate-500 bg-slate-800 text-slate-300'
-                            }`}
-                          >
-                            {stage.isPublished ? '🟢 Đang mở' : '⚪ Đang ẩn'}
+                <article key={stage.id} className="py-5">
+                  <div className="flex flex-wrap items-center justify-between gap-4">
+                    <div className="flex min-w-0 items-center gap-3">
+                      <img
+                        src={spriteUrl}
+                        alt={stage.monsterName}
+                        className="h-12 w-12 shrink-0 object-contain [image-rendering:pixelated]"
+                      />
+                      <div className="min-w-0 break-words">
+                        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                          <h3 className="min-w-0 font-sans text-base font-semibold">{stage.title}</h3>
+                          <span className={`inline-flex items-center gap-1.5 text-xs ${
+                            stage.isPublished ? 'text-emerald-300' : 'text-slate-400'
+                          }`}>
+                            <span className="h-1.5 w-1.5 rounded-full bg-current" />
+                            {stage.isPublished ? 'Đang mở' : 'Đang ẩn'}
                           </span>
                         </div>
-
-                        <p className="mt-0.5 text-xs text-slate-300">
-                          👾 Quái vật:{' '}
-                          <strong className="text-amber-200">
-                            {stage.monsterName}
-                          </strong>{' '}
-                          •{' '}
+                        <p className="mt-1 text-sm text-slate-400">
+                          {stage.monsterName} ·{' '}
                           {stage.isRoyalArena
-                            ? 'Rút ngẫu nhiên 12 câu từ các ải đang mở'
-                            : `${stage.questions.length} câu hỏi trong ải`}
+                            ? 'Đấu trường tổng hợp · 12 câu ngẫu nhiên từ các ải đang mở'
+                            : `${isCoreSeeded ? 'Ải mặc định' : 'Ải tự tạo'} · ${stage.questions.length} câu`}
                         </p>
                       </div>
                     </div>
 
-                    {/* Stage Actions */}
                     <div className="flex flex-wrap items-center gap-2">
                       <button
                         type="button"
                         disabled={isBusy}
                         onClick={() => void handleTogglePublish(stage)}
-                        className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 border-2 border-indigo-400/60 bg-indigo-950 px-3 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-indigo-100 hover:border-amber-300 disabled:opacity-50"
+                        className={secondaryButton}
                       >
                         {stage.isPublished ? (
-                          <>
-                            <EyeOff className="h-3.5 w-3.5" />
-                            <span>Tạm ẩn ải</span>
-                          </>
+                          <EyeOff className="h-4 w-4" />
                         ) : (
-                          <>
-                            <Eye className="h-3.5 w-3.5" />
-                            <span>Mở ải cho HS</span>
-                          </>
+                          <Eye className="h-4 w-4" />
                         )}
+                        {stage.isPublished ? 'Ẩn ải' : 'Mở ải'}
                       </button>
 
                       {!stage.isRoyalArena && (
                         <button
                           type="button"
-                          onClick={() =>
-                            setExpandedStageId(isExpanded ? null : stage.id)
-                          }
-                          className="inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 border-2 border-amber-400/70 bg-slate-900 px-3 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-amber-200 hover:bg-slate-800"
+                          aria-expanded={isExpanded}
+                          onClick={() => setExpandedStageId(isExpanded ? null : stage.id)}
+                          className={secondaryButton}
                         >
                           {isExpanded ? (
-                            <>
-                              <ChevronUp className="h-3.5 w-3.5" />
-                              <span>Thu gọn</span>
-                            </>
+                            <ChevronUp className="h-4 w-4" />
                           ) : (
-                            <>
-                              <ChevronDown className="h-3.5 w-3.5" />
-                              <span>Xem câu hỏi ({stage.questions.length})</span>
-                            </>
+                            <ChevronDown className="h-4 w-4" />
                           )}
+                          {isExpanded ? 'Thu gọn' : 'Xem câu hỏi'}
                         </button>
                       )}
 
                       {!stage.isRoyalArena &&
                         (confirmDeleteStageId === stage.id ? (
-                          <div className="inline-flex items-center gap-1.5 border-2 border-rose-400 bg-rose-950/90 px-2.5 py-1">
-                            <span className="text-xs font-bold text-rose-200">
-                              Xóa ải này?
-                            </span>
+                          <div className="flex flex-wrap items-center gap-2 text-sm">
+                            <span className="text-rose-300">Xóa ải này?</span>
                             <button
                               type="button"
                               disabled={isBusy}
                               onClick={() => void handleDeleteStage(stage)}
-                              className="cursor-pointer bg-rose-500 px-2 py-0.5 text-xs font-extrabold text-white hover:bg-rose-400"
+                              className={deleteButton}
                             >
-                              Xóa
+                              Xác nhận xóa
                             </button>
                             <button
                               type="button"
                               onClick={() => setConfirmDeleteStageId(null)}
-                              className="cursor-pointer bg-slate-700 px-2 py-0.5 text-xs font-bold text-slate-200 hover:bg-slate-600"
+                              className={secondaryButton}
                             >
                               Hủy
                             </button>
@@ -718,294 +747,90 @@ export function QuestionBankImportTab({
                             type="button"
                             disabled={isBusy}
                             onClick={() => setConfirmDeleteStageId(stage.id)}
-                            title="Xóa ải này"
-                            className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 border-2 border-rose-400/60 bg-rose-950/50 px-2.5 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-rose-200 hover:border-rose-300 disabled:opacity-50"
+                            className={deleteButton}
                           >
-                            <Trash2 className="h-3.5 w-3.5" />
-                            <span>Xóa ải</span>
+                            <Trash2 className="h-4 w-4" />
+                            Xóa ải
                           </button>
                         ))}
                     </div>
                   </div>
 
-                  {/* Expanded Stage Question List & Manual Add Question Form */}
                   {isExpanded && !stage.isRoyalArena && (
-                    <div className="border-t-2 border-indigo-900/80 bg-[#0d1326] p-4">
-                      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                        <span className="font-[family-name:var(--font-heading)] text-sm font-bold text-amber-300">
-                          Danh sách {stage.questions.length} câu hỏi trong ải
-                        </span>
-
+                    <div className="mt-5 border-t border-slate-800 pt-4">
+                      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+                        <h4 className="font-sans text-sm font-semibold">
+                          {stage.questions.length} câu hỏi
+                        </h4>
                         <button
                           type="button"
-                          onClick={() =>
-                            setAddingForStageId(isAddingHere ? null : stage.id)
-                          }
-                          className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 border-2 border-emerald-400/80 bg-emerald-600/90 px-3 py-1 font-[family-name:var(--font-heading)] text-xs font-bold text-white hover:bg-emerald-500"
+                          aria-expanded={isAddingHere}
+                          onClick={() => setAddingForStageId(isAddingHere ? null : stage.id)}
+                          className={isAddingHere ? secondaryButton : primaryButton}
                         >
-                          <Plus className="h-3.5 w-3.5" />
-                          <span>
-                            {isAddingHere
-                              ? 'Đóng biểu mẫu thêm câu'
-                              : 'Thêm câu hỏi thủ công'}
-                          </span>
+                          {isAddingHere ? <X className="h-4 w-4" /> : <Plus className="h-4 w-4" />}
+                          {isAddingHere ? 'Đóng biểu mẫu' : 'Thêm câu hỏi'}
                         </button>
                       </div>
 
-                      {/* Manual Add Question Sub-form */}
-                      {isAddingHere && (
-                        <form
-                          onSubmit={(e) =>
-                            void handleAddManualQuestion(e, stage.id)
-                          }
-                          className="mb-4 space-y-3 border-2 border-emerald-400/60 bg-slate-950 p-4"
-                        >
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div>
-                              <label className="mb-1 block text-xs font-bold text-amber-300 uppercase">
-                                Dạng câu hỏi
-                              </label>
-                              <select
-                                value={manualType}
-                                onChange={(e) =>
-                                  setManualType(e.target.value as QuestionType)
-                                }
-                                className="min-h-[40px] w-full border border-indigo-400/60 bg-slate-900 px-3 py-1.5 text-sm text-white"
-                              >
-                                <option value="multiple_choice">
-                                  Trắc nghiệm 4 đáp án (A/B/C/D)
-                                </option>
-                                <option value="fill_blank">
-                                  Ghép thẻ chữ cái (Từ vựng Tiếng Anh)
-                                </option>
-                                <option value="word_order">
-                                  Sắp xếp từ xáo trộn thành câu
-                                </option>
-                              </select>
-                            </div>
-
-                            <div>
-                              <label className="mb-1 block text-xs font-bold text-amber-300 uppercase">
-                                Điểm thưởng câu hỏi
-                              </label>
-                              <input
-                                type="number"
-                                min={50}
-                                max={500}
-                                step={10}
-                                value={manualPoints}
-                                onChange={(e) =>
-                                  setManualPoints(Number(e.target.value) || 100)
-                                }
-                                className="min-h-[40px] w-full border border-indigo-400/60 bg-slate-900 px-3 py-1.5 text-sm text-white"
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-xs font-bold text-amber-300 uppercase">
-                              Nội dung câu hỏi / Đề bài
-                            </label>
-                            <input
-                              type="text"
-                              value={manualPrompt}
-                              onChange={(e) => setManualPrompt(e.target.value)}
-                              placeholder={
-                                manualType === 'fill_blank'
-                                  ? 'VD: Nghĩa tiếng Anh của "máy tính bỏ túi" là gì?'
-                                  : manualType === 'word_order'
-                                    ? 'VD: Sắp xếp các từ sau thành câu hoàn chỉnh:'
-                                    : 'VD: She ___ to school by bike every day.'
-                              }
-                              className="min-h-[40px] w-full border border-indigo-400/60 bg-slate-900 px-3 py-1.5 text-sm text-white"
-                            />
-                          </div>
-
-                          {manualType === 'multiple_choice' && (
-                            <div className="grid gap-2 sm:grid-cols-2">
-                              <input
-                                type="text"
-                                value={manualOptA}
-                                onChange={(e) => setManualOptA(e.target.value)}
-                                placeholder="Phương án A (VD: go)"
-                                className="min-h-[38px] border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-white"
-                              />
-                              <input
-                                type="text"
-                                value={manualOptB}
-                                onChange={(e) => setManualOptB(e.target.value)}
-                                placeholder="Phương án B (VD: goes)"
-                                className="min-h-[38px] border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-white"
-                              />
-                              <input
-                                type="text"
-                                value={manualOptC}
-                                onChange={(e) => setManualOptC(e.target.value)}
-                                placeholder="Phương án C (VD: going)"
-                                className="min-h-[38px] border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-white"
-                              />
-                              <input
-                                type="text"
-                                value={manualOptD}
-                                onChange={(e) => setManualOptD(e.target.value)}
-                                placeholder="Phương án D (VD: is go)"
-                                className="min-h-[38px] border border-slate-700 bg-slate-900 px-3 py-1 text-sm text-white"
-                              />
-                            </div>
-                          )}
-
-                          <div className="grid gap-3 sm:grid-cols-2">
-                            <div>
-                              <label className="mb-1 block text-xs font-bold text-emerald-300 uppercase">
-                                Đáp án đúng chính xác
-                              </label>
-                              <input
-                                type="text"
-                                value={manualCorrect}
-                                onChange={(e) =>
-                                  setManualCorrect(e.target.value)
-                                }
-                                placeholder={
-                                  manualType === 'multiple_choice'
-                                    ? 'Nhập đúng nội dung phương án đúng (VD: goes)'
-                                    : manualType === 'fill_blank'
-                                      ? 'VD: calculator'
-                                      : 'VD: She goes to school every day'
-                                }
-                                className="min-h-[40px] w-full border border-emerald-400/60 bg-slate-900 px-3 py-1.5 text-sm text-white"
-                              />
-                            </div>
-
-                            <div>
-                              <label className="mb-1 block text-xs font-bold text-slate-300 uppercase">
-                                Câu Tiếng Anh đọc loa TTS (Tùy chọn)
-                              </label>
-                              <input
-                                type="text"
-                                value={manualTts}
-                                onChange={(e) => setManualTts(e.target.value)}
-                                placeholder="VD: She goes to school by bike every day."
-                                className="min-h-[40px] w-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-white"
-                              />
-                            </div>
-                          </div>
-
-                          <div>
-                            <label className="mb-1 block text-xs font-bold text-amber-300 uppercase">
-                              Lời giải thích Tiếng Việt (NPC Cô Giáo hướng dẫn khi HS sai)
-                            </label>
-                            <input
-                              type="text"
-                              value={manualExplanation}
-                              onChange={(e) =>
-                                setManualExplanation(e.target.value)
-                              }
-                              placeholder="VD: Chủ ngữ She ngôi thứ 3 số ít + every day (Hiện tại đơn) nên go thêm -es thành goes."
-                              className="min-h-[40px] w-full border border-indigo-400/60 bg-slate-900 px-3 py-1.5 text-sm text-white"
-                            />
-                          </div>
-
-                          <div className="flex justify-end gap-2">
-                            <button
-                              type="button"
-                              onClick={() => setAddingForStageId(null)}
-                              className="min-h-[38px] cursor-pointer border border-slate-600 bg-slate-800 px-3 py-1 text-xs font-bold text-slate-200"
-                            >
-                              Hủy
-                            </button>
-                            <button
-                              type="submit"
-                              disabled={isAddingManual}
-                              className="min-h-[38px] cursor-pointer border-2 border-emerald-300 bg-emerald-500 px-4 py-1 font-[family-name:var(--font-heading)] text-xs font-extrabold text-slate-950 disabled:opacity-50"
-                            >
-                              {isAddingManual
-                                ? 'Đang lưu...'
-                                : '💾 Lưu câu hỏi vào ải'}
-                            </button>
-                          </div>
-                        </form>
-                      )}
+                      {isAddingHere && renderQuestionForm(stage)}
 
                       {stage.questions.length === 0 ? (
-                        <div className="py-4 text-center text-xs text-slate-400">
-                          Ải này hiện chưa có câu hỏi nào. Hãy bấm &ldquo;Thêm câu
-                          hỏi thủ công&rdquo; hoặc nạp đề từ phía trên.
-                        </div>
+                        <p className="py-4 text-center text-sm text-slate-400">Ải này chưa có câu hỏi.</p>
                       ) : (
-                        <div className="space-y-2.5">
+                        <ol className="divide-y divide-slate-800">
                           {stage.questions.map((q, idx) => (
-                            <div
-                              key={q.id}
-                              className="flex flex-col gap-2 border border-indigo-900/90 bg-slate-950/90 p-3 sm:flex-row sm:items-start sm:justify-between"
-                            >
-                              <div className="min-w-0 flex-1">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="font-[family-name:var(--font-heading)] text-xs font-bold text-amber-300">
-                                    #{idx + 1}
-                                  </span>
-                                  <span
-                                    className={`border px-2 py-0.5 text-[11px] font-bold ${getQuestionTypeBadgeStyle(
-                                      q.questionType,
-                                    )}`}
-                                  >
-                                    {getQuestionTypeLabelVi(q.questionType)}
-                                  </span>
-                                  <span className="text-[11px] text-slate-400">
-                                    {q.points} điểm
-                                  </span>
-                                </div>
-
-                                <p className="mt-1 text-sm font-semibold text-white">
-                                  {q.prompt}
-                                </p>
-
-                                {q.options && q.options.length > 0 && (
-                                  <div className="mt-1.5 flex flex-wrap gap-1.5 text-xs text-slate-300">
-                                    {q.options.map((opt, oIdx) => (
-                                      <span
-                                        key={oIdx}
-                                        className="border border-slate-800 bg-slate-900 px-2 py-0.5"
-                                      >
-                                        <strong>
-                                          {String.fromCharCode(65 + oIdx)}.
-                                        </strong>{' '}
-                                        {opt}
-                                      </span>
-                                    ))}
-                                  </div>
-                                )}
-
-                                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5 text-xs">
-                                  <span className="font-bold text-emerald-300">
-                                    ✅ Đáp án: {q.correctAnswer}
-                                  </span>
-                                  <span className="text-slate-400">
-                                    💡 {q.explanationVi}
-                                  </span>
-                                </div>
-                              </div>
-
+                            <li key={q.id} className="flex flex-wrap items-start gap-3 py-4 sm:flex-nowrap">
+                              <QuestionDetails question={q} index={idx} />
                               <button
                                 type="button"
                                 disabled={busyQuestionId === q.id}
                                 onClick={() => void handleDeleteQuestion(q.id)}
-                                className="inline-flex min-h-[34px] shrink-0 cursor-pointer items-center gap-1 border border-rose-500/50 bg-rose-950/50 px-2.5 py-1 text-xs font-bold text-rose-200 hover:border-rose-400 disabled:opacity-50"
+                                aria-label={`Xóa câu hỏi ${idx + 1}`}
+                                className={`${deleteButton} shrink-0`}
                               >
-                                <Trash2 className="h-3.5 w-3.5" />
-                                <span>Xóa</span>
+                                <Trash2 className="h-4 w-4" />
+                                Xóa
                               </button>
-                            </div>
+                            </li>
                           ))}
-                        </div>
+                        </ol>
                       )}
                     </div>
                   )}
-                </div>
+                </article>
               );
             })}
           </div>
         )}
       </section>
+    </div>
+  );
+}
+
+export function QuestionDetails({ question, index }: { question: QuestionItem; index: number }) {
+  return (
+    <div className="min-w-0 flex-1 space-y-2 text-sm break-words">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-slate-400 tabular-nums">
+        <span>Câu {index + 1}</span>
+        <span className={`rounded-full border px-2 py-0.5 ${getQuestionTypeBadgeStyle(question.questionType)}`}>
+          {getQuestionTypeLabelVi(question.questionType)}
+        </span>
+        <span>{question.points} điểm</span>
+      </div>
+      <p className="font-semibold text-slate-100">{question.prompt}</p>
+      {question.options && question.options.length > 0 && (
+        <ul className="flex flex-wrap gap-x-6 gap-y-1 text-slate-300">
+          {question.options.map((option, optionIndex) => (
+            <li key={optionIndex} className="min-w-0">
+              <span className="text-slate-400">{String.fromCharCode(65 + optionIndex)}.</span>{' '}
+              {option}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="font-medium text-emerald-300">Đáp án: {question.correctAnswer}</p>
+      <p className="text-slate-400">{question.explanationVi}</p>
     </div>
   );
 }

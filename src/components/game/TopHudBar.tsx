@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { ArrowLeft, HelpCircle, Volume2, VolumeX } from 'lucide-react';
 import {
   DEFAULT_SESSION_NAME,
   KINGDOM_TITLE,
@@ -14,7 +15,6 @@ import {
   toggleSoundMuted,
 } from '@/lib/sound-8bit';
 import type { PlayerProfile } from '@/types/kingdom';
-import { RoyalRankBadge } from '@/components/pixel/PixelFrame';
 
 interface TopHudBarProps {
   sessionName?: string;
@@ -51,10 +51,10 @@ export function TopHudBar({
   };
 
   return (
-    <header className="sticky top-0 z-40 border-b-3 border-amber-400/50 bg-[#0b1021]/95 shadow-[0_6px_20px_rgba(0,0,0,0.55)] backdrop-blur-md">
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-2.5 px-3 py-2.5 sm:px-5">
-        {/* Left: Kingdom Crest & Classroom Session Pill */}
-        <div className="flex flex-wrap items-center gap-2.5">
+    <header className="sticky top-0 z-40 h-12 border-b border-slate-800 bg-[#0d121d]/95 backdrop-blur-sm">
+      <div className="mx-auto flex h-12 max-w-6xl items-center justify-between gap-3 px-3 sm:px-5">
+        {/* Left: Back to village or clean Kingdom title */}
+        <div className="flex min-w-0 items-center gap-2.5">
           {inBattle && onReturnMap ? (
             <button
               type="button"
@@ -62,122 +62,103 @@ export function TopHudBar({
                 playClick();
                 onReturnMap();
               }}
-              className="inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-lg border-2 border-amber-400/70 bg-amber-500/15 px-3 py-1.5 text-left transition hover:bg-amber-500/25"
-              title="Quay về Bản Đồ Vương Quốc"
+              className="inline-flex cursor-pointer items-center gap-1.5 text-sm font-medium text-slate-300 transition-colors hover:text-white"
             >
-              <span className="text-xl" aria-hidden="true">
-                🏰
-              </span>
-              <span className="font-heading text-base font-extrabold tracking-wide text-amber-200 sm:text-lg">
-                {KINGDOM_TITLE}
-              </span>
+              <ArrowLeft className="h-4 w-4 shrink-0" strokeWidth={2} />
+              <span>Về làng</span>
             </button>
           ) : (
-            <div className="inline-flex min-h-[44px] items-center gap-2 rounded-lg border-2 border-amber-400/60 bg-[#141c36] px-3 py-1.5">
-              <span className="text-xl" aria-hidden="true">
-                🏰
-              </span>
-              <span className="font-heading text-base font-extrabold tracking-wide text-amber-200 sm:text-lg">
+            <div className="flex min-w-0 items-center gap-2">
+              <span className="truncate text-sm font-semibold text-slate-100">
                 {KINGDOM_TITLE}
+              </span>
+              <span
+                className="hidden h-1 w-1 shrink-0 rounded-full bg-slate-600 md:inline-block"
+                aria-hidden="true"
+              />
+              <span className="hidden truncate text-xs text-slate-400 md:inline">
+                {sessionName}
               </span>
             </div>
           )}
-
-          <span className="inline-flex min-h-[36px] items-center gap-1.5 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-3 py-1 text-xs font-bold text-emerald-200 sm:text-sm">
-            <span className="h-2 w-2 animate-pulse rounded-full bg-emerald-400" />
-            <span>{sessionName}</span>
-          </span>
         </div>
 
-        {/* Center/Right: Active Student Knight Profile */}
-        {player && (
-          <div className="flex flex-wrap items-center gap-2 rounded-xl border-2 border-indigo-400/50 bg-[#151d38] px-3 py-1.5">
-            <img
-              src={player.avatarUrl || getAvatarSpriteUrl(player.avatarId)}
-              alt={player.displayName}
-              className="pixel-art h-10 w-10 rounded-lg border-2 border-amber-300/80 bg-[#0d1226] object-contain p-0.5"
-            />
-            <div className="flex flex-col">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="max-w-[140px] truncate text-sm font-extrabold text-white sm:max-w-[200px] sm:text-base">
-                  {player.displayName}
-                </span>
-                <RoyalRankBadge
-                  rank={player.rank}
-                  position={player.position}
-                  size="sm"
-                />
-              </div>
-              <div className="flex items-center gap-3 font-heading text-xs font-bold text-amber-300 sm:text-sm">
-                <span>⭐ {player.totalScore.toLocaleString('vi-VN')} điểm</span>
-                <span className="text-slate-400">•</span>
-                <span className="text-sky-300">
-                  🗺️ {player.stagesCleared} ải đã qua
-                </span>
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* Right: Utility & Navigation Controls (all >= 44x44px touch targets) */}
+        {/* Right: Quiet single-line player info & utility links */}
         <nav
-          aria-label="Điều hướng Vương Quốc"
-          className="flex flex-wrap items-center gap-1.5 sm:gap-2"
+          aria-label="Điều hướng"
+          className="flex shrink-0 items-center gap-2.5 text-sm text-slate-300 sm:gap-4"
         >
-          <button
-            type="button"
-            onClick={handleSoundToggle}
-            aria-label={muted ? 'Bật âm thanh 8-bit' : 'Tắt âm thanh 8-bit'}
-            title={muted ? 'Đang tắt tiếng — Bấm để bật' : 'Đang bật âm thanh 8-bit'}
-            className="pixel-arcade-btn inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg border-2 border-slate-500 bg-slate-800 px-2.5 text-lg text-slate-100 hover:border-amber-300"
-          >
-            {muted ? '🔇' : '🔊'}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              onOpenRules();
-            }}
-            className="pixel-arcade-btn inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border-2 border-sky-400/70 bg-sky-900/60 px-3 py-1.5 text-sm font-bold text-sky-100 hover:bg-sky-800/75"
-          >
-            <span aria-hidden="true">❓</span>
-            <span>Luật chơi</span>
-          </button>
+          {player && (
+            <div className="flex items-center gap-2 border-r border-slate-800 pr-2.5 sm:pr-4">
+              <img
+                src={player.avatarUrl || getAvatarSpriteUrl(player.avatarId)}
+                alt={player.displayName}
+                className="pixel-art h-6 w-6 shrink-0 object-contain"
+              />
+              <span className="max-w-[92px] truncate text-xs font-medium text-slate-100 sm:max-w-[140px] sm:text-sm">
+                {player.displayName}
+              </span>
+              <span className="text-xs font-semibold text-amber-400 tabular-nums">
+                {player.totalScore.toLocaleString('vi-VN')} đ
+              </span>
+              <button
+                type="button"
+                onClick={() => {
+                  playClick();
+                  onSwitchKnight();
+                }}
+                className="cursor-pointer text-xs text-slate-400 transition-colors hover:text-white"
+                title="Đổi nhân vật"
+              >
+                Đổi
+              </button>
+            </div>
+          )}
 
           <Link
             href="/leaderboard"
             onClick={() => playClick()}
-            className="pixel-arcade-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border-2 border-amber-300 bg-gradient-to-b from-amber-400 to-amber-600 px-3 py-1.5 text-sm font-extrabold text-slate-950"
+            className="whitespace-nowrap text-xs font-medium text-slate-300 transition-colors hover:text-white sm:text-sm"
           >
-            <span aria-hidden="true">🏆</span>
-            <span>Bảng Phong Thần</span>
+            Bảng xếp hạng
           </Link>
 
           <Link
             href="/teacher"
             onClick={() => playClick()}
-            className="pixel-arcade-btn inline-flex min-h-[44px] items-center gap-1.5 rounded-lg border-2 border-purple-400/75 bg-purple-900/60 px-3 py-1.5 text-sm font-bold text-purple-100 hover:bg-purple-800/75"
+            className="whitespace-nowrap text-xs font-medium text-slate-300 transition-colors hover:text-white sm:text-sm"
           >
-            <span aria-hidden="true">👩‍🏫</span>
-            <span>Giáo Viên</span>
+            Giáo viên
           </Link>
 
-          {player && (
+          <div className="flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => {
                 playClick();
-                onSwitchKnight();
+                onOpenRules();
               }}
-              className="pixel-arcade-btn inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 rounded-lg border-2 border-rose-400/60 bg-rose-950/70 px-3 py-1.5 text-sm font-bold text-rose-200 hover:bg-rose-900/80"
-              title="Đổi tên hoặc chọn hiệp sĩ khác"
+              aria-label="Luật chơi"
+              title="Luật chơi"
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-white"
             >
-              <span aria-hidden="true">🛡️</span>
-              <span>Đổi hiệp sĩ</span>
+              <HelpCircle className="h-[17px] w-[17px]" strokeWidth={2} />
             </button>
-          )}
+
+            <button
+              type="button"
+              onClick={handleSoundToggle}
+              aria-label={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+              title={muted ? 'Bật âm thanh' : 'Tắt âm thanh'}
+              className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-md text-slate-400 transition-colors hover:bg-slate-800/70 hover:text-white"
+            >
+              {muted ? (
+                <VolumeX className="h-[17px] w-[17px]" strokeWidth={2} />
+              ) : (
+                <Volume2 className="h-[17px] w-[17px]" strokeWidth={2} />
+              )}
+            </button>
+          </div>
         </nav>
       </div>
     </header>

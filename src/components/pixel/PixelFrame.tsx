@@ -1,6 +1,7 @@
 'use client';
 
 import React from 'react';
+import { Award, Crown, Heart, Shield, Star, Swords } from 'lucide-react';
 import { playClick } from '@/lib/sound-8bit';
 import type { RoyalRankInfo } from '@/types/kingdom';
 
@@ -13,58 +14,28 @@ interface PixelFrameProps extends React.HTMLAttributes<HTMLDivElement> {
 }
 
 const FRAME_CLASSES: Record<PixelFrameVariant, string> = {
-  royal: 'pixel-frame-royal',
-  wood: 'pixel-frame-wood',
-  gold: 'pixel-frame-gold',
-  emerald: 'pixel-frame-emerald',
-  crimson: 'pixel-frame-crimson',
-};
-
-const CORNER_COLORS: Record<PixelFrameVariant, string> = {
-  royal: 'bg-indigo-300',
-  wood: 'bg-amber-300',
-  gold: 'bg-yellow-200',
-  emerald: 'bg-emerald-300',
-  crimson: 'bg-rose-300',
+  royal: 'border-slate-700/80 bg-[#151c2c]',
+  wood: 'border-slate-700/80 bg-[#151c2c]',
+  gold: 'border-amber-500/40 bg-[#151c2c]',
+  emerald: 'border-emerald-500/35 bg-[#151c2c]',
+  crimson: 'border-rose-500/35 bg-[#151c2c]',
 };
 
 export function PixelFrame({
   variant = 'royal',
   glowBoss = false,
-  withCorners = true,
+  withCorners: _withCorners = false,
   className = '',
   children,
   ...rest
 }: PixelFrameProps) {
-  const cornerColor = CORNER_COLORS[variant];
-
   return (
     <div
-      className={`relative rounded-xl ${FRAME_CLASSES[variant]} ${
-        glowBoss ? 'animate-boss-glow' : ''
+      className={`relative rounded-xl border ${FRAME_CLASSES[variant]} ${
+        glowBoss ? 'border-amber-500/50' : ''
       } ${className}`}
       {...rest}
     >
-      {withCorners && (
-        <>
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute top-1.5 left-1.5 h-1.5 w-1.5 ${cornerColor} opacity-75`}
-          />
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute top-1.5 right-1.5 h-1.5 w-1.5 ${cornerColor} opacity-75`}
-          />
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute bottom-1.5 left-1.5 h-1.5 w-1.5 ${cornerColor} opacity-75`}
-          />
-          <span
-            aria-hidden="true"
-            className={`pointer-events-none absolute right-1.5 bottom-1.5 h-1.5 w-1.5 ${cornerColor} opacity-75`}
-          />
-        </>
-      )}
       {children}
     </div>
   );
@@ -88,25 +59,23 @@ interface PixelButtonProps
 }
 
 const BUTTON_VARIANTS: Record<PixelButtonVariant, string> = {
+  gold: 'bg-amber-500 text-slate-950 hover:bg-amber-400 border border-amber-500',
   emerald:
-    'border-2 border-emerald-300 bg-gradient-to-b from-emerald-500 to-emerald-700 text-white hover:from-emerald-400 hover:to-emerald-600',
-  gold:
-    'border-2 border-yellow-200 bg-gradient-to-b from-amber-400 to-amber-600 text-slate-950 hover:from-amber-300 hover:to-amber-500',
+    'bg-emerald-600 text-white hover:bg-emerald-500 border border-emerald-500/80',
   royal:
-    'border-2 border-indigo-300 bg-gradient-to-b from-indigo-600 to-indigo-800 text-white hover:from-indigo-500 hover:to-indigo-700',
-  wood:
-    'border-2 border-amber-400 bg-gradient-to-b from-[#6b4423] to-[#472b15] text-amber-100 hover:from-[#7d502a] hover:to-[#56351a]',
+    'border border-slate-700 bg-slate-800/80 text-slate-100 hover:border-slate-600 hover:bg-slate-700/80',
+  wood: 'border border-slate-700 bg-slate-800/80 text-slate-100 hover:border-slate-600 hover:bg-slate-700/80',
   crimson:
-    'border-2 border-rose-300 bg-gradient-to-b from-rose-600 to-rose-800 text-white hover:from-rose-500 hover:to-rose-700',
+    'border border-rose-500/40 bg-rose-950/60 text-rose-200 hover:bg-rose-900/60',
   slate:
-    'border-2 border-slate-500 bg-gradient-to-b from-slate-700 to-slate-800 text-slate-100 hover:from-slate-600 hover:to-slate-700',
+    'border border-slate-700 bg-slate-800/70 text-slate-200 hover:border-slate-600 hover:bg-slate-800',
 };
 
 const BUTTON_SIZES: Record<PixelButtonSize, string> = {
-  sm: 'min-h-[44px] px-3.5 py-2 text-sm font-bold',
-  md: 'min-h-[46px] px-4 py-2.5 text-base font-bold',
-  lg: 'min-h-[52px] px-6 py-3 text-lg font-extrabold',
-  xl: 'min-h-[60px] px-8 py-4 text-xl font-extrabold tracking-wide',
+  sm: 'h-9 px-3 text-xs font-semibold',
+  md: 'h-10 px-4 text-sm font-semibold',
+  lg: 'h-11 px-5 text-sm font-bold',
+  xl: 'h-12 px-6 text-base font-bold',
 };
 
 export function PixelButton({
@@ -133,7 +102,7 @@ export function PixelButton({
       type={type}
       disabled={disabled}
       onClick={handleClick}
-      className={`pixel-arcade-btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg select-none focus-visible:ring-2 focus-visible:ring-amber-300 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
+      className={`pixel-arcade-btn inline-flex cursor-pointer items-center justify-center gap-2 rounded-lg select-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:outline-none disabled:cursor-not-allowed disabled:opacity-50 ${BUTTON_VARIANTS[variant]} ${BUTTON_SIZES[size]} ${className}`}
       {...rest}
     >
       {children}
@@ -147,29 +116,46 @@ interface RoyalRankBadgeProps {
   size?: 'sm' | 'md' | 'lg';
 }
 
+function RankIcon({ rankId, className }: { rankId: string; className: string }) {
+  if (rankId === 'king') {
+    return <Crown className={className} strokeWidth={2} aria-hidden="true" />;
+  }
+  if (rankId === 'prime_minister' || rankId === 'duke') {
+    return <Award className={className} strokeWidth={2} aria-hidden="true" />;
+  }
+  if (rankId === 'general') {
+    return <Swords className={className} strokeWidth={2} aria-hidden="true" />;
+  }
+  return <Shield className={className} strokeWidth={2} aria-hidden="true" />;
+}
+
 export function RoyalRankBadge({
   rank,
   position,
   size = 'md',
 }: RoyalRankBadgeProps) {
+  const isKing = rank.id === 'king';
   const sizeClass =
     size === 'sm'
-      ? 'px-2.5 py-0.5 text-xs'
+      ? 'px-2 py-0.5 text-xs'
       : size === 'lg'
-        ? 'px-4 py-1.5 text-base'
-        : 'px-3 py-1 text-sm';
+        ? 'px-3 py-1 text-sm'
+        : 'px-2.5 py-0.5 text-xs';
+  const iconSize = size === 'lg' ? 'h-4 w-4' : 'h-3.5 w-3.5';
 
   return (
     <span
       title={rank.subtitleVi}
-      className={`inline-flex items-center gap-1.5 rounded-lg border-2 font-heading font-bold tracking-wide shadow-sm ${rank.badgeBg} ${rank.badgeBorder} ${rank.textColor} ${sizeClass}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border font-medium ${
+        isKing
+          ? 'border-amber-500/45 bg-amber-500/10 text-amber-300'
+          : 'border-slate-700/80 bg-slate-800/80 text-slate-200'
+      } ${sizeClass}`}
     >
-      <span aria-hidden="true">{rank.emoji}</span>
+      <RankIcon rankId={rank.id} className={iconSize} />
       <span>{rank.titleVi}</span>
       {position != null && position > 0 && (
-        <span className="rounded bg-black/30 px-1.5 py-0.5 font-pixel text-sm leading-none">
-          #{position}
-        </span>
+        <span className="text-slate-400">#{position}</span>
       )}
     </span>
   );
@@ -191,34 +177,23 @@ export function PixelHearts({
   return (
     <div
       aria-label={`${clamped} trên ${maxHearts} tim`}
-      className={`inline-flex items-center gap-1.5 ${
+      className={`inline-flex items-center gap-1 ${
         shaking ? 'animate-hurt-shake' : ''
       }`}
     >
       {Array.from({ length: maxHearts }, (_, idx) => {
         const filled = idx < clamped;
         return (
-          <svg
+          <Heart
             key={idx}
-            viewBox="0 0 16 14"
-            className={`h-6 w-6 sm:h-7 sm:w-7 ${
-              filled
-                ? 'drop-shadow-[0_2px_6px_rgba(244,63,94,0.65)]'
-                : 'opacity-35'
-            }`}
+            strokeWidth={2}
             aria-hidden="true"
-          >
-            {/* 16-bit pixel heart shape */}
-            <path
-              d="M2 1h4v1h1v1h2V2h1V1h4v1h1v4h-1v2h-1v1h-1v1h-1v1H9v1H7v-1H5v-1H4V9H3V8H2V6H1V2h1V1z"
-              fill={filled ? '#fb7185' : '#334155'}
-            />
-            <path
-              d="M3 2h3v1h1v1h2V3h1V2h3v3h-1v2h-1v1h-1v1H9v1H7V9H6V8H5V7H4V5H3V2z"
-              fill={filled ? '#e11d48' : '#1e293b'}
-            />
-            {filled && <rect x="3" y="2" width="2" height="2" fill="#ffe4e6" />}
-          </svg>
+            className={`h-4 w-4 ${
+              filled
+                ? 'fill-rose-500 text-rose-500'
+                : 'fill-slate-800 text-slate-700'
+            }`}
+          />
         );
       })}
     </div>
@@ -239,10 +214,10 @@ export function PixelStars({
   const clamped = Math.max(0, Math.min(maxStars, stars));
   const dim =
     size === 'sm'
-      ? 'h-5 w-5'
+      ? 'h-3.5 w-3.5'
       : size === 'lg'
-        ? 'h-9 w-9 sm:h-11 sm:w-11'
-        : 'h-6 w-6';
+        ? 'h-6 w-6'
+        : 'h-4 w-4';
 
   return (
     <div
@@ -252,27 +227,16 @@ export function PixelStars({
       {Array.from({ length: maxStars }, (_, idx) => {
         const earned = idx < clamped;
         return (
-          <svg
+          <Star
             key={idx}
-            viewBox="0 0 16 16"
+            strokeWidth={2}
+            aria-hidden="true"
             className={`${dim} ${
               earned
-                ? 'drop-shadow-[0_0_8px_rgba(251,191,36,0.75)]'
-                : 'opacity-30'
+                ? 'fill-amber-400 text-amber-400'
+                : 'fill-slate-800 text-slate-700'
             }`}
-            aria-hidden="true"
-          >
-            <path
-              d="M7 1h2v3h3v1h3v2h-2v2h-1v3h1v3h-2v-1H9v-1H7v1H5v1H3v-3h1V9H3V7H1V5h3V4h3V1z"
-              fill={earned ? '#fbbf24' : '#475569'}
-            />
-            {earned && (
-              <path
-                d="M7 2h2v3h4v1h-2v2h-1v3H8V9H6v2H5V8H4V6H3V5h4V2z"
-                fill="#fef08a"
-              />
-            )}
-          </svg>
+          />
         );
       })}
     </div>

@@ -3,26 +3,22 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
-  Crown,
-  GraduationCap,
+  AlertCircle,
+  BookOpen,
+  CheckCircle2,
   LogOut,
+  RotateCcw,
   Settings,
   Sparkles,
   Swords,
   Trophy,
-  Upload,
   X,
 } from 'lucide-react';
 import type {
   LeaderboardResponse,
   TeacherSettingsPublic,
 } from '@/types/kingdom';
-import {
-  DEFAULT_SESSION_NAME,
-  KINGDOM_TITLE,
-  NPC_TEACHER_SPRITE,
-  SCHOOL_NAME,
-} from '@/lib/constants';
+import { DEFAULT_SESSION_NAME } from '@/lib/constants';
 import { TeacherPinGate } from '@/components/teacher/TeacherPinGate';
 import { AiStageGeneratorTab } from '@/components/teacher/AiStageGeneratorTab';
 import { QuestionBankImportTab } from '@/components/teacher/QuestionBankImportTab';
@@ -47,23 +43,23 @@ const TEACHER_TABS: Array<{
 }> = [
   {
     id: 'ai-generate',
-    label: '✨ AI Tạo Đề Nhanh',
+    label: 'AI tạo đề',
     icon: Sparkles,
   },
   {
     id: 'question-bank',
-    label: '📥 Kho Câu Hỏi & Nạp Đề Có Sẵn',
-    icon: Upload,
+    label: 'Kho câu hỏi',
+    icon: BookOpen,
   },
   {
     id: 'npc-ai',
-    label: '👩‍🏫 NPC Cô Giáo & Cấu Hình AI',
+    label: 'NPC & Cấu hình AI',
     icon: Settings,
   },
   {
     id: 'session-reset',
-    label: '👑 Ca Học & Reset Bảng Xếp Hạng',
-    icon: Crown,
+    label: 'Ca học & Reset',
+    icon: RotateCcw,
   },
 ];
 
@@ -199,17 +195,11 @@ export function TeacherDashboard() {
 
   if (!authChecked) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#0f172a] p-6 text-center text-slate-100">
-        <div className="h-20 w-20 border-4 border-amber-300 bg-[#0b1022] p-2">
-          <img
-            src={NPC_TEACHER_SPRITE}
-            alt="NPC Cô Giáo"
-            className="h-full w-full object-contain [image-rendering:pixelated]"
-          />
-        </div>
-        <p className="mt-4 font-[family-name:var(--font-heading)] text-lg font-bold text-amber-200">
-          Đang kiểm tra ấn tín Cổng Giáo Viên...
-        </p>
+      <div
+        role="status"
+        className="flex min-h-screen items-center justify-center bg-[#0d121d] text-sm text-slate-400"
+      >
+        Đang kiểm tra đăng nhập…
       </div>
     );
   }
@@ -228,75 +218,46 @@ export function TeacherDashboard() {
     leaderboard?.sessionName || settings?.sessionName || DEFAULT_SESSION_NAME;
 
   return (
-    <div
-      className="min-h-screen bg-gradient-to-b from-[#0f172a] via-[#161838] to-[#1e1b4b] text-slate-100"
-      style={{
-        backgroundImage:
-          'radial-gradient(circle at 50% 0%, rgba(251, 191, 36, 0.12), transparent 55%), linear-gradient(180deg, #0f172a 0%, #1e1b4b 100%)',
-      }}
-    >
-      {/* Teacher Admin Header */}
-      <header className="border-b-4 border-amber-500/80 bg-[#0b1120]/95 shadow-[0_6px_0_0_rgba(120,53,15,0.5)]">
-        <div className="mx-auto flex max-w-6xl flex-col gap-4 px-4 py-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-3.5">
-            <div className="h-14 w-14 shrink-0 border-4 border-amber-300 bg-[#0b1022] p-1.5 shadow-[0_4px_0_0_#78350f]">
-              <img
-                src={NPC_TEACHER_SPRITE}
-                alt="NPC Cô Giáo"
-                className="h-full w-full object-contain [image-rendering:pixelated]"
-              />
-            </div>
-
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="border border-amber-400/70 bg-amber-500/15 px-2 py-0.5 font-[family-name:var(--font-heading)] text-xs font-bold text-amber-300 uppercase">
-                  🏰 {SCHOOL_NAME}
-                </span>
-                <span className="border border-emerald-400/60 bg-emerald-500/15 px-2.5 py-0.5 font-[family-name:var(--font-heading)] text-xs font-bold text-emerald-200">
-                  Ca học: {currentSessionName}
-                </span>
-              </div>
-              <h1 className="mt-1 flex items-center gap-2 font-[family-name:var(--font-heading)] text-xl font-bold text-amber-200 sm:text-2xl">
-                <GraduationCap className="h-6 w-6 text-amber-300" />
-                <span>Trang Giáo Viên — {KINGDOM_TITLE}</span>
-              </h1>
-            </div>
+    <div className="min-h-screen bg-[#0d121d] text-slate-100 [color-scheme:dark]">
+      <header className="border-b border-slate-800">
+        <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-4 px-4 py-4 sm:px-6 lg:px-8">
+          <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">
+            <h1 className="font-sans text-xl font-bold tracking-tight">Quản trị lớp học</h1>
+            <span
+              title={currentSessionName}
+              className="max-w-full truncate rounded-full bg-slate-800/80 px-3 py-1 text-xs text-slate-300 sm:max-w-72"
+            >
+              Ca học: {currentSessionName}
+            </span>
           </div>
-
-          <div className="flex flex-wrap items-center gap-2.5">
-            <Link
-              href="/"
-              className="inline-flex min-h-[42px] items-center gap-1.5 border-2 border-emerald-400 bg-emerald-600/90 px-3.5 py-1.5 font-[family-name:var(--font-heading)] text-xs font-bold text-white shadow-[0_3px_0_0_#064e3b] hover:bg-emerald-500 active:translate-y-0.5"
-            >
-              <Swords className="h-4 w-4" />
-              <span>⚔️ Đấu Trường HS</span>
-            </Link>
-
-            <Link
-              href="/leaderboard"
-              className="inline-flex min-h-[42px] items-center gap-1.5 border-2 border-amber-300 bg-amber-400 px-3.5 py-1.5 font-[family-name:var(--font-heading)] text-xs font-extrabold text-slate-950 shadow-[0_3px_0_0_#92400e] hover:bg-amber-300 active:translate-y-0.5"
-            >
+          <nav
+            aria-label="Điều hướng lớp học"
+            className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm font-medium text-slate-300"
+          >
+            <Link href="/leaderboard" className="inline-flex items-center gap-2 hover:text-white">
               <Trophy className="h-4 w-4" />
-              <span>🏆 Bảng Phong Thần</span>
+              Bảng xếp hạng
             </Link>
-
+            <Link href="/" className="inline-flex items-center gap-2 hover:text-white">
+              <Swords className="h-4 w-4" />
+              Vào game
+            </Link>
             <button
               type="button"
               onClick={() => void handleLogout()}
-              className="inline-flex min-h-[42px] cursor-pointer items-center gap-1.5 border-2 border-rose-400/70 bg-rose-950/70 px-3.5 py-1.5 font-[family-name:var(--font-heading)] text-xs font-bold text-rose-200 shadow-[0_3px_0_0_#4c0519] hover:border-rose-300 hover:bg-rose-900/70 active:translate-y-0.5"
+              className="inline-flex cursor-pointer items-center gap-2 rounded-lg border border-slate-700 bg-slate-800/80 px-3 py-2 text-slate-200 hover:bg-slate-800"
             >
               <LogOut className="h-4 w-4" />
-              <span>Đăng xuất</span>
+              Đăng xuất
             </button>
-          </div>
+          </nav>
         </div>
       </header>
 
-      <main className="mx-auto max-w-6xl space-y-6 px-4 py-6">
-        {/* Clean 4-Tab Navigation Bar */}
+      <main className="mx-auto max-w-6xl space-y-5 px-4 py-6 sm:px-6 lg:px-8">
         <nav
-          aria-label="Các phân mục quản trị Giáo Viên"
-          className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-4"
+          aria-label="Quản trị lớp học"
+          className="grid grid-cols-2 gap-1 rounded-xl border border-slate-800 bg-[#141b2b] p-1.5 md:grid-cols-4"
         >
           {TEACHER_TABS.map((tab) => {
             const active = activeTab === tab.id;
@@ -304,45 +265,43 @@ export function TeacherDashboard() {
               <button
                 key={tab.id}
                 type="button"
+                aria-pressed={active}
                 onClick={() => setActiveTab(tab.id)}
-                className={`flex min-h-[50px] cursor-pointer items-center justify-center gap-2 border-2 px-3.5 py-2.5 text-center font-[family-name:var(--font-heading)] text-sm font-bold transition active:translate-y-0.5 ${
+                className={`inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-lg px-2 py-2 text-sm transition-colors ${
                   active
-                    ? 'border-amber-200 bg-amber-400 text-slate-950 shadow-[0_4px_0_0_#92400e]'
-                    : 'border-indigo-400/50 bg-[#141c36]/90 text-slate-200 shadow-[0_4px_0_0_#0b1120] hover:border-amber-300/80 hover:text-amber-200'
+                    ? 'bg-amber-500 font-semibold text-slate-950 hover:bg-amber-400'
+                    : 'font-medium text-slate-300 hover:bg-slate-800 hover:text-slate-100'
                 }`}
               >
-                <span>{tab.label}</span>
+                <tab.icon className="h-4 w-4 shrink-0" />
+                {tab.label}
               </button>
             );
           })}
         </nav>
 
-        {/* Feedback Toast Banner */}
         {toast && (
           <div
             role="status"
-            className={`flex items-center justify-between gap-3 border-2 px-4 py-3 text-sm font-bold ${
-              toast.type === 'success'
-                ? 'border-emerald-400 bg-emerald-950/90 text-emerald-200'
-                : 'border-rose-400 bg-rose-950/90 text-rose-200'
-            }`}
+            className="flex items-center gap-3 rounded-lg border border-slate-700 bg-slate-800 px-4 py-2 text-sm text-slate-100"
           >
-            <span>
-              {toast.type === 'success' ? '✅ ' : '⚠️ '}
-              {toast.message}
-            </span>
+            {toast.type === 'success' ? (
+              <CheckCircle2 className="h-[18px] w-[18px] shrink-0 text-emerald-400" />
+            ) : (
+              <AlertCircle className="h-[18px] w-[18px] shrink-0 text-rose-300" />
+            )}
+            <span className="min-w-0 flex-1 break-words">{toast.message}</span>
             <button
               type="button"
               onClick={() => setToast(null)}
               aria-label="Đóng thông báo"
-              className="cursor-pointer p-1 opacity-80 hover:opacity-100"
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-400 hover:text-white"
             >
               <X className="h-4 w-4" />
             </button>
           </div>
         )}
 
-        {/* Active Tab Content */}
         {activeTab === 'ai-generate' && (
           <AiStageGeneratorTab
             onStageCreated={loadStages}
