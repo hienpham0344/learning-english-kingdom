@@ -20,15 +20,15 @@ export function TeacherHeader({
 }) {
   return (
     <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-2.5">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:flex-nowrap">
+        <div className="flex min-w-0 items-center gap-2">
           <span className="truncate text-sm font-semibold tracking-tight text-stone-900 sm:text-base">
             Giáo viên · THCS Phước Tân
           </span>
           {sessionName && (
             <span
               title={sessionName}
-              className="hidden max-w-44 truncate rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-600 xl:inline-block"
+              className="hidden max-w-40 truncate rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-600 2xl:inline-block"
             >
               {sessionName}
             </span>
