@@ -138,10 +138,10 @@ export function KingdomGate({
         throw new Error(data.error || 'Không thể kết nối máy chủ. Em hãy thử lại.');
       }
 
-      persistPlayerLocally(data.player);
       playComboUp();
 
       if (reducedMotion) {
+        persistPlayerLocally(data.player);
         onJoined(data.player);
       } else {
         setEntering(true);
@@ -151,6 +151,8 @@ export function KingdomGate({
         }
         enteringTimerRef.current = window.setTimeout(() => {
           enteringTimerRef.current = null;
+          if (!mountedRef.current) return;
+          persistPlayerLocally(joinedPlayer);
           onJoined(joinedPlayer);
         }, 320);
       }
@@ -169,7 +171,7 @@ export function KingdomGate({
 
       <div
         className={`relative z-10 mx-auto flex w-full max-w-[78rem] min-w-0 flex-1 flex-col justify-between px-3 pt-3 pb-4 transition-opacity duration-300 sm:px-5 sm:pt-4 sm:pb-5 ${
-          entering && !reducedMotion ? 'opacity-0' : 'opacity-100'
+          entering && !reducedMotion ? 'pointer-events-none opacity-0' : 'opacity-100'
         }`}
       >
         {/* Top Region: Centered RPG Scene Heading integrated with the castle skyline */}
@@ -191,8 +193,11 @@ export function KingdomGate({
           {onCancelSwitch && (
             <button
               type="button"
-              onClick={onCancelSwitch}
-              className="royal-hud-btn mt-1.5 cursor-pointer rounded-[2px] px-3 py-1 font-heading text-xs font-semibold text-[#F4EFE6]"
+              disabled={submitting || entering}
+              onClick={() => {
+                if (!submitting && !entering) onCancelSwitch();
+              }}
+              className="royal-hud-btn mt-1.5 cursor-pointer rounded-[2px] px-3 py-1 font-heading text-xs font-semibold text-[#F4EFE6] disabled:pointer-events-none disabled:opacity-50"
             >
               Hủy đổi
             </button>
