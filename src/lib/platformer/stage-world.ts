@@ -1,4 +1,5 @@
 import { MONSTER_SPRITE_LIST } from '@/lib/constants';
+import { isAnswerCorrect } from '@/lib/ranking';
 import type { QuestionItem, StageSummary } from '@/types/kingdom';
 import { camera } from './camera';
 import {
@@ -8,6 +9,7 @@ import { playCoinSfx, playGateOpenSfx, playPortalSfx } from './sfx';
 import type {
   AnswerBlock,
   BiomeThemeId,
+  Box,
   Monster,
   PlatformerInput,
   QuestionBay,
@@ -15,6 +17,7 @@ import type {
   StageWorldState,
   StarProjectile,
   StepAnswerEvent,
+  TypingPedestal,
 } from './types';
 
 const BADGE_LETTERS = ['A', 'B', 'C', 'D', 'E'];
@@ -50,11 +53,14 @@ export const START_ZONE_WIDTH = 320;
 export const PLAYER_SPAWN_X = 120;
 export const BAY_WIDTH_4 = 860;
 export const BAY_WIDTH_5 = 960;
+export const BAY_WIDTH_TYPING = 640;
 export const VICTORY_STRETCH_WIDTH = 360;
 export const BLOCK_WIDTH = 136;
 export const BLOCK_HEIGHT = 56;
 export const BLOCK_GAP = 36;
 export const BLOCK_OFFSET_FROM_GROUND = 172;
+export const TYPING_PEDESTAL_WIDTH = 120;
+export const TYPING_PEDESTAL_HEIGHT = 112;
 
 export function stageTheme(stage: StageSummary): BiomeThemeId {
   if (stage.isRoyalArena) return 'royal_citadel';
@@ -280,6 +286,10 @@ function buildBayBlocks(
   bayWidth: number,
   groundY: number,
 ): { blocks: AnswerBlock[]; wordOrderChunks: string[] } {
+  if (question.questionType === 'typing') {
+    return { blocks: [], wordOrderChunks: [] };
+  }
+
   const blockY = groundY - BLOCK_OFFSET_FROM_GROUND;
 
   if (question.questionType === 'word_order') {
@@ -374,6 +384,32 @@ function buildBayBlocks(
   return { blocks, wordOrderChunks: [] };
 }
 
+function buildTypingPedestal(
+  bayIndex: number,
+  bayStartX: number,
+  bayWidth: number,
+  gateX: number,
+  groundY: number,
+): TypingPedestal {
+  const centerX = Math.round(bayStartX + (bayWidth - 200) * 0.56);
+  const x = Math.round(centerX - TYPING_PEDESTAL_WIDTH / 2);
+  const y = Math.round(groundY - TYPING_PEDESTAL_HEIGHT);
+  return {
+    id: `bay-${bayIndex}-typing-pedestal`,
+    bayIndex,
+    label: 'GÕ ĐÁP ÁN',
+    x,
+    y,
+    width: TYPING_PEDESTAL_WIDTH,
+    height: TYPING_PEDESTAL_HEIGHT,
+    triggerMinX: Math.max(bayStartX - 24, x - 96),
+    triggerMaxX: gateX - 20,
+    state: 'active',
+    pulseTimer: 0,
+    wrongFlashTimer: 0,
+  };
+}
+
 function buildBayMonster(
   stage: StageSummary,
   bayIndex: number,
@@ -433,7 +469,12 @@ export function createStageWorld(params: {
       q.questionType === 'multiple_choice'
         ? (q.options ?? []).map((s) => s.trim()).filter(Boolean).length
         : 4;
-    const bayWidth = rawOptsCount >= 5 ? BAY_WIDTH_5 : BAY_WIDTH_4;
+    const bayWidth =
+      q.questionType === 'typing'
+        ? BAY_WIDTH_TYPING
+        : rawOptsCount >= 5
+          ? BAY_WIDTH_5
+          : BAY_WIDTH_4;
     const bayStartX = cursorX;
     const bayEndX = bayStartX + bayWidth;
     const gateX = bayEndX;
@@ -456,6 +497,10 @@ export function createStageWorld(params: {
       bayWidth,
       base.groundY,
     );
+    const typingPedestal =
+      q.questionType === 'typing'
+        ? buildTypingPedestal(i, bayStartX, bayWidth, gateX, base.groundY)
+        : null;
     const monster = buildBayMonster(params.stage, i, total, gateX, base.groundY);
     monsters.push(monster);
 
@@ -467,6 +512,7 @@ export function createStageWorld(params: {
       gateX,
       gateOpenProgress: 0,
       blocks,
+      typingPedestal,
       monster,
       completed: false,
       hadWrongAttempt: false,
@@ -506,7 +552,7 @@ export function createStageWorld(params: {
   };
 }
 
-function completeBayWithStarBolt(world: StageWorldState, bay: QuestionBay, block: AnswerBlock): void {
+function completeBayWithStarBolt(world: StageWorldState, bay: QuestionBay, origin: Box): void {
   bay.completed = true;
   const m = bay.monster;
   m.currentHp = 0;
@@ -514,8 +560,8 @@ function completeBayWithStarBolt(world: StageWorldState, bay: QuestionBay, block
   m.hurtTimer = 0.34;
   world.player.attackTimer = 0.28;
 
-  const startX = center(block);
-  const startY = block.y + block.height * 0.4;
+  const startX = center(origin);
+  const startY = origin.y + origin.height * 0.4;
   const targetX = center(m);
   const targetY = m.y + m.height * 0.45;
 
@@ -624,6 +670,10 @@ function decayBlockTimers(bay: QuestionBay, dt: number): void {
     block.bumpTimer = Math.max(0, block.bumpTimer - dt);
     block.wrongFlashTimer = Math.max(0, block.wrongFlashTimer - dt);
   }
+  if (bay.typingPedestal) {
+    bay.typingPedestal.pulseTimer = Math.max(0, bay.typingPedestal.pulseTimer - dt);
+    bay.typingPedestal.wrongFlashTimer = Math.max(0, bay.typingPedestal.wrongFlashTimer - dt);
+  }
 }
 
 export function startPlayerDeath(world: StageWorldState): void {
@@ -706,6 +756,7 @@ export function stepStageWorld(
       currentQuestion: null,
       clearedBaysCount: world.bays.filter((bay) => bay.completed).length,
       activeMonster: null,
+      nearTypingBayIndex: null,
       reachedGoalFlag: false,
       coinsCollectedDelta: 0,
       progressRatio: 0,
@@ -925,6 +976,10 @@ export function stepStageWorld(
   const clearedBaysCount = world.bays.filter((b) => b.completed).length;
   const currentQuestion =
     world.bays[world.activeBayIndex]?.question ?? world.questions[0] ?? null;
+  const nearTypingBayIndex =
+    nextBlockingBay && isPlayerNearTypingPedestal(world, nextBlockingBay)
+      ? nextBlockingBay.index
+      : null;
 
   return {
     answerEvents,
@@ -932,11 +987,175 @@ export function stepStageWorld(
     currentQuestion,
     clearedBaysCount,
     activeMonster: nextBlockingBay ? nextBlockingBay.monster : null,
+    nearTypingBayIndex,
     reachedGoalFlag: world.reachedGoalFlag,
     coinsCollectedDelta,
     progressRatio: world.reachedGoalFlag
       ? 1
       : clamp((p.x - world.spawnX) / Math.max(1, flagX - 24 - world.spawnX), 0, 1),
+  };
+}
+
+export function isPlayerNearTypingPedestal(
+  world: StageWorldState,
+  bay?: QuestionBay | null,
+): boolean {
+  const targetBay = bay ?? world.bays[world.activeBayIndex];
+  if (!targetBay || targetBay.completed || !targetBay.typingPedestal) return false;
+  const playerCenterX = center(world.player);
+  return (
+    playerCenterX >= targetBay.typingPedestal.triggerMinX &&
+    playerCenterX <= targetBay.typingPedestal.triggerMaxX
+  );
+}
+
+export function tapStageTypingPedestal(
+  world: StageWorldState,
+  canvasX: number,
+  canvasY: number,
+  viewWidth: number,
+  viewHeight: number,
+): QuestionBay | null {
+  if (world.deathAnim || viewWidth <= 0 || viewHeight <= 0 || world.reachedGoalFlag) return null;
+  const firstUncompleted = world.bays.find((b) => !b.completed);
+  const pedestal = firstUncompleted?.typingPedestal;
+  if (!firstUncompleted || !pedestal) return null;
+
+  const view = camera(world, viewWidth, viewHeight);
+  const worldX = canvasX / view.zoom + view.x;
+  const worldY = canvasY / view.zoom + view.y;
+
+  const padX = 24;
+  const withinX = worldX >= pedestal.x - padX && worldX <= pedestal.x + pedestal.width + padX;
+  const withinY = worldY >= pedestal.y - 36 && worldY <= pedestal.y + pedestal.height + 16;
+  if (!withinX || !withinY) return null;
+
+  pedestal.pulseTimer = 0.35;
+  return firstUncompleted;
+}
+
+export interface ResolveTypingBayResult {
+  event: StepAnswerEvent | null;
+  isCorrect: boolean;
+  bayCompleted: boolean;
+  activeBayIndex: number;
+  clearedBaysCount: number;
+}
+
+export function resolveTypingBay(
+  world: StageWorldState,
+  submittedAnswer: string,
+  bayIndex?: number,
+): ResolveTypingBayResult {
+  const clearedBefore = world.bays.filter((b) => b.completed).length;
+  if (world.deathAnim) {
+    return {
+      event: null,
+      isCorrect: false,
+      bayCompleted: false,
+      activeBayIndex: world.activeBayIndex,
+      clearedBaysCount: clearedBefore,
+    };
+  }
+
+  const bay =
+    bayIndex !== undefined
+      ? world.bays[bayIndex]
+      : world.bays.find((b) => !b.completed);
+
+  if (!bay || bay.completed || bay.question.questionType !== 'typing') {
+    return {
+      event: null,
+      isCorrect: false,
+      bayCompleted: false,
+      activeBayIndex: world.activeBayIndex,
+      clearedBaysCount: clearedBefore,
+    };
+  }
+
+  const trimmed = submittedAnswer.trim();
+  world.autoBonkBlockId = null;
+  world.player.vx = 0;
+
+  const pedestal = bay.typingPedestal;
+  const origin: Box = pedestal ?? world.player;
+  const correct = isAnswerCorrect(bay.question, trimmed);
+
+  if (correct) {
+    const firstTryCorrect = !bay.hadWrongAttempt;
+    if (pedestal) {
+      pedestal.state = 'solved';
+      pedestal.pulseTimer = 0.45;
+      pedestal.wrongFlashTimer = 0;
+    }
+    completeBayWithStarBolt(world, bay, origin);
+    burst(world, center(origin), origin.y + 10, 10, ['#fbbf24', '#34d399', '#fef08a', '#ffffff'], 'prize');
+
+    const nextBlockingBay = world.bays.find((b) => !b.completed);
+    world.activeBayIndex = nextBlockingBay
+      ? nextBlockingBay.index
+      : Math.max(0, world.bays.length - 1);
+    world.engagedMonsterId = nextBlockingBay ? nextBlockingBay.monster.id : null;
+    syncPlayerPose(world);
+
+    const event: StepAnswerEvent = {
+      bayIndex: bay.index,
+      questionIndex: bay.index,
+      question: bay.question,
+      blockId: pedestal?.id ?? `bay-${bay.index}-typing`,
+      submittedAnswer: trimmed,
+      isCorrect: true,
+      firstTryCorrect,
+      bayCompleted: true,
+    };
+
+    return {
+      event,
+      isCorrect: true,
+      bayCompleted: true,
+      activeBayIndex: world.activeBayIndex,
+      clearedBaysCount: world.bays.filter((b) => b.completed).length,
+    };
+  }
+
+  bay.hadWrongAttempt = true;
+  if (pedestal) {
+    pedestal.wrongFlashTimer = 0.55;
+    pedestal.pulseTimer = 0.25;
+  }
+  bay.monster.counterAttackTimer = 0.36;
+  world.player.hurtTimer = 0.5;
+  world.player.x = Math.max(
+    bay.index === 0 ? 40 : bay.startX + 12,
+    world.player.x - 18,
+  );
+  burst(world, center(world.player), world.player.y + 18, 10, ['#ef4444', '#fb7185', '#fca5a5'], 'spark');
+  world.floatingTexts.push({
+    x: center(origin),
+    y: origin.y - 16,
+    text: 'Chưa đúng!',
+    color: '#ef4444',
+    life: 0.9,
+  });
+  syncPlayerPose(world);
+
+  const event: StepAnswerEvent = {
+    bayIndex: bay.index,
+    questionIndex: bay.index,
+    question: bay.question,
+    blockId: pedestal?.id ?? `bay-${bay.index}-typing`,
+    submittedAnswer: trimmed,
+    isCorrect: false,
+    firstTryCorrect: false,
+    bayCompleted: false,
+  };
+
+  return {
+    event,
+    isCorrect: false,
+    bayCompleted: false,
+    activeBayIndex: world.activeBayIndex,
+    clearedBaysCount: clearedBefore,
   };
 }
 

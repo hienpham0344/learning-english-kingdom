@@ -11,6 +11,7 @@ import type {
   PlayerDeathState,
   QuestionBay,
   StageWorldState,
+  TypingPedestal,
   VillageWorldState,
 } from './types';
 import { preloadWorldAssets } from './world-assets';
@@ -466,6 +467,211 @@ function drawAnswerBlock(
   drawBlockLabel(ctx, block.label, textX, cy, x + w - 13 - textX);
 }
 
+function drawTypingPedestal(
+  ctx: Ctx,
+  pedestal: TypingPedestal,
+  isActive: boolean,
+  isNear: boolean,
+  timeSec: number,
+): void {
+  const c = ctx as CanvasRenderingContext2D;
+  const px = Math.round(pedestal.x);
+  const py = Math.round(pedestal.y);
+  const pw = Math.round(pedestal.width);
+  const ph = Math.round(pedestal.height);
+  const cx = Math.round(px + pw / 2);
+  const groundY = py + ph;
+
+  const solved = pedestal.state === 'solved';
+  const wrongFlash = !solved && pedestal.wrongFlashTimer > 0;
+  const stepPhase = Math.floor(timeSec * 4) % 4;
+  const pulseLift =
+    pedestal.pulseTimer > 0
+      ? [0, 4, 6, 4, 2, 0][clamp(Math.floor((0.45 - pedestal.pulseTimer) * 14), 0, 5)]
+      : 0;
+  const deskY = py + 24 - pulseLift;
+
+  const rect = (color: string, x: number, y: number, w: number, h: number) => {
+    ctx.fillStyle = color;
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  };
+
+  // 1. Stepped ground contact shadow & rune glow ring
+  rect('rgba(27,18,45,0.28)', px + 6, groundY - 3, pw - 12, 4);
+  if (isActive && !solved) {
+    const auraColor = wrongFlash
+      ? 'rgba(239,68,68,0.45)'
+      : isNear
+        ? stepPhase % 2 === 0
+          ? 'rgba(16,185,129,0.42)'
+          : 'rgba(110,231,183,0.52)'
+        : stepPhase % 2 === 0
+          ? 'rgba(251,191,36,0.32)'
+          : 'rgba(254,240,138,0.44)';
+    const auraPad = isNear ? 12 + (stepPhase % 2) * 2 : 6;
+    rect(auraColor, px - auraPad, groundY - 5, pw + auraPad * 2, 4);
+  }
+
+  // 2. Stepped stone base plinth (top-left bevel light, bottom-right deep shadow)
+  const plinthX = px + 8;
+  const plinthW = pw - 16;
+  const plinthY = groundY - 16;
+  rect('#180c06', plinthX - 2, plinthY - 2, plinthW + 4, 18);
+  rect('#334155', plinthX, plinthY, plinthW, 14);
+  rect('#64748b', plinthX, plinthY, plinthW, 3);
+  rect('#94a3b8', plinthX, plinthY, 6, 3);
+  rect('#1e293b', plinthX, plinthY + 11, plinthW, 3);
+  // Brass rivets on plinth
+  rect('#fbbf24', plinthX + 4, plinthY + 5, 4, 4);
+  rect('#fbbf24', plinthX + plinthW - 8, plinthY + 5, 4, 4);
+
+  // 3. Carved stone pillar with glowing rune core
+  const pillarW = 56;
+  const pillarX = Math.round(cx - pillarW / 2);
+  const pillarY = deskY + 40;
+  const pillarH = Math.max(18, plinthY - pillarY);
+  rect('#180c06', pillarX - 2, pillarY, pillarW + 4, pillarH);
+  rect('#475569', pillarX, pillarY, pillarW, pillarH);
+  rect('#64748b', pillarX, pillarY, 6, pillarH);
+  rect('#1e293b', pillarX + pillarW - 6, pillarY, 6, pillarH);
+
+  // Glowing rune crystal embedded in pillar
+  const runeColor = solved
+    ? '#34d399'
+    : wrongFlash
+      ? '#f87171'
+      : isNear
+        ? '#6ee7b7'
+        : stepPhase % 2 === 0
+          ? '#38bdf8'
+          : '#fde047';
+  const runeY = pillarY + Math.floor(pillarH / 2) - 8;
+  rect('#0f172a', cx - 8, runeY - 2, 16, 18);
+  rect(runeColor, cx - 6, runeY, 12, 14);
+  rect('#ffffff', cx - 4, runeY + 2, 4, 4);
+
+  // 4. 16-bit Brass & Wood Keyboard Altar Desk
+  const deskW = pw - 8;
+  const deskX = px + 4;
+  const deskH = 42;
+  const frameOuter = solved ? '#065f46' : wrongFlash ? '#991b1b' : '#4a2511';
+  const frameLight = solved ? '#6ee7b7' : wrongFlash ? '#fca5a5' : '#fbbf24';
+  const frameMid = solved ? '#10b981' : wrongFlash ? '#ef4444' : '#b45309';
+
+  rect('#180c06', deskX - 2, deskY - 2, deskW + 4, deskH + 4);
+  rect(frameOuter, deskX, deskY, deskW, deskH);
+  rect(frameMid, deskX + 2, deskY + 2, deskW - 4, deskH - 4);
+  // Top-left bevel highlight
+  rect(frameLight, deskX + 2, deskY + 2, deskW - 4, 3);
+  rect(frameLight, deskX + 2, deskY + 2, 3, deskH - 6);
+  // Corner gold rivets
+  rect('#fef08a', deskX + 4, deskY + 4, 3, 3);
+  rect('#fef08a', deskX + deskW - 7, deskY + 4, 3, 3);
+  rect('#fef08a', deskX + 4, deskY + deskH - 7, 3, 3);
+  rect('#fef08a', deskX + deskW - 7, deskY + deskH - 7, 3, 3);
+
+  // Recessed slate keyboard screen inside desk
+  const trayX = deskX + 10;
+  const trayY = deskY + 8;
+  const trayW = deskW - 20;
+  const trayH = deskH - 16;
+  rect('#090d16', trayX, trayY, trayW, trayH);
+  rect(solved ? '#064e3b' : '#1e293b', trayX + 2, trayY + 2, trayW - 4, trayH - 4);
+
+  if (solved) {
+    // Crisp pixel checkmark glyph
+    rect('#6ee7b7', cx - 10, trayY + 12, 4, 4);
+    rect('#6ee7b7', cx - 6, trayY + 16, 4, 4);
+    rect('#34d399', cx - 2, trayY + 12, 4, 4);
+    rect('#34d399', cx + 2, trayY + 8, 4, 4);
+    rect('#a7f3d0', cx + 6, trayY + 4, 4, 4);
+  } else {
+    // Crisp 3-row 16-bit pixel keyboard glyph
+    const keyCols = 7;
+    const keyW = 8;
+    const keyGap = 3;
+    const rowSpan = keyCols * keyW + (keyCols - 1) * keyGap;
+    const startKeyX = Math.round(cx - rowSpan / 2);
+    const activeKeyIdx = isActive ? (stepPhase * 2) % keyCols : -1;
+
+    // Row 1
+    for (let col = 0; col < keyCols; col++) {
+      const kx = startKeyX + col * (keyW + keyGap);
+      const isLit = col === activeKeyIdx;
+      rect('#090d16', kx, trayY + 6, keyW, 5);
+      rect(isLit ? '#fbbf24' : '#f8fafc', kx, trayY + 4, keyW, 5);
+      rect(isLit ? '#fef08a' : '#ffffff', kx, trayY + 4, keyW, 2);
+    }
+    // Row 2
+    for (let col = 0; col < keyCols - 1; col++) {
+      const kx = startKeyX + 5 + col * (keyW + keyGap);
+      const isLit = (col + 2) % keyCols === activeKeyIdx;
+      rect('#090d16', kx, trayY + 13, keyW, 5);
+      rect(isLit ? '#38bdf8' : '#e2e8f0', kx, trayY + 11, keyW, 5);
+    }
+    // Row 3: Spacebar + enter key
+    rect('#090d16', cx - 20, trayY + 20, 32, 4);
+    rect(isNear ? '#6ee7b7' : '#fde68a', cx - 20, trayY + 18, 32, 4);
+    rect('#090d16', cx + 16, trayY + 20, 14, 4);
+    rect('#10b981', cx + 16, trayY + 18, 14, 4);
+  }
+
+  // 5. Stepped floating nameplate above pedestal
+  const bob = isActive && !solved ? [0, -2, -4, -2][stepPhase] : 0;
+  const labelText = solved
+    ? '✓ ĐÃ MỞ'
+    : wrongFlash
+      ? 'THỬ LẠI!'
+      : isNear
+        ? 'GÕ ĐÁP ÁN [E]'
+        : pedestal.label;
+
+  c.font = `800 12px ${FONT_STACK}`;
+  const tagW = Math.max(94, Math.ceil(measureTextWidth(ctx, labelText, 12)) + 20);
+  const tagH = 24;
+  const tagX = Math.round(cx - tagW / 2);
+  const tagY = Math.round(deskY - tagH - 12 + bob);
+
+  const tagBg = solved
+    ? '#ecfdf5'
+    : wrongFlash
+      ? '#fee2e2'
+      : isNear
+        ? '#fef3c7'
+        : '#fff8e7';
+  const tagShadow = solved
+    ? '#6ee7b7'
+    : wrongFlash
+      ? '#fca5a5'
+      : isNear
+        ? '#f59e0b'
+        : '#d4b483';
+  const tagInk = solved
+    ? '#065f46'
+    : wrongFlash
+      ? '#991b1b'
+      : '#1b120c';
+
+  rect('#180c06', tagX - 2, tagY - 2, tagW + 4, tagH + 4);
+  rect(tagBg, tagX, tagY, tagW, tagH);
+  rect('#ffffff', tagX, tagY, tagW, 2);
+  rect(tagShadow, tagX, tagY + tagH - 3, tagW, 3);
+
+  c.textAlign = 'center';
+  c.textBaseline = 'middle';
+  c.fillStyle = tagInk;
+  c.fillText(labelText, cx, Math.round(tagY + tagH / 2));
+
+  // Stepped pixel pointer chevron pointing down to keyboard altar
+  if (isActive && !solved) {
+    const arrowY = tagY + tagH + 3;
+    const arrowColor = isNear ? '#10b981' : '#fbbf24';
+    rect('#180c06', cx - 6, arrowY, 12, 2);
+    rect(arrowColor, cx - 4, arrowY + 2, 8, 2);
+    rect(arrowColor, cx - 2, arrowY + 4, 4, 2);
+  }
+}
+
 function drawBarrierGate(ctx: Ctx, bay: QuestionBay, groundY: number): void {
   if (bay.gateOpenProgress >= 1) return;
   const gateHeight = 186;
@@ -800,18 +1006,20 @@ function drawSkyQuestionSign(
   const progressStripH = isWordOrder ? 32 : 0;
   const signH = 16 + headerH + promptLines.length * lineHeight + (isWordOrder ? progressStripH + 8 : 6);
 
-  // Center horizontally above active bay's blocks, clamped cleanly within viewport
+  // Center horizontally above active bay's blocks (or typing pedestal), clamped cleanly within viewport
   const bayBlocksCenterScreenX =
     bay.blocks.length > 0
       ? (bay.blocks[0].x + bay.blocks[bay.blocks.length - 1].x + bay.blocks[0].width) / 2 - cameraX
-      : (bay.startX + bay.endX) / 2 - cameraX;
+      : bay.typingPedestal
+        ? center(bay.typingPedestal) - cameraX
+        : (bay.startX + bay.endX) / 2 - cameraX;
 
   const signX = Math.round(
     clamp(bayBlocksCenterScreenX - signW / 2, 16, Math.max(16, viewWidth - signW - 16)),
   );
 
   // Position comfortably in mid-sky eye zone (~24% viewport height), safely clear of top HUD & answer blocks
-  const blockScreenY = (bay.blocks[0]?.y ?? 248) - cameraY;
+  const blockScreenY = (bay.blocks[0]?.y ?? bay.typingPedestal?.y ?? 248) - cameraY;
   const maxSignTop = Math.max(16, blockScreenY - signH - 44);
   const desiredSignTop = compactMobile
     ? 82
@@ -834,11 +1042,13 @@ function drawSkyQuestionSign(
   c.fillText(qBadgeText, Math.round(signX + 14 + qBadgeW / 2), signY + 21);
 
   const modeCaption =
-    bay.question.questionType === 'word_order'
-      ? `Nhảy húc theo thứ tự câu (1 → ${bay.wordOrderChunks.length})`
-      : bay.question.questionType === 'fill_blank'
-        ? 'Nhảy húc khối có từ đúng'
-        : 'Nhảy húc khối mang đáp án đúng';
+    bay.question.questionType === 'typing'
+      ? 'Chạm bệ bàn phím hoặc nhấn Enter để gõ đáp án'
+      : bay.question.questionType === 'word_order'
+        ? `Nhảy húc theo thứ tự câu (1 → ${bay.wordOrderChunks.length})`
+        : bay.question.questionType === 'fill_blank'
+          ? 'Nhảy húc khối có từ đúng'
+          : 'Nhảy húc khối mang đáp án đúng';
   if (!compactMobile) {
     c.font = `700 12px ${FONT_STACK}`;
     c.textAlign = 'left';
@@ -956,6 +1166,16 @@ export function renderStageWorld(
         const locked = bay !== activeBay || bay.completed || block.wrongTriedAtStep === bay.wordOrderStep;
         drawAnswerBlock(ctx, block, aimedBlock?.id === block.id, sceneTime, locked);
       }
+    }
+
+    if (bay.typingPedestal && visible(center(bay.typingPedestal), 160)) {
+      const isBayActive = bay === activeBay && !bay.completed;
+      const isNear =
+        isBayActive &&
+        !death &&
+        center(world.player) >= bay.typingPedestal.triggerMinX &&
+        center(world.player) <= bay.typingPedestal.triggerMaxX;
+      drawTypingPedestal(ctx, bay.typingPedestal, isBayActive, isNear, sceneTime);
     }
 
     if (visible(bay.gateX, 80)) {

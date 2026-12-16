@@ -25,6 +25,11 @@ import {
   type StageWorldState,
   type StepAnswerEvent,
 } from '@/lib/platformer';
+import {
+  isPlayerNearTypingPedestal,
+  resolveTypingBay,
+  tapStageTypingPedestal,
+} from '@/lib/platformer/stage-world';
 import { playerPose } from '@/lib/platformer/physics';
 import { knight, type Pose } from '@/lib/platformer/pixel-sprites';
 import { drawTerrain } from '@/lib/platformer/pixel-tiles';
@@ -1045,5 +1050,213 @@ describe('Pixel gameplay rendering', () => {
     expect(render(world).labels.some(l => l.text === 'Câu 1/1')).toBe(true);
     world.hideCanvasQuestionSign = true;
     expect(render(world).labels.some(l => l.text === 'Câu 1/1')).toBe(false);
+  });
+});
+
+describe('Typing question bay, pedestal, resolution, and rendering', () => {
+  function typingQuestion(
+    overrides: Partial<QuestionItem> = {},
+    stageId = stages[0].id,
+  ): QuestionItem {
+    return {
+      id: 'q-typing-1',
+      stageId,
+      questionType: 'typing',
+      prompt: 'Quả táo tiếng Anh là gì?',
+      options: null,
+      correctAnswer: 'apple',
+      acceptedAnswers: ['an apple'],
+      explanationVi: 'Từ vựng trái cây quen thuộc trong tiếng Anh.',
+      points: 100,
+      ...overrides,
+    };
+  }
+
+  it('spawns a typing pedestal with zero 4-choice blocks while keeping other question types unchanged', () => {
+    const mixed: QuestionItem[] = [
+      typingQuestion({ id: 'q-typing-bay' }),
+      ...sampleQuestions(),
+    ];
+    const world = createStageWorld({
+      stage: stages[0],
+      questions: mixed,
+      playerAvatarId: AVATAR_OPTIONS[0].id,
+      playerName: 'Minh',
+    });
+
+    const typingBay = world.bays[0];
+    expect(typingBay.blocks).toHaveLength(0);
+    expect(typingBay.wordOrderChunks).toEqual([]);
+    expect(typingBay.typingPedestal).not.toBeNull();
+
+    const ped = typingBay.typingPedestal!;
+    expect(ped.state).toBe('active');
+    expect(ped.label).toBe('GÕ ĐÁP ÁN');
+    expect([ped.x, ped.y, ped.width, ped.height].every(Number.isInteger)).toBe(true);
+    expect(ped.y + ped.height).toBe(world.groundY);
+    expect(ped.x + ped.width).toBeLessThan(typingBay.monster.x);
+    expect(ped.triggerMinX).toBeLessThan(ped.x);
+    expect(ped.triggerMaxX).toBeLessThan(typingBay.gateX);
+
+    // Existing multiple_choice, fill_blank, word_order bays remain untouched
+    expect(world.bays[1].typingPedestal).toBeNull();
+    expect(world.bays[1].blocks).toHaveLength(4);
+    expect(world.bays[2].typingPedestal).toBeNull();
+    expect(world.bays[2].blocks).toHaveLength(4);
+    expect(world.bays[3].typingPedestal).toBeNull();
+    expect(world.bays[3].blocks.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('detects pedestal proximity, canvas tap hit-testing, and ignores block auto-bonk on typing bays', () => {
+    const world = createStageWorld({
+      stage: stages[0],
+      questions: [typingQuestion()],
+      playerAvatarId: AVATAR_OPTIONS[0].id,
+      playerName: 'An',
+    });
+    const ped = world.bays[0].typingPedestal!;
+
+    // At initial spawn (x = 120), player is not yet near the pedestal
+    expect(isPlayerNearTypingPedestal(world, world.bays[0])).toBe(false);
+    expect(stepStageWorld(world, idle, dt).nearTypingBayIndex).toBeNull();
+
+    // Walking right into trigger zone activates nearTypingBayIndex
+    world.player.x = ped.x - 10;
+    expect(isPlayerNearTypingPedestal(world, world.bays[0])).toBe(true);
+    expect(stepStageWorld(world, idle, dt).nearTypingBayIndex).toBe(0);
+
+    // Clicking the pedestal hits the typing bay; clicking far away misses
+    const vw = 960;
+    const vh = 600;
+    const view = camera(world, vw, vh);
+    const hitBay = tapStageTypingPedestal(
+      world,
+      ped.x + ped.width / 2 - view.x,
+      ped.y + ped.height / 2 - view.y,
+      vw,
+      vh,
+    );
+    expect(hitBay?.index).toBe(0);
+    expect(ped.pulseTimer).toBeGreaterThan(0);
+
+    expect(tapStageTypingPedestal(world, 10, 10, vw, vh)).toBeNull();
+    expect(
+      tapStageCanvasBlock(
+        world,
+        ped.x + ped.width / 2 - view.x,
+        ped.y + ped.height / 2 - view.y,
+        vw,
+        vh,
+      ),
+    ).toBeNull();
+  });
+
+  it('penalizes wrong typed answers and unlocks gate, defeats monster, and advances progress on exact/accepted answers', () => {
+    const questions = [
+      typingQuestion({ id: 'q-t-1', correctAnswer: 'apple', acceptedAnswers: ['an apple'] }),
+      sampleQuestions()[0],
+    ];
+    const world = createStageWorld({
+      stage: stages[0],
+      questions,
+      playerAvatarId: AVATAR_OPTIONS[0].id,
+      playerName: 'Linh',
+    });
+    const bay0 = world.bays[0];
+    const ped = bay0.typingPedestal!;
+    world.player.x = ped.x;
+
+    // Wrong spelling triggers recoil/flash without unlocking gate
+    const startX = world.player.x;
+    const wrongRes = resolveTypingBay(world, 'aple', 0);
+    expect(wrongRes.isCorrect).toBe(false);
+    expect(wrongRes.bayCompleted).toBe(false);
+    expect(wrongRes.event?.submittedAnswer).toBe('aple');
+    expect(wrongRes.activeBayIndex).toBe(0);
+    expect(bay0.completed).toBe(false);
+    expect(bay0.hadWrongAttempt).toBe(true);
+    expect(bay0.monster.defeated).toBe(false);
+    expect(ped.state).toBe('active');
+    expect(ped.wrongFlashTimer).toBeGreaterThan(0);
+    expect(world.player.hurtTimer).toBeGreaterThan(0);
+    expect(world.player.x).toBeLessThan(startX);
+
+    // Accepted alias with surrounding whitespace & mixed case resolves bay cleanly
+    const rightRes = resolveTypingBay(world, '  An Apple  ', 0);
+    expect(rightRes.isCorrect).toBe(true);
+    expect(rightRes.bayCompleted).toBe(true);
+    expect(rightRes.event?.submittedAnswer).toBe('An Apple');
+    expect(rightRes.event?.firstTryCorrect).toBe(false);
+    expect(rightRes.clearedBaysCount).toBe(1);
+    expect(rightRes.activeBayIndex).toBe(1);
+    expect(bay0.completed).toBe(true);
+    expect(bay0.monster.defeated).toBe(true);
+    expect(bay0.monster.currentHp).toBe(0);
+    expect(ped.state).toBe('solved');
+    expect(world.projectiles.length).toBeGreaterThanOrEqual(1);
+    expect(world.activeBayIndex).toBe(1);
+
+    // Stepping simulation slides gate open and lets the knight walk past gate 0 into bay 1
+    for (let f = 0; f < 30; f++) {
+      stepStageWorld(world, moveRight, dt);
+    }
+    expect(bay0.gateOpenProgress).toBeGreaterThan(0.9);
+    for (let f = 0; f < 160; f++) {
+      stepStageWorld(world, moveRight, dt);
+    }
+    expect(world.player.x).toBeGreaterThan(bay0.gateX);
+  });
+
+  it('tracks firstTryCorrect when solved on the first typed attempt', () => {
+    const world = createStageWorld({
+      stage: stages[0],
+      questions: [typingQuestion()],
+      playerAvatarId: AVATAR_OPTIONS[0].id,
+      playerName: 'Nam',
+    });
+
+    const res = resolveTypingBay(world, 'apple', 0);
+    expect(res.isCorrect).toBe(true);
+    expect(res.event?.firstTryCorrect).toBe(true);
+    expect(res.event?.submittedAnswer).toBe('apple');
+    expect(world.bays[0].completed).toBe(true);
+    expect(world.engagedMonsterId).toBeNull();
+  });
+
+  it('renders an integer-snapped 16-bit typing pedestal with dynamic labels and zero A-D blocks', () => {
+    const world = createStageWorld({
+      stage: stages[0],
+      questions: [typingQuestion()],
+      playerAvatarId: AVATAR_OPTIONS[0].id,
+      playerName: 'Khoa',
+    });
+    const ped = world.bays[0].typingPedestal!;
+    const vw = 960;
+    const vh = 600;
+
+    const renderSnap = () => {
+      const { ctx, labels, rects } = createMockCanvas();
+      renderStageWorld(ctx, world, vw, vh);
+      return { labels, rects };
+    };
+
+    // Active pedestal (far)
+    world.player.x = ped.x - 160;
+    const farSnap = renderSnap();
+    expect(farSnap.labels.some((l) => l.text === 'GÕ ĐÁP ÁN')).toBe(true);
+    expect(farSnap.labels.some((l) => /^[A-D]$/.test(l.text))).toBe(false);
+    expect(
+      farSnap.rects.every((r) => [r.x, r.y, r.w, r.h].every(Number.isInteger)),
+    ).toBe(true);
+
+    // Active pedestal (near)
+    world.player.x = ped.x;
+    const nearSnap = renderSnap();
+    expect(nearSnap.labels.some((l) => l.text === 'GÕ ĐÁP ÁN [E]')).toBe(true);
+
+    // Solved pedestal
+    resolveTypingBay(world, 'apple', 0);
+    const solvedSnap = renderSnap();
+    expect(solvedSnap.labels.some((l) => l.text === '✓ ĐÃ MỞ')).toBe(true);
   });
 });

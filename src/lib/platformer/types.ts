@@ -53,6 +53,17 @@ export interface AnswerBlock extends Box {
   bumpTimer: number;
 }
 
+export interface TypingPedestal extends Box {
+  id: string;
+  bayIndex: number;
+  label: string;
+  triggerMinX: number;
+  triggerMaxX: number;
+  state: 'active' | 'solved';
+  pulseTimer: number;
+  wrongFlashTimer: number;
+}
+
 export interface Monster extends StageMonsterNode {
   homeX: number;
   hurtTimer: number;
@@ -67,6 +78,7 @@ export interface QuestionBay {
   gateX: number;
   gateOpenProgress: number;
   blocks: AnswerBlock[];
+  typingPedestal: TypingPedestal | null;
   monster: Monster;
   completed: boolean;
   hadWrongAttempt: boolean;
@@ -104,6 +116,7 @@ export interface StageStepEvents {
   currentQuestion: QuestionItem | null;
   clearedBaysCount: number;
   activeMonster: StageMonsterNode | null;
+  nearTypingBayIndex: number | null;
   reachedGoalFlag: boolean;
   coinsCollectedDelta: number;
   progressRatio: number;

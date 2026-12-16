@@ -8,6 +8,7 @@ export interface TouchGamepadProps {
   onJumpPress: () => void;
   onJumpRelease: () => void;
   disabled?: boolean;
+  hidden?: boolean;
   forceVisible?: boolean;
 }
 
@@ -71,8 +72,10 @@ export function TouchGamepad({
   onJumpPress,
   onJumpRelease,
   disabled = false,
+  hidden = false,
   forceVisible = false,
 }: TouchGamepadProps) {
+  const isBlocked = disabled || hidden;
   type Direction = 'left' | 'right' | null;
   const dpadRef = useRef<HTMLDivElement>(null);
   const jumpRef = useRef<HTMLButtonElement>(null);
@@ -136,7 +139,7 @@ export function TouchGamepad({
       releaseDpad();
       releaseJump();
     };
-    if (disabled) {
+    if (isBlocked) {
       releaseAll();
       return;
     }
@@ -147,10 +150,10 @@ export function TouchGamepad({
       document.removeEventListener('visibilitychange', releaseAll);
       releaseAll();
     };
-  }, [disabled, releaseDpad, releaseJump]);
+  }, [isBlocked, releaseDpad, releaseJump]);
 
   const trackDirection = (event: React.PointerEvent<HTMLDivElement>) => {
-    if (disabled || activeDpadPointerIdRef.current !== event.pointerId) return;
+    if (isBlocked || activeDpadPointerIdRef.current !== event.pointerId) return;
     const { left, width } = event.currentTarget.getBoundingClientRect();
     const x = event.clientX - left;
     const offset = x - width / 2;
@@ -172,10 +175,13 @@ export function TouchGamepad({
 
   return (
     <div
+      aria-hidden={hidden || undefined}
       className={`${
-        forceVisible || isTouchViewport
-          ? 'flex'
-          : 'hidden max-md:flex [@media(pointer:coarse)]:flex'
+        hidden
+          ? 'hidden'
+          : forceVisible || isTouchViewport
+            ? 'flex'
+            : 'hidden max-md:flex [@media(pointer:coarse)]:flex'
       } pointer-events-none fixed inset-x-0 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-30 items-end justify-between pl-[max(0.875rem,env(safe-area-inset-left))] pr-[max(0.875rem,env(safe-area-inset-right))] select-none`}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -183,7 +189,7 @@ export function TouchGamepad({
         ref={dpadRef}
         className="pointer-events-auto flex touch-none items-center gap-1 rounded-[2px] border-[3px] border-[#090d16] bg-[#141c2b] p-1.5 shadow-[inset_2px_2px_0_#334155,inset_-2px_-2px_0_#090d16,0_4px_0_#090d16]"
         onPointerDown={(e) => {
-          if (disabled || e.button !== 0 || activeDpadPointerIdRef.current !== null) return;
+          if (isBlocked || e.button !== 0 || activeDpadPointerIdRef.current !== null) return;
           e.preventDefault();
           e.currentTarget.setPointerCapture(e.pointerId);
           activeDpadPointerIdRef.current = e.pointerId;
@@ -198,7 +204,7 @@ export function TouchGamepad({
           <button
             key={side}
             type="button"
-            disabled={disabled}
+            disabled={isBlocked}
             aria-label={side === 'left' ? 'Chạy sang trái' : 'Chạy sang phải'}
             aria-pressed={direction === side}
             className={`flex h-14 w-14 cursor-pointer touch-none items-center justify-center rounded-[2px] border-[3px] border-[#090d16] select-none disabled:opacity-40 sm:h-16 sm:w-16 ${
@@ -216,11 +222,11 @@ export function TouchGamepad({
         <button
           ref={jumpRef}
           type="button"
-          disabled={disabled}
+          disabled={isBlocked}
           aria-label="Nhảy húc đáp án"
           aria-pressed={jumpActive}
           onPointerDown={(e) => {
-            if (disabled || e.button !== 0 || activeJumpPointerIdRef.current !== null) return;
+            if (isBlocked || e.button !== 0 || activeJumpPointerIdRef.current !== null) return;
             e.preventDefault();
             e.currentTarget.setPointerCapture(e.pointerId);
             activeJumpPointerIdRef.current = e.pointerId;
