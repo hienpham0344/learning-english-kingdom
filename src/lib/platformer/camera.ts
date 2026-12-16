@@ -47,10 +47,19 @@ export function camera(
   let focusX = playerCenterX + p.facing * 24;
 
   if (isStageWorld(world) && world.bays.length > 0) {
-    const bay = world.bays[clamp(world.activeBayIndex, 0, world.bays.length - 1)];
-    if (bay && !bay.completed && playerCenterX >= bay.startX - 180 && playerCenterX <= bay.endX + 40) {
-      const bayCenter = (bay.startX + 40 + bay.gateX - 40) / 2;
-      if (safeW >= 860) {
+    // The HUD can already point at the next quiz while the previous monster tumbles.
+    const bay = world.bays.find((candidate) => {
+      if (playerCenterX < candidate.startX - 180 || playerCenterX > candidate.endX + 80) return false;
+      const m = candidate.monster;
+      return !candidate.completed || world.projectiles.some((bolt) => bolt.active && bolt.bayIndex === candidate.index)
+        || (!m.defeated && (!!m.deathPhase || m.hurtTimer > 0));
+    });
+    if (bay) {
+      const m = bay.monster;
+      if (m.shielded === false || m.deathPhase || m.hurtTimer || world.projectiles.some((bolt) => bolt.active && bolt.bayIndex === bay.index)) {
+        focusX = (playerCenterX + center(m)) / 2;
+      } else if (safeW >= 860) {
+        const bayCenter = (bay.startX + bay.gateX) / 2;
         focusX = bayCenter * 0.56 + playerCenterX * 0.44;
       } else {
         focusX = playerCenterX + p.facing * 20;
@@ -102,6 +111,10 @@ export function camera(
     prev.y += (targetY - prev.y) * alpha;
   }
 
+  prev.x = clamp(
+    clamp(prev.x, playerCenterX + maxPlayerMargin - safeW, playerCenterX - minPlayerMargin),
+    0, Math.max(0, world.worldWidth - safeW),
+  );
   return {
     x: Math.round(prev.x),
     y: Math.round(prev.y),

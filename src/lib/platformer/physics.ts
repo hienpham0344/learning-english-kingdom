@@ -1,5 +1,5 @@
 import { playCoinSfx, playDoubleJumpSfx, playJumpSfx } from './sfx';
-import type { Box, CommonWorld, Platform, PlatformerInput, Player, Pose } from './types';
+import type { Box, CommonWorld, Platform, PlatformerInput, Player, PopCoin, Pose } from './types';
 
 export const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 export const center = (b: Box) => b.x + b.width / 2;
@@ -41,6 +41,10 @@ export function baseWorld(
       coyoteTime: 0.12,
       jumpsRemaining: 2,
       maxJumps: 2,
+      jumpBufferTimer: 0,
+      invincibleTimer: 0,
+      autoStompBayIndex: null,
+      mushroomBounceTimer: 0,
       attackTimer: 0,
       hurtTimer: 0,
       landSquashTimer: 0,
@@ -168,13 +172,30 @@ function updateFootwork(w: CommonWorld, wasGrounded: boolean, distance: number) 
   syncPlayerPose(w);
 }
 
-function animate(w: CommonWorld, dt: number): void {
+type PhysicsWorld = CommonWorld & { popCoins?: PopCoin[] };
+
+export function popCoin(w: PhysicsWorld, x: number, y: number): void {
+  w.popCoins?.push({ x, y, vy: -170, life: 0.42, maxLife: 0.42 });
+}
+
+function animate(w: PhysicsWorld, dt: number): void {
   w.timeSec += dt;
   const p = w.player;
   p.landSquashTimer = Math.max(0, (p.landSquashTimer ?? 0) - dt);
   p.skidTimer = Math.max(0, (p.skidTimer ?? 0) - dt);
   p.attackTimer = Math.max(0, p.attackTimer - dt);
   p.hurtTimer = Math.max(0, p.hurtTimer - dt);
+  p.jumpBufferTimer = Math.max(0, (p.jumpBufferTimer ?? 0) - dt);
+  p.invincibleTimer = Math.max(0, (p.invincibleTimer ?? 0) - dt);
+  p.mushroomBounceTimer = Math.max(0, (p.mushroomBounceTimer ?? 0) - dt);
+  if (w.popCoins?.length) {
+    for (const coin of w.popCoins) {
+      coin.y += coin.vy * dt;
+      coin.vy += 460 * dt;
+      coin.life -= dt;
+    }
+    w.popCoins = w.popCoins.filter((coin) => coin.life > 0);
+  }
   for (const m of w.mushrooms) m.bounceTimer = Math.max(0, m.bounceTimer - dt);
   for (const s of w.particles) {
     s.life -= dt;
@@ -195,6 +216,7 @@ function rescue(w: CommonWorld): void {
   p.x = p.lastSafeX;
   p.y = w.groundY - p.height - 2;
   p.vy = -620;
+  p.mushroomBounceTimer = 0.28;
   p.vx = 0;
   p.standingOn = null;
   p.grounded = false;
@@ -202,6 +224,21 @@ function rescue(w: CommonWorld): void {
   p.jumpsRemaining = 1;
   burst(w, center(p), bottom(p), 12, starPalette, 'wing');
   playDoubleJumpSfx();
+}
+
+function jump(w: CommonWorld) {
+  const p = w.player;
+  const air = !p.grounded && p.coyoteTime <= 0;
+  p.jumpsRemaining = Math.max(0, p.jumpsRemaining - 1);
+  p.jumpBufferTimer = p.mushroomBounceTimer = p.coyoteTime = 0;
+  p.grounded = false;
+  p.standingOn = null;
+  p.vy = JUMP_VELOCITY;
+  dust(w, center(p), bottom(p), 0, air ? 2 : 3);
+  if (air) {
+    burst(w, center(p), bottom(p), 8, starPalette, 'star');
+    playDoubleJumpSfx();
+  } else playJumpSfx();
 }
 
 function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: number, locked: boolean) {
@@ -217,17 +254,11 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
   p.vx = locked ? 0 : p.vx + clamp(direction * RUN_SPEED - p.vx, -maxStep, maxStep);
   if (direction) p.facing = direction > 0 ? 1 : -1;
 
-  if (!locked && input.jumpJustPressed && p.jumpsRemaining > 0) {
-    const air = !p.grounded && p.coyoteTime <= 0;
-    p.jumpsRemaining--;
-    p.coyoteTime = 0;
-    p.grounded = false;
-    p.standingOn = null;
-    p.vy = JUMP_VELOCITY;
-    dust(w, center(p), bottom(p), 0, air ? 2 : 3);
-    if (air) burst(w, center(p), bottom(p), 8, starPalette, 'star');
-    if (air) playDoubleJumpSfx();
-    else playJumpSfx();
+  if (!locked && input.jumpJustPressed) {
+    if (p.grounded || p.coyoteTime > 0 || p.jumpsRemaining > 0) jump(w);
+    else p.jumpBufferTimer = 0.18;
+  } else if (!locked && !p.grounded && !input.jumpHeld && !p.mushroomBounceTimer && p.vy < -260) {
+    p.vy += (-260 - p.vy) * Math.min(1, 22 * dt);
   }
 
   const oldX = p.x;
@@ -273,6 +304,7 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
     if (!tile.oneWay) {
       p.lastSafeX = clamp(p.x, tile.x + 4, Math.max(tile.x + 4, tile.x + tile.width - p.width - 4));
     }
+    if (!locked && p.jumpBufferTimer) jump(w);
   } else {
     p.coyoteTime = Math.max(0, p.coyoteTime - dt);
     if (!p.coyoteTime) p.jumpsRemaining = Math.min(p.jumpsRemaining, p.maxJumps - 1);
@@ -282,6 +314,7 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
     if (m.bounceTimer || p.vy < 0 || !overlapsX(p, m) || bottom(p) < m.y || p.y >= bottom(m)) continue;
     p.y = m.y - p.height;
     p.vy = -620;
+    p.mushroomBounceTimer = 0.28;
     p.jumpsRemaining = 1;
     p.coyoteTime = 0;
     p.grounded = false;
@@ -294,7 +327,7 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
 }
 
 export function stepPhysics(
-  w: CommonWorld,
+  w: PhysicsWorld,
   input: PlatformerInput,
   dt: number,
   maxPlayerX = w.worldWidth - w.player.width,
@@ -310,10 +343,12 @@ export function stepPhysics(
     if (!locked) p.x += ride.motion.x + ride.motion.dx * phase - ride.x;
     p.vy = Math.max(0, (ride.motion.y + ride.motion.dy * phase - ride.y) / (dt || 1));
   }
-  if (p.y > w.groundY + 180) rescue(w);
+  // Stage worlds apply their own pit penalty and checkpoint respawn.
+  const rescueEnabled = !('bays' in w);
+  if (rescueEnabled && p.y > w.groundY + 180) rescue(w);
   else {
     move(w, input, dt, maxPlayerX, locked);
-    if (p.y > w.groundY + 180) rescue(w);
+    if (rescueEnabled && p.y > w.groundY + 180) rescue(w);
   }
   p.x = clamp(p.x, 0, Math.max(0, maxPlayerX));
   const dx = p.x - startX;
@@ -331,6 +366,7 @@ export function stepPhysics(
       continue;
     }
     c.collected = true;
+    popCoin(w, c.x, c.y);
     count++;
     burst(w, c.x, c.y, 5, ['#fbbf24', '#fef08a'], 'star');
   }

@@ -3,13 +3,16 @@ import { isAnswerCorrect } from '@/lib/ranking';
 import type { QuestionItem, StageSummary } from '@/types/kingdom';
 import { camera } from './camera';
 import {
-  baseWorld, burst, center, clamp, dust, monsterHop, platform, stepPhysics, syncPlayerPose, timestep,
+  baseWorld, bottom, burst, center, clamp, coinArc, dust, monsterHop, mushroom, platform,
+  popCoin, stepPhysics, syncPlayerPose, timestep,
 } from './physics';
 import { playCoinSfx, playGateOpenSfx, playPortalSfx } from './sfx';
 import type {
   AnswerBlock,
   BiomeThemeId,
   Box,
+  DangerPit,
+  MissionStarsState,
   Monster,
   PlatformerInput,
   QuestionBay,
@@ -51,8 +54,11 @@ const THEMES: BiomeThemeId[] = [
 
 export const START_ZONE_WIDTH = 320;
 export const PLAYER_SPAWN_X = 120;
-export const BAY_WIDTH_4 = 860;
-export const BAY_WIDTH_5 = 960;
+// Preserve the block spacing and leave room for even the 120px boss to patrol.
+export const BAY_WIDTH_4 = 944;
+export const BAY_WIDTH_5 = 1116;
+const INTERLUDE_WIDTH = 320;
+const PATROL_SPEED = 48;
 export const BAY_WIDTH_TYPING = 640;
 export const VICTORY_STRETCH_WIDTH = 360;
 export const BLOCK_WIDTH = 136;
@@ -297,7 +303,7 @@ function buildBayBlocks(
     const shuffledOrder = shuffleChunkIndices(chunks, `wo:${question.id}:${bayIndex}`);
     const count = shuffledOrder.length;
     const totalSpan = count * BLOCK_WIDTH + Math.max(0, count - 1) * BLOCK_GAP;
-    const usableWidth = bayWidth - 150;
+    const usableWidth = bayWidth - 268;
     const firstX = Math.round(bayStartX + Math.max(24, (usableWidth - totalSpan) / 2));
 
     const blocks: AnswerBlock[] = shuffledOrder.map((grammaticalIdx, slotIdx) => ({
@@ -358,7 +364,7 @@ function buildBayBlocks(
 
   const count = options.length;
   const totalSpan = count * BLOCK_WIDTH + Math.max(0, count - 1) * BLOCK_GAP;
-  const usableWidth = bayWidth - 150;
+  const usableWidth = bayWidth - 268;
   const firstX = Math.round(bayStartX + Math.max(20, (usableWidth - totalSpan) / 2));
 
   const blocks: AnswerBlock[] = options.map((opt, slotIdx) => ({
@@ -403,7 +409,7 @@ function buildTypingPedestal(
     width: TYPING_PEDESTAL_WIDTH,
     height: TYPING_PEDESTAL_HEIGHT,
     triggerMinX: Math.max(bayStartX - 24, x - 96),
-    triggerMaxX: gateX - 20,
+    triggerMaxX: Math.min(x + TYPING_PEDESTAL_WIDTH + 72, gateX - 260),
     state: 'active',
     pulseTimer: 0,
     wrongFlashTimer: 0,
@@ -414,6 +420,7 @@ function buildBayMonster(
   stage: StageSummary,
   bayIndex: number,
   totalBays: number,
+  readingEndX: number,
   gateX: number,
   groundY: number,
 ): Monster {
@@ -427,17 +434,31 @@ function buildBayMonster(
   const pickedMinion = minions[(stageSpriteIdx + bayIndex) % minions.length] ?? MONSTER_SPRITE_LIST[0];
 
   const size = isBoss ? 120 : 88;
-  const centerX = gateX - 80;
-  const homeX = Math.round(centerX - size / 2);
+  const patrolMinX = readingEndX + 56;
+  const patrolMaxX = gateX - size - 12;
+  const homeX = Math.round((patrolMinX + patrolMaxX) / 2);
+  const questionIndices = [bayIndex];
+  const maxHp = isBoss ? Math.max(2, questionIndices.length) : 1;
 
   return {
     id: `${stage.id}-monster-${bayIndex}`,
     name: isBoss ? stage.monsterName : pickedMinion.nameVi,
     spriteId: isBoss ? bossSprite : pickedMinion.id,
     isBoss,
-    questionIndices: [bayIndex],
-    currentHp: 1,
-    maxHp: 1,
+    questionIndices,
+    currentHp: maxHp,
+    maxHp,
+    patrolMinX,
+    patrolMaxX,
+    vx: -PATROL_SPEED,
+    facing: -1,
+    shielded: true,
+    stunTimer: 0,
+    deathPhase: 0,
+    deathTimer: 0,
+    deathVx: 0,
+    deathVy: 0,
+    telegraphTimer: 0,
     defeated: false,
     x: homeX,
     homeX,
@@ -459,6 +480,9 @@ export function createStageWorld(params: {
   const base = baseWorld(params.playerAvatarId, params.playerName, PLAYER_SPAWN_X, 0);
   const bays: QuestionBay[] = [];
   const monsters: Monster[] = [];
+  const dangerPits: DangerPit[] = [];
+  const theme = stageTheme(params.stage);
+  const biome = THEMES.indexOf(theme);
 
   let cursorX = START_ZONE_WIDTH;
   const total = params.questions.length;
@@ -501,7 +525,9 @@ export function createStageWorld(params: {
       q.questionType === 'typing'
         ? buildTypingPedestal(i, bayStartX, bayWidth, gateX, base.groundY)
         : null;
-    const monster = buildBayMonster(params.stage, i, total, gateX, base.groundY);
+    const readingEndX = typingPedestal?.triggerMaxX ??
+      Math.max(bayStartX, ...blocks.map((block) => block.x + block.width));
+    const monster = buildBayMonster(params.stage, i, total, readingEndX, gateX, base.groundY);
     monsters.push(monster);
 
     bays.push({
@@ -521,19 +547,45 @@ export function createStageWorld(params: {
     });
 
     cursorX = bayEndX;
+    if (i < total - 1) {
+      const x = gateX + 120;
+      dangerPits.push({ x, width: 80, respawnX: x - 56, warningSignX: x - 28 });
+      coinArc(base, x - 36, 82, 5);
+      // Both props stay on the far bank, even at the ends of the platform's travel.
+      const rise = 40 + (biome % 3) * 8;
+      platform(base, x + 100, 54, rise, biome % 2 ? 8 : 0, biome % 2 ? 0 : 6);
+      mushroom(base, x + 154);
+      cursorX += INTERLUDE_WIDTH;
+    }
   }
 
   const flagX = cursorX + 240;
   base.worldWidth = cursorX + VICTORY_STRETCH_WIDTH;
 
-  // Single continuous, completely flat, comfortable Mario grass runway
-  platform(base, 0, base.worldWidth);
+  let slabX = 0;
+  for (const pit of dangerPits) {
+    platform(base, slabX, pit.x - slabX);
+    slabX = pit.x + pit.width;
+  }
+  platform(base, slabX, base.worldWidth - slabX);
+  const treasureChest = {
+    x: flagX - 72, y: base.groundY - 36, width: 44, height: 36,
+    opened: false, openTimer: 0, bonusCoins: 5,
+  };
 
   return {
     ...base,
     stage: params.stage,
     questions: params.questions,
-    theme: stageTheme(params.stage),
+    theme,
+    dangerPits,
+    treasureChest,
+    bossHazards: [],
+    popCoins: [],
+    pitFallCount: 0,
+    firstTryCorrectCount: 0,
+    collectedCoinsCount: 0,
+    totalCoinsCount: base.coins.length + treasureChest.bonusCoins,
     bays,
     activeBayIndex: 0,
     autoBonkBlockId: null,
@@ -552,18 +604,21 @@ export function createStageWorld(params: {
   };
 }
 
-function completeBayWithStarBolt(world: StageWorldState, bay: QuestionBay, origin: Box): void {
-  bay.completed = true;
+function solveQuestion(world: StageWorldState, bay: QuestionBay, origin: Box, guided: boolean): void {
+  // A solved quiz is locked immediately. Only a stomp clears the combat gate.
+  if (!bay.hadWrongAttempt) world.firstTryCorrectCount = (world.firstTryCorrectCount ?? 0) + 1;
+  for (const block of bay.blocks) {
+    if (block.state === 'active') block.state = 'wrong';
+  }
+  world.autoBonkBlockId = null;
+  if (guided) world.player.autoStompBayIndex = bay.index;
   const m = bay.monster;
-  m.currentHp = 0;
-  m.defeated = true;
-  m.hurtTimer = 0.34;
   world.player.attackTimer = 0.28;
 
   const startX = center(origin);
   const startY = origin.y + origin.height * 0.4;
   const targetX = center(m);
-  const targetY = m.y + m.height * 0.45;
+  const targetY = m.y + m.height / 2;
 
   const bolt: StarProjectile = {
     id: `star-${bay.index}-${world.timeSec.toFixed(3)}`,
@@ -578,20 +633,9 @@ function completeBayWithStarBolt(world: StageWorldState, bay: QuestionBay, origi
     active: true,
   };
   world.projectiles.push(bolt);
-
-  burst(world, targetX, targetY, 14, ['#fbbf24', '#fde047', '#ffffff', '#34d399'], 'star');
-  world.floatingTexts.push({
-    x: bay.gateX - 40,
-    y: m.y - 16,
-    text: 'CỔNG MỞ!',
-    color: '#10b981',
-    life: 1.0,
-  });
-  playGateOpenSfx();
 }
 
-function bumpBlock(world: StageWorldState, block: AnswerBlock) {
-  block.bumpTimer = 0.22;
+function rewardBonk(world: StageWorldState, block: AnswerBlock) {
   burst(world, center(block), block.y - 6, 8, ['#ffb51b', '#fff3a6', '#ffdf48', '#fffde4'], 'prize');
 }
 
@@ -602,7 +646,7 @@ function penalizeWrongBonk(world: StageWorldState, bay: QuestionBay, block: Answ
   bay.monster.counterAttackTimer = 0.36;
   world.player.hurtTimer = 0.5;
 
-  burst(world, center(world.player), world.player.y + 18, 10, ['#ef4444', '#fb7185', '#fca5a5'], 'spark');
+  burst(world, center(world.player), world.player.y + 18, 10, ['#ef4444', '#f59e0b', '#fb7185'], 'spark');
   world.floatingTexts.push({
     x: center(block),
     y: block.y - 12,
@@ -612,57 +656,117 @@ function penalizeWrongBonk(world: StageWorldState, bay: QuestionBay, block: Answ
   });
 }
 
-function resolveAutoBonkInput(world: StageWorldState, rawInput: PlatformerInput): PlatformerInput {
-  if (world.deathAnim) return { left: false, right: false, jumpHeld: false, jumpJustPressed: false };
-  if (rawInput.left || rawInput.right) {
-    world.autoBonkBlockId = null;
-    return rawInput;
-  }
-  if (!world.autoBonkBlockId) return rawInput;
+function bonk(world: StageWorldState, bay: QuestionBay, block: AnswerBlock): StepAnswerEvent | null {
+  const guided = world.autoBonkBlockId === block.id;
+  if (guided) world.autoBonkBlockId = null;
+  const p = world.player;
+  p.y = Math.max(p.y, bottom(block) + 2);
+  p.vy = 150;
+  p.jumpsRemaining = 0;
+  block.bumpTimer = 0.22;
+  if (block.state !== 'active') return null;
 
-  let targetBay: QuestionBay | undefined;
-  let targetBlock: AnswerBlock | undefined;
-  for (const bay of world.bays) {
-    const found = bay.blocks.find((b) => b.id === world.autoBonkBlockId);
-    if (found) {
-      targetBay = bay;
-      targetBlock = found;
-      break;
+  const ordered = bay.question.questionType === 'word_order';
+  const correct = ordered
+    ? normalizeAnswerText(block.value) === normalizeAnswerText(bay.wordOrderChunks[bay.wordOrderStep] ?? '')
+    : block.isCorrect;
+  const solved = correct && (!ordered || bay.wordOrderStep + 1 === bay.wordOrderChunks.length);
+  if (correct) {
+    rewardBonk(world, block);
+    block.state = 'correct';
+    if (ordered) {
+      bay.wordOrderStep++;
+      for (const sibling of bay.blocks) {
+        if (sibling.state === 'active') sibling.wrongTriedAtStep = -1;
+      }
+    }
+    block.lockedOrder = ordered ? bay.wordOrderStep : 1;
+    if (solved) solveQuestion(world, bay, block, guided);
+    else {
+      playCoinSfx();
+      world.floatingTexts.push({
+        x: center(block), y: block.y - 10, text: `✓ #${bay.wordOrderStep}`, color: '#10b981', life: 0.75,
+      });
+    }
+  } else {
+    if (ordered) {
+      if (block.wrongTriedAtStep === bay.wordOrderStep) return null;
+      block.wrongTriedAtStep = bay.wordOrderStep;
+    } else block.state = 'wrong';
+    penalizeWrongBonk(world, bay, block);
+  }
+
+  return {
+    bayIndex: bay.index,
+    questionIndex: bay.index,
+    question: bay.question,
+    blockId: block.id,
+    submittedAnswer: solved ? bay.question.correctAnswer : block.value,
+    isCorrect: correct,
+    firstTryCorrect: correct && !bay.hadWrongAttempt,
+    bayCompleted: solved,
+  };
+}
+
+function obstacleAhead(world: StageWorldState, direction: number): boolean {
+  const p = world.player;
+  const ahead = (x: number, width: number) => {
+    const gap = direction > 0 ? x - (p.x + p.width) : p.x - (x + width);
+    return gap >= -p.width && gap <= 60;
+  };
+  return !!world.dangerPits?.some((pit) => ahead(pit.x, pit.width)) ||
+    world.platforms.some((tile) => tile.oneWay && tile.y < bottom(p) - 4 && ahead(tile.x, tile.width));
+}
+
+function guidedInput(world: StageWorldState, raw: PlatformerInput, dt: number): PlatformerInput {
+  const p = world.player;
+  if (raw.left || raw.right) {
+    world.autoBonkBlockId = null;
+    p.autoStompBayIndex = null;
+    return raw;
+  }
+  if (!world.autoBonkBlockId && p.autoStompBayIndex == null) return raw;
+  const bay = world.bays.find((b) => !b.completed);
+  const block = bay?.blocks.find((b) => b.id === world.autoBonkBlockId && b.state === 'active');
+  if (!block) world.autoBonkBlockId = null;
+  const m = bay && p.autoStompBayIndex === bay.index && !bay.monster.defeated && !bay.monster.deathPhase
+    ? bay.monster : null;
+  if (!m) p.autoStompBayIndex = null;
+  if (!block && !m) return raw;
+
+  const target = block ?? m!;
+  const dx = center(target) - center(p);
+  const distance = Math.abs(dx);
+  let direction = Math.sign(dx);
+  const wave = world.bossHazards?.some((h) => h.active && h.y < bottom(p) &&
+    h.x <= p.x + p.width + 64 && h.x + h.width >= p.x - 64);
+  let launch = p.grounded && !!wave;
+  if (m?.shielded) {
+    // The bolt tracks the patrol. Brake in the reading zone until impact.
+    direction = 0;
+    p.vx = 0;
+  } else if (block && distance <= 24) {
+    direction = 0;
+    p.vx = 0;
+    p.x += dx * Math.min(1, 18 * dt);
+    launch ||= p.grounded;
+  } else if (m) {
+    const gap = distance - (m.width + p.width) / 2;
+    launch ||= p.grounded && gap <= 86;
+    // A 120px boss is taller than a single jump. Use the second jump on ascent.
+    if (gap < 100 && p.jumpsRemaining > 0 && !p.grounded && p.vy < 0 &&
+        bottom(p) > m.y && p.vy > -400 && m.isBoss) launch = true;
+    if (gap < 32 && bottom(p) > m.y) {
+      // Leave headroom even if a resumed patrol is walking into the take-off point.
+      direction = gap < 18 ? -direction : 0;
+      p.vx = direction * PATROL_SPEED;
+    } else if (distance <= 18) {
+      direction = 0;
+      p.vx = 0;
     }
   }
-
-  const firstUncompleted = world.bays.find((b) => !b.completed);
-  if (
-    !targetBay ||
-    !targetBlock ||
-    targetBay.completed ||
-    (firstUncompleted && targetBay.index > firstUncompleted.index) ||
-    targetBlock.state !== 'active'
-  ) {
-    world.autoBonkBlockId = null;
-    return rawInput;
-  }
-
-  const p = world.player;
-  const dx = center(targetBlock) - center(p);
-  if (Math.abs(dx) > 12) {
-    return {
-      left: dx < 0,
-      right: dx > 0,
-      jumpHeld: false,
-      jumpJustPressed: false,
-      interactJustPressed: false,
-    };
-  }
-
-  const readyToJump = p.grounded || p.coyoteTime > 0;
-  return {
-    left: false,
-    right: false,
-    jumpHeld: readyToJump || p.vy < 0,
-    jumpJustPressed: readyToJump,
-    interactJustPressed: false,
-  };
+  if (direction && p.grounded && obstacleAhead(world, direction)) launch = true;
+  return { left: direction < 0, right: direction > 0, jumpHeld: true, jumpJustPressed: launch };
 }
 
 function decayBlockTimers(bay: QuestionBay, dt: number): void {
@@ -680,6 +784,7 @@ export function startPlayerDeath(world: StageWorldState): void {
   if (world.deathAnim) return;
   const p = world.player;
   world.autoBonkBlockId = null;
+  p.autoStompBayIndex = null;
   p.vx = 0;
   p.vy = 0;
   p.grounded = false;
@@ -744,6 +849,193 @@ export function stepPlayerDeath(world: StageWorldState, dt: number, exitBelowY?:
   return death.phase === 'done';
 }
 
+type DamageEvents = NonNullable<StageStepEvents['hazardDamageEvents']>;
+
+function overlaps(a: Box, b: Box) {
+  return a.x < b.x + b.width && a.x + a.width > b.x && a.y < bottom(b) && bottom(a) > b.y;
+}
+
+function stepMonster(world: StageWorldState, bay: QuestionBay, dt: number) {
+  const m = bay.monster;
+  m.hurtTimer = Math.max(0, m.hurtTimer - dt);
+  m.counterAttackTimer = Math.max(0, m.counterAttackTimer - dt);
+  if (m.defeated) return;
+  if (m.deathPhase) {
+    m.deathTimer = Math.max(0, (m.deathTimer ?? 0) - dt);
+    if (m.deathPhase === 2) {
+      m.x += (m.deathVx ?? 0) * dt;
+      m.y += (m.deathVy ?? 0) * dt;
+      m.deathVy = (m.deathVy ?? 0) + 980 * dt;
+    }
+    if (m.deathTimer > 0) return;
+    if (m.deathPhase === 1) {
+      m.deathPhase = 2;
+      m.deathTimer = 0.38;
+      m.deathVx = center(m) >= center(world.player) ? 95 : -95;
+      m.deathVy = -260;
+    } else if (m.deathPhase === 2) {
+      m.deathPhase = 3;
+      m.deathTimer = 0.2;
+      dust(world, center(m), m.y + m.height / 2, 0, 5);
+    } else {
+      m.defeated = true;
+    }
+    return;
+  }
+
+  if (m.isBoss && m.telegraphTimer) {
+    m.telegraphTimer = Math.max(0, m.telegraphTimer - dt);
+    if (m.telegraphTimer <= 0) {
+      (world.bossHazards ??= []).push({
+        id: `wave-${bay.index}-${world.timeSec}`, x: m.x - 16, y: world.groundY - 24,
+        width: 28, height: 24, vx: -220, active: true,
+      });
+    }
+  }
+  m.stunTimer = Math.max(0, (m.stunTimer ?? 0) - dt);
+  if (m.stunTimer > 0) {
+    m.vx = 0;
+    return;
+  }
+
+  const minX = m.patrolMinX ?? m.homeX;
+  const maxX = m.patrolMaxX ?? m.homeX;
+  m.vx ||= (m.facing ?? -1) * PATROL_SPEED;
+  m.x = clamp(m.x + m.vx * dt, minX, maxX);
+  if (m.x === minX) m.vx = Math.abs(m.vx);
+  if (m.x === maxX) m.vx = -Math.abs(m.vx);
+  m.facing = m.vx > 0 ? 1 : -1;
+  if (bay.index === world.activeBayIndex && !m.hurtTimer && !m.counterAttackTimer) {
+    const time = world.timeSec + bay.index * 0.25;
+    if ((monsterHop(time).lift > 0) !== (monsterHop(time + dt).lift > 0)) {
+      dust(world, center(m), world.groundY, 0, 2);
+    }
+  }
+}
+
+function stepProjectiles(world: StageWorldState, dt: number) {
+  for (const proj of world.projectiles) {
+    if (!proj.active) continue;
+    const m = world.bays[proj.bayIndex].monster;
+    proj.targetX = center(m);
+    proj.targetY = m.y + m.height / 2;
+    proj.progress = Math.min(1, proj.progress + dt * 5.6);
+    const arc = Math.sin(proj.progress * Math.PI) * -28;
+    proj.x = proj.startX + (proj.targetX - proj.startX) * proj.progress;
+    proj.y = proj.startY + (proj.targetY - proj.startY) * proj.progress + arc;
+    if (proj.progress < 1) continue;
+    proj.active = false;
+    if (m.defeated || m.deathPhase) continue;
+    if (m.isBoss && m.shielded && m.questionIndices.length > m.maxHp) {
+      m.maxHp = m.currentHp = m.questionIndices.length;
+    }
+    m.shielded = false;
+    m.stunTimer = 4.5;
+    m.hurtTimer = 0.28;
+    m.vx = 0;
+    if (m.isBoss) {
+      m.currentHp = Math.max(0, m.currentHp - 1);
+      m.telegraphTimer = 0.75;
+    }
+    burst(world, proj.targetX, proj.targetY, 12, ['#fbbf24', '#fef08a', '#34d399'], 'star');
+  }
+  if (world.projectiles.length) world.projectiles = world.projectiles.filter((pr) => pr.active);
+}
+
+function stomp(world: StageWorldState, bay: QuestionBay) {
+  const p = world.player;
+  const m = bay.monster;
+  p.vy = -410;
+  p.grounded = false;
+  p.standingOn = null;
+  p.coyoteTime = 0;
+  p.jumpsRemaining = Math.max(1, p.jumpsRemaining);
+  if (p.autoStompBayIndex === bay.index) p.autoStompBayIndex = null;
+  bay.completed = true;
+  m.currentHp = m.stunTimer = m.telegraphTimer = m.vx = 0;
+  m.deathPhase = 1;
+  m.deathTimer = 0.12;
+  world.floatingTexts.push({
+    x: bay.gateX - 40, y: m.y - 16, text: 'CỔNG MỞ!', color: '#10b981', life: 1,
+  });
+  playGateOpenSfx();
+}
+
+function damagePlayer(world: StageWorldState, events: DamageEvents, reason: DamageEvents[number]['reason']) {
+  const p = world.player;
+  events.push({ reason, x: center(p), y: reason === 'pit' ? world.groundY + 36 : p.y + p.height / 2 });
+  p.grounded = false;
+  p.standingOn = null;
+  p.coyoteTime = 0;
+  p.hurtTimer = 0.45;
+  p.invincibleTimer = 1.2;
+}
+
+function resolveContacts(world: StageWorldState, previousBottom: number, events: DamageEvents) {
+  const p = world.player;
+  if (p.y > world.groundY + 72) {
+    world.pitFallCount = (world.pitFallCount ?? 0) + 1;
+    damagePlayer(world, events, 'pit');
+    let nearest: DangerPit | undefined;
+    let distance = Infinity;
+    for (const pit of world.dangerPits ?? []) {
+      const gap = Math.abs(center(p) - (pit.x + pit.width / 2));
+      if (gap < distance) {
+        nearest = pit;
+        distance = gap;
+      }
+    }
+    p.x = nearest?.respawnX ?? p.lastSafeX;
+    p.y = world.groundY - p.height - 6;
+    p.vx = p.vy = p.jumpBufferTimer = p.mushroomBounceTimer = 0;
+    return;
+  }
+
+  for (const bay of world.bays) {
+    const m = bay.monster;
+    if (m.defeated || m.deathPhase || !overlaps(p, m)) continue;
+    if (m.shielded === false && p.vy > 0 && previousBottom <= m.y + m.height * 0.62) {
+      stomp(world, bay);
+    } else if (!p.invincibleTimer) {
+      damagePlayer(world, events, 'monster');
+      const side = center(p) <= center(m) ? -1 : 1;
+      p.vx = side * 230;
+      p.vy = -240;
+      p.x = clamp(p.x + side * 12, 0, bay.gateX - 54);
+      m.counterAttackTimer = 0.32;
+    }
+  }
+  for (const h of world.bossHazards ?? []) {
+    if (!h.active || p.invincibleTimer || !overlaps(p, h)) continue;
+    h.active = false;
+    damagePlayer(world, events, 'boss_hazard');
+    p.vy = -210;
+  }
+}
+
+function openChest(world: StageWorldState): number {
+  const chest = world.treasureChest;
+  if (!chest || chest.opened || !overlaps(world.player, chest)) return 0;
+  chest.opened = true;
+  chest.openTimer = 0.01;
+  for (let i = 0; i < chest.bonusCoins; i++) {
+    popCoin(world, center(chest) + (i - (chest.bonusCoins - 1) / 2) * 10, chest.y);
+  }
+  burst(world, center(chest), chest.y, 14, ['#fbbf24', '#fff3a6', '#fffde4'], 'prize');
+  playCoinSfx();
+  return chest.bonusCoins;
+}
+
+function missionStars(world: StageWorldState): MissionStarsState {
+  const clear = world.reachedGoalFlag;
+  const accuracy80 = !world.questions.length ||
+    (world.firstTryCorrectCount ?? 0) / world.questions.length >= 0.8;
+  const coinsAndNoPit = (!world.totalCoinsCount ||
+    (world.collectedCoinsCount ?? 0) / world.totalCoinsCount >= 0.85) && !world.pitFallCount;
+  const total = (Number(clear) + Number(accuracy80) + Number(coinsAndNoPit)) as MissionStarsState['total'];
+  return { clear, accuracy80, coinsAndNoPit, total };
+}
+
 export function stepStageWorld(
   world: StageWorldState,
   input: PlatformerInput,
@@ -760,47 +1052,38 @@ export function stepStageWorld(
       reachedGoalFlag: false,
       coinsCollectedDelta: 0,
       progressRatio: 0,
+      hazardDamageEvents: [],
+      wordOrderProgressEvent: null,
+      chestOpenedDelta: false,
+      pitFallCount: world.pitFallCount ?? 0,
+      missionStars: missionStars(world),
     };
   }
   const dt = timestep(dtSec);
   const answerEvents: StepAnswerEvent[] = [];
+  const hazardDamageEvents: DamageEvents = [];
+  let wordOrderProgressEvent: StageStepEvents['wordOrderProgressEvent'] = null;
+
+  if (world.bossHazards?.length) {
+    const bossBay = world.bays.find((bay) => bay.monster.isBoss);
+    for (const hazard of world.bossHazards) {
+      if (!hazard.active) continue;
+      hazard.x += hazard.vx * dt;
+      if (hazard.x < (bossBay?.startX ?? 0) - 40) hazard.active = false;
+    }
+    world.bossHazards = world.bossHazards.filter((hazard) => hazard.active);
+  }
 
   for (const bay of world.bays) {
     if (bay.completed && bay.gateOpenProgress < 1) {
       bay.gateOpenProgress = Math.min(1, bay.gateOpenProgress + dt * 3.8);
     }
-    const m = bay.monster;
-    m.hurtTimer = Math.max(0, m.hurtTimer - dt);
-    m.counterAttackTimer = Math.max(0, m.counterAttackTimer - dt);
-    if (!m.defeated) {
-      m.x = m.homeX + Math.round(Math.sin((world.timeSec + dt) * 2.1 + bay.index) * 8);
-      if (bay.index === world.activeBayIndex && !m.hurtTimer && !m.counterAttackTimer) {
-        const time = world.timeSec + bay.index * 0.25;
-        const airborne = monsterHop(time).lift > 0;
-        if (airborne !== (monsterHop(time + dt).lift > 0)) {
-          dust(world, center(m), world.groundY, 0, 2);
-        }
-      }
-    }
+    stepMonster(world, bay, dt);
     decayBlockTimers(bay, dt);
   }
+  stepProjectiles(world, dt);
 
-  for (const proj of world.projectiles) {
-    if (!proj.active) continue;
-    proj.progress = Math.min(1, proj.progress + dt * 5.6);
-    const arc = Math.sin(proj.progress * Math.PI) * -28;
-    proj.x = proj.startX + (proj.targetX - proj.startX) * proj.progress;
-    proj.y = proj.startY + (proj.targetY - proj.startY) * proj.progress + arc;
-    if (proj.progress >= 1) {
-      proj.active = false;
-      burst(world, proj.targetX, proj.targetY, 12, ['#fbbf24', '#fef08a', '#34d399'], 'star');
-    }
-  }
-  if (world.projectiles.length > 0) {
-    world.projectiles = world.projectiles.filter((pr) => pr.active);
-  }
-
-  const effectiveInput = resolveAutoBonkInput(world, input);
+  const effectiveInput = guidedInput(world, input, dt);
   const blockingBay = world.bays.find((b) => !b.completed);
   const maxPlayerX = blockingBay
     ? blockingBay.gateX - 54
@@ -808,152 +1091,41 @@ export function stepStageWorld(
 
   const prevTop = world.player.y;
   const wasRisingBeforeStep = world.player.vy < 0;
-  const coinsCollectedDelta =
+  let coinsCollectedDelta =
     dt > 0 ? stepPhysics(world, effectiveInput, dt, maxPlayerX, false) : 0;
 
   // Check the underside of answer blocks only while rising.
   const p = world.player;
-  if (dt > 0 && (p.vy < 0 || (wasRisingBeforeStep && p.vy <= 20))) {
-    const playerCenterX = center(p);
-    const playerTop = p.y;
-
-    let closestBlock: AnswerBlock | null = null;
-    let closestBay: QuestionBay | null = null;
-    let closestDist = Number.POSITIVE_INFINITY;
-
-    for (const bay of world.bays) {
-      if (bay.completed) continue;
-      if (blockingBay && bay.index > blockingBay.index) break;
+  if (dt > 0 && p.autoStompBayIndex == null && (p.vy < 0 || (wasRisingBeforeStep && p.vy <= 20))) {
+    const bay = blockingBay;
+    if (bay && bay.blocks.some((block) => block.state === 'active')) {
+      let closest: AnswerBlock | undefined;
+      let bestDistance = Infinity;
       for (const block of bay.blocks) {
-        const horizDist = Math.abs(playerCenterX - center(block));
-        if (horizDist > block.width * 0.55) continue;
-
-        const blockBottom = block.y + block.height;
-        const inBonkBand =
-          playerTop >= blockBottom - 18 && playerTop <= blockBottom + 14;
-        const sweptIntoUnderside =
-          prevTop >= blockBottom - 18 &&
-          playerTop <= blockBottom + 14 &&
-          playerTop >= block.y - 16;
-
-        if ((inBonkBand || sweptIntoUnderside) && horizDist < closestDist) {
-          closestDist = horizDist;
-          closestBlock = block;
-          closestBay = bay;
+        const dx = Math.abs(center(p) - center(block));
+        // Traversal hops must not submit an answer on the way to the selected target.
+        if (world.autoBonkBlockId && (block.id !== world.autoBonkBlockId || dx > 24)) continue;
+        if (dx > block.width * 0.55 || dx >= bestDistance) continue;
+        const underside = bottom(block);
+        if (p.y <= underside + 14 && (p.y >= underside - 18 || (prevTop >= underside - 18 && p.y >= block.y - 16))) {
+          closest = block;
+          bestDistance = dx;
         }
       }
-    }
-
-    if (closestBlock && closestBay) {
-      if (world.autoBonkBlockId === closestBlock.id) {
-        world.autoBonkBlockId = null;
-      }
-
-      p.y = Math.max(p.y, closestBlock.y + closestBlock.height + 2);
-      p.vy = 150;
-      p.jumpsRemaining = 0;
-      if (closestBlock.state === 'active') bumpBlock(world, closestBlock);
-      else closestBlock.bumpTimer = 0.22;
-
-      if (closestBlock.state === 'correct' || closestBlock.state === 'wrong') {
-        // Already locked green or disabled grey — rebound cleanly with zero duplicate penalty
-      } else if (closestBay.question.questionType === 'word_order') {
-        const expectedChunk = closestBay.wordOrderChunks[closestBay.wordOrderStep] ?? '';
-        const matchesNextStep =
-          normalizeAnswerText(closestBlock.value) === normalizeAnswerText(expectedChunk);
-
-        if (matchesNextStep) {
-          closestBay.wordOrderStep += 1;
-          closestBlock.state = 'correct';
-          closestBlock.lockedOrder = closestBay.wordOrderStep;
-
-          // Clear per-step wrong locks on remaining active chunks so they can be bonked in later steps
-          for (const sibling of closestBay.blocks) {
-            if (sibling.state === 'active') {
-              sibling.wrongTriedAtStep = -1;
-            }
-          }
-
-          if (closestBay.wordOrderStep >= closestBay.wordOrderChunks.length) {
-            const firstTryCorrect = !closestBay.hadWrongAttempt;
-            completeBayWithStarBolt(world, closestBay, closestBlock);
-            answerEvents.push({
-              bayIndex: closestBay.index,
-              questionIndex: closestBay.index,
-              question: closestBay.question,
-              blockId: closestBlock.id,
-              submittedAnswer: closestBay.question.correctAnswer,
-              isCorrect: true,
-              firstTryCorrect,
-              bayCompleted: true,
-            });
-          } else {
-            playCoinSfx();
-            burst(
-              world,
-              center(closestBlock),
-              closestBlock.y,
-              7,
-              ['#10b981', '#fbbf24', '#ffffff'],
-              'star',
-            );
-            world.floatingTexts.push({
-              x: center(closestBlock),
-              y: closestBlock.y - 10,
-              text: `✓ #${closestBay.wordOrderStep}`,
-              color: '#10b981',
-              life: 0.75,
-            });
-          }
-        } else if (closestBlock.wrongTriedAtStep !== closestBay.wordOrderStep) {
-          closestBlock.wrongTriedAtStep = closestBay.wordOrderStep;
-          penalizeWrongBonk(world, closestBay, closestBlock);
-          answerEvents.push({
-            bayIndex: closestBay.index,
-            questionIndex: closestBay.index,
-            question: closestBay.question,
-            blockId: closestBlock.id,
-            submittedAnswer: closestBlock.value,
-            isCorrect: false,
-            firstTryCorrect: false,
-            bayCompleted: false,
-          });
-        }
-      } else {
-        // multiple_choice & fill_blank
-        if (closestBlock.isCorrect) {
-          const firstTryCorrect = !closestBay.hadWrongAttempt;
-          closestBlock.state = 'correct';
-          closestBlock.lockedOrder = 1;
-          completeBayWithStarBolt(world, closestBay, closestBlock);
-          answerEvents.push({
-            bayIndex: closestBay.index,
-            questionIndex: closestBay.index,
-            question: closestBay.question,
-            blockId: closestBlock.id,
-            submittedAnswer: closestBay.question.correctAnswer,
-            isCorrect: true,
-            firstTryCorrect,
-            bayCompleted: true,
-          });
-        } else if (!closestBlock.wrongTried) {
-          closestBlock.state = 'wrong';
-          penalizeWrongBonk(world, closestBay, closestBlock);
-          answerEvents.push({
-            bayIndex: closestBay.index,
-            questionIndex: closestBay.index,
-            question: closestBay.question,
-            blockId: closestBlock.id,
-            submittedAnswer: closestBlock.value,
-            isCorrect: false,
-            firstTryCorrect: false,
-            bayCompleted: false,
-          });
+      if (closest) {
+        const event = bonk(world, bay, closest);
+        if (event) answerEvents.push(event);
+        if (event?.isCorrect && !event.bayCompleted) {
+          wordOrderProgressEvent = {
+            bayIndex: bay.index, wordOrderStep: bay.wordOrderStep, totalSteps: bay.wordOrderChunks.length,
+          };
         }
       }
-      syncPlayerPose(world);
     }
   }
+
+  resolveContacts(world, prevTop + p.height, hazardDamageEvents);
+  syncPlayerPose(world);
 
   // Re-evaluate active bay and flagpole victory
   const nextBlockingBay = world.bays.find((b) => !b.completed);
@@ -961,6 +1133,13 @@ export function stepStageWorld(
     ? nextBlockingBay.index
     : Math.max(0, world.bays.length - 1);
   world.engagedMonsterId = nextBlockingBay ? nextBlockingBay.monster.id : null;
+
+  const chest = world.treasureChest;
+  if (chest?.opened) chest.openTimer += dt;
+  const bonus = nextBlockingBay ? 0 : openChest(world);
+  coinsCollectedDelta += bonus;
+  world.collectedCoinsCount = world.coins.reduce((sum, c) => sum + Number(c.collected), 0)
+    + (chest?.opened ? chest.bonusCoins : 0);
 
   const flagX = world.goalFlag.x;
   if (!nextBlockingBay && !world.reachedGoalFlag && p.x >= flagX - 24) {
@@ -983,6 +1162,11 @@ export function stepStageWorld(
 
   return {
     answerEvents,
+    hazardDamageEvents,
+    wordOrderProgressEvent,
+    chestOpenedDelta: bonus > 0,
+    pitFallCount: world.pitFallCount ?? 0,
+    missionStars: missionStars(world),
     activeBayIndex: world.activeBayIndex,
     currentQuestion,
     clearedBaysCount,
@@ -1001,7 +1185,7 @@ export function isPlayerNearTypingPedestal(
   bay?: QuestionBay | null,
 ): boolean {
   const targetBay = bay ?? world.bays[world.activeBayIndex];
-  if (!targetBay || targetBay.completed || !targetBay.typingPedestal) return false;
+  if (!targetBay || targetBay.completed || targetBay.typingPedestal?.state !== 'active') return false;
   const playerCenterX = center(world.player);
   return (
     playerCenterX >= targetBay.typingPedestal.triggerMinX &&
@@ -1019,7 +1203,7 @@ export function tapStageTypingPedestal(
   if (world.deathAnim || viewWidth <= 0 || viewHeight <= 0 || world.reachedGoalFlag) return null;
   const firstUncompleted = world.bays.find((b) => !b.completed);
   const pedestal = firstUncompleted?.typingPedestal;
-  if (!firstUncompleted || !pedestal) return null;
+  if (!firstUncompleted || pedestal?.state !== 'active') return null;
 
   const view = camera(world, viewWidth, viewHeight);
   const worldX = canvasX / view.zoom + view.x;
@@ -1058,12 +1242,8 @@ export function resolveTypingBay(
     };
   }
 
-  const bay =
-    bayIndex !== undefined
-      ? world.bays[bayIndex]
-      : world.bays.find((b) => !b.completed);
-
-  if (!bay || bay.completed || bay.question.questionType !== 'typing') {
+  const bay = world.bays.find((b) => !b.completed);
+  if (!bay || (bayIndex !== undefined && bay.index !== bayIndex) || bay.typingPedestal?.state !== 'active') {
     return {
       event: null,
       isCorrect: false,
@@ -1078,31 +1258,25 @@ export function resolveTypingBay(
   world.player.vx = 0;
 
   const pedestal = bay.typingPedestal;
-  const origin: Box = pedestal ?? world.player;
   const correct = isAnswerCorrect(bay.question, trimmed);
 
   if (correct) {
     const firstTryCorrect = !bay.hadWrongAttempt;
-    if (pedestal) {
-      pedestal.state = 'solved';
-      pedestal.pulseTimer = 0.45;
-      pedestal.wrongFlashTimer = 0;
-    }
-    completeBayWithStarBolt(world, bay, origin);
-    burst(world, center(origin), origin.y + 10, 10, ['#fbbf24', '#34d399', '#fef08a', '#ffffff'], 'prize');
+    pedestal.state = 'solved';
+    pedestal.pulseTimer = 0.45;
+    pedestal.wrongFlashTimer = 0;
+    solveQuestion(world, bay, pedestal, true);
+    burst(world, center(pedestal), pedestal.y + 10, 10, ['#fbbf24', '#34d399', '#fef08a', '#ffffff'], 'prize');
 
-    const nextBlockingBay = world.bays.find((b) => !b.completed);
-    world.activeBayIndex = nextBlockingBay
-      ? nextBlockingBay.index
-      : Math.max(0, world.bays.length - 1);
-    world.engagedMonsterId = nextBlockingBay ? nextBlockingBay.monster.id : null;
+    world.activeBayIndex = bay.index;
+    world.engagedMonsterId = bay.monster.id;
     syncPlayerPose(world);
 
     const event: StepAnswerEvent = {
       bayIndex: bay.index,
       questionIndex: bay.index,
       question: bay.question,
-      blockId: pedestal?.id ?? `bay-${bay.index}-typing`,
+      blockId: pedestal.id,
       submittedAnswer: trimmed,
       isCorrect: true,
       firstTryCorrect,
@@ -1114,15 +1288,13 @@ export function resolveTypingBay(
       isCorrect: true,
       bayCompleted: true,
       activeBayIndex: world.activeBayIndex,
-      clearedBaysCount: world.bays.filter((b) => b.completed).length,
+      clearedBaysCount: clearedBefore,
     };
   }
 
   bay.hadWrongAttempt = true;
-  if (pedestal) {
-    pedestal.wrongFlashTimer = 0.55;
-    pedestal.pulseTimer = 0.25;
-  }
+  pedestal.wrongFlashTimer = 0.55;
+  pedestal.pulseTimer = 0.25;
   bay.monster.counterAttackTimer = 0.36;
   world.player.hurtTimer = 0.5;
   world.player.x = Math.max(
@@ -1131,8 +1303,8 @@ export function resolveTypingBay(
   );
   burst(world, center(world.player), world.player.y + 18, 10, ['#ef4444', '#fb7185', '#fca5a5'], 'spark');
   world.floatingTexts.push({
-    x: center(origin),
-    y: origin.y - 16,
+    x: center(pedestal),
+    y: pedestal.y - 16,
     text: 'Chưa đúng!',
     color: '#ef4444',
     life: 0.9,
@@ -1143,7 +1315,7 @@ export function resolveTypingBay(
     bayIndex: bay.index,
     questionIndex: bay.index,
     question: bay.question,
-    blockId: pedestal?.id ?? `bay-${bay.index}-typing`,
+    blockId: pedestal.id,
     submittedAnswer: trimmed,
     isCorrect: false,
     firstTryCorrect: false,
@@ -1197,8 +1369,15 @@ export function tapStageCanvasBlock(
   }
 
   if (hit) {
-    if (!hit.bumpTimer) bumpBlock(world, hit);
     world.autoBonkBlockId = hit.id;
+    world.player.autoStompBayIndex = null;
+  } else {
+    const m = firstUncompleted.monster;
+    if (m.shielded === false && !m.defeated && !m.deathPhase &&
+        worldX >= m.x && worldX <= m.x + m.width && worldY >= m.y && worldY <= bottom(m)) {
+      world.autoBonkBlockId = null;
+      world.player.autoStompBayIndex = firstUncompleted.index;
+    }
   }
   return hit;
 }
@@ -1216,6 +1395,8 @@ export function triggerPlayerAttackOnMonster(
   if (!m || m.defeated) return { monsterDefeated: true };
   world.player.attackTimer = 0.28;
   syncPlayerPose(world);
+  // Legacy callers may still request an attack pose, but cannot bypass a combat gate.
+  if (bay && m.shielded !== undefined) return { monsterDefeated: false };
   m.hurtTimer = 0.3;
   m.currentHp = Math.max(0, m.currentHp - 1);
   if (m.currentHp <= 0) {

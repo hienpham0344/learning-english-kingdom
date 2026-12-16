@@ -68,6 +68,17 @@ export interface Monster extends StageMonsterNode {
   homeX: number;
   hurtTimer: number;
   counterAttackTimer: number;
+  patrolMinX?: number;
+  patrolMaxX?: number;
+  vx?: number;
+  facing?: 1 | -1;
+  shielded?: boolean;
+  stunTimer?: number;
+  deathPhase?: 0 | 1 | 2 | 3;
+  deathTimer?: number;
+  deathVx?: number;
+  deathVy?: number;
+  telegraphTimer?: number;
 }
 
 export interface QuestionBay {
@@ -110,6 +121,13 @@ export interface StepAnswerEvent {
   bayCompleted: boolean;
 }
 
+export interface MissionStarsState {
+  clear: boolean;
+  accuracy80: boolean;
+  coinsAndNoPit: boolean;
+  total: 0 | 1 | 2 | 3;
+}
+
 export interface StageStepEvents {
   answerEvents: StepAnswerEvent[];
   activeBayIndex: number;
@@ -120,6 +138,11 @@ export interface StageStepEvents {
   reachedGoalFlag: boolean;
   coinsCollectedDelta: number;
   progressRatio: number;
+  hazardDamageEvents?: { reason: 'monster' | 'pit' | 'boss_hazard'; x: number; y: number }[];
+  wordOrderProgressEvent?: { bayIndex: number; wordOrderStep: number; totalSteps: number } | null;
+  chestOpenedDelta?: boolean;
+  pitFallCount?: number;
+  missionStars?: MissionStarsState;
 }
 
 export interface VillageStepEvents {
@@ -149,6 +172,10 @@ export interface Player extends Box {
   coyoteTime: number;
   jumpsRemaining: number;
   maxJumps: number;
+  jumpBufferTimer?: number;
+  invincibleTimer?: number;
+  autoStompBayIndex?: number | null;
+  mushroomBounceTimer?: number;
   landSquashTimer?: number;
   skidTimer?: number;
   skidFacing?: 1 | -1;
@@ -202,6 +229,33 @@ export interface PlayerDeathState {
   originX: number;
 }
 
+export interface DangerPit {
+  x: number;
+  width: number;
+  warningSignX: number;
+  respawnX: number;
+}
+
+export interface BossHazard extends Box {
+  id: string;
+  vx: number;
+  active: boolean;
+}
+
+export interface TreasureChest extends Box {
+  opened: boolean;
+  openTimer: number;
+  bonusCoins: number;
+}
+
+export interface PopCoin {
+  x: number;
+  y: number;
+  vy: number;
+  life: number;
+  maxLife: number;
+}
+
 export interface StageWorldState extends CommonWorld {
   stage: StageSummary;
   questions: QuestionItem[];
@@ -217,4 +271,12 @@ export interface StageWorldState extends CommonWorld {
   goalFlag: Box;
   reachedGoalFlag: boolean;
   hideCanvasQuestionSign?: boolean;
+  dangerPits?: DangerPit[];
+  bossHazards?: BossHazard[];
+  treasureChest?: TreasureChest;
+  popCoins?: PopCoin[];
+  pitFallCount?: number;
+  totalCoinsCount?: number;
+  collectedCoinsCount?: number;
+  firstTryCorrectCount?: number;
 }

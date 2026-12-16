@@ -30,7 +30,7 @@ import {
   resolveTypingBay,
   tapStageTypingPedestal,
 } from '@/lib/platformer/stage-world';
-import { playerPose } from '@/lib/platformer/physics';
+import { bottom, center, JUMP_VELOCITY, playerPose, stepPhysics } from '@/lib/platformer/physics';
 import { knight, type Pose } from '@/lib/platformer/pixel-sprites';
 import { drawTerrain } from '@/lib/platformer/pixel-tiles';
 import { analyzeActor, composeActorFrame, getActorFrame } from '@/lib/platformer/sprite-cache';
@@ -122,6 +122,29 @@ function jumpBonkBlock(world: StageWorldState, block: AnswerBlock): StepAnswerEv
   return collected;
 }
 
+function landOnMonster(world: StageWorldState, index: number) {
+  const m = world.bays[index].monster;
+  const p = world.player;
+  Object.assign(p, {
+    x: center(m) - p.width / 2, y: m.y - p.height - 1, vx: 0, vy: 160,
+    grounded: false, standingOn: null, coyoteTime: 0, jumpsRemaining: 0,
+  });
+  return stepStageWorld(world, idle, dt);
+}
+
+function finishByStomp(world: StageWorldState, index: number) {
+  const bay = world.bays[index];
+  expect(bay.completed).toBe(false);
+  expect(bay.monster.defeated).toBe(false);
+  for (let i = 0; i < 15 && bay.monster.shielded; i++) stepStageWorld(world, idle, dt);
+  expect(bay.monster.shielded).toBe(false);
+  landOnMonster(world, index);
+  expect(bay.completed).toBe(true);
+  expect(bay.monster.deathPhase).toBe(1);
+  for (let i = 0; i < 48; i++) stepStageWorld(world, idle, dt);
+  expect(bay.monster.defeated).toBe(true);
+}
+
 function createMockCanvas() {
   const labels: { text: string; x: number; y: number; maxWidth?: number }[] = [];
   const rects: { x: number; y: number; w: number; h: number; color: string }[] = [];
@@ -188,7 +211,7 @@ function createMockCanvas() {
 }
 
 describe('Mario 2D Answer-Block course layout & question conversion', () => {
-  it('builds a continuous flat runway of 860px Question Bays, lead-in coins, gates, boss, and flagpole', () => {
+  it('builds safe question bays with interludes, lead-in coins, gates, boss, and flagpole', () => {
     const questions = sampleQuestions();
     const world = createStageWorld({
       stage: stages[0],
@@ -199,11 +222,15 @@ describe('Mario 2D Answer-Block course layout & question conversion', () => {
 
     expect(world.player.x).toBe(120);
     expect(world.bays).toHaveLength(3);
-    expect(world.coins).toHaveLength(9); // 3 fun lead-in coins per bay
+    expect(world.coins).toHaveLength(9 + 2 * 5);
+    expect(world.dangerPits).toHaveLength(2);
+    expect(world.platforms.filter((tile) => !tile.oneWay)).toHaveLength(3);
+    expect(world.platforms.filter((tile) => tile.motion)).toHaveLength(2);
+    expect(world.mushrooms).toHaveLength(2);
 
     expect(world.bays[0].startX).toBe(320);
-    expect(world.bays[0].endX).toBe(320 + 860);
-    expect(world.bays[0].gateX).toBe(1180);
+    expect(world.bays[0].endX).toBe(320 + 944);
+    expect(world.bays[0].gateX).toBe(1264);
     expect(world.bays[0].monster.isBoss).toBe(false);
     expect(world.bays[0].monster.width).toBe(88);
 
@@ -317,6 +344,7 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
       bayCompleted: true,
       submittedAnswer: 'way',
     });
+    finishByStomp(world, 0);
     expect(bay0.completed).toBe(true);
     expect(bay0.monster.defeated).toBe(true);
     expect(rightMc.state).toBe('correct');
@@ -338,7 +366,9 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
       bayCompleted: true,
       submittedAnswer: 'pagoda',
     });
+    finishByStomp(world, 1);
     expect(bay1.completed).toBe(true);
+    expect(world.firstTryCorrectCount).toBe(1);
   });
 
   it('handles sequential 4-chunk word_order bonking, protects out-of-order chunks from soft-locking, and reaches Goal Flagpole', () => {
@@ -351,7 +381,9 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
 
     // Clear bays 0 and 1 first
     jumpBonkBlock(world, world.bays[0].blocks.find((b) => b.isCorrect)!);
+    finishByStomp(world, 0);
     jumpBonkBlock(world, world.bays[1].blocks.find((b) => b.isCorrect)!);
+    finishByStomp(world, 1);
 
     const bay2 = world.bays[2];
     const chunk3Block = bay2.blocks.find((b) => b.value === 'by bike')!;
@@ -376,7 +408,8 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
       expect(block.lockedOrder).toBe(step + 1);
 
       if (step < 3) {
-        expect(evs).toHaveLength(0);
+        expect(evs).toHaveLength(1);
+        expect(evs[0]).toMatchObject({ isCorrect: true, bayCompleted: false, submittedAnswer: targetChunk });
         expect(bay2.completed).toBe(false);
       } else {
         expect(evs).toHaveLength(1);
@@ -387,6 +420,7 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
           bayCompleted: true,
           submittedAnswer: 'She usually goes to school by bike',
         });
+        finishByStomp(world, 2);
         expect(bay2.completed).toBe(true);
         expect(bay2.monster.defeated).toBe(true);
       }
@@ -433,13 +467,440 @@ describe('Mario headbutt physics, wrong-bonk penalty, sequential word_order, tap
     // Re-tap and let auto-bonk walk & jump with idle keyboard input
     tapStageCanvasBlock(world, screenX, screenY, viewW, viewH);
     const events: StepAnswerEvent[] = [];
-    for (let i = 0; i < 220 && !world.bays[0].completed; i++) {
+    for (let i = 0; i < 360 && !world.bays[0].completed; i++) {
       events.push(...stepStageWorld(world, idle, dt).answerEvents);
     }
 
     expect(world.bays[0].completed).toBe(true);
     expect(events).toHaveLength(1);
     expect(events[0].isCorrect).toBe(true);
+  });
+});
+
+describe('Combat gates and shield timing', () => {
+  function launch(world: StageWorldState) {
+    const block = world.bays[0].blocks.find(b => b.isCorrect)!;
+    world.player.x = center(block) - world.player.width / 2;
+    for (let f = 0; f < 15; f++) {
+      const ev = stepStageWorld(world, f ? { ...idle, jumpHeld: true } : jumpOnce, dt);
+      if (ev.answerEvents.length) return ev;
+    }
+    throw new Error('Missing answer event');
+  }
+
+  it('keeps a full patrol lane clear of four/five options and the typing trigger', () => {
+    const q = sampleQuestions()[0];
+    const five = { ...q, options: [...q.options!, 'park'] };
+    const world = animationWorld([q, { ...q, questionType: 'typing' }, five, five]);
+    for (const bay of world.bays) {
+      const m = bay.monster;
+      const end = bay.typingPedestal?.triggerMaxX ?? Math.max(...bay.blocks.map(b => b.x + b.width));
+      expect(m.patrolMinX!).toBeGreaterThanOrEqual(end + 56);
+      expect(m.patrolMaxX!).toBeLessThanOrEqual(bay.gateX - m.width - 12);
+      expect(m.patrolMaxX! - m.patrolMinX!).toBeGreaterThanOrEqual(72);
+      expect(m).toMatchObject({ shielded: true, stunTimer: 0, deathPhase: 0, telegraphTimer: 0 });
+    }
+    const facings = new Set();
+    for (let f = 0; f < 180; f++) {
+      stepStageWorld(world, idle, 1 / 30);
+      for (const m of world.monsters) {
+        expect(m.x).toBeGreaterThanOrEqual(m.patrolMinX!);
+        expect(m.x).toBeLessThanOrEqual(m.patrolMaxX!);
+        expect(Math.sign(m.vx!)).toBe(m.facing);
+      }
+      facings.add(world.monsters[0].facing);
+    }
+    expect(facings.size).toBe(2);
+  });
+
+  it('locks the quiz on launch, tracks a moving target, then resumes unshielded patrol after stun', () => {
+    const world = animationWorld();
+    const bay = world.bays[0];
+    const m = bay.monster;
+    const ev = launch(world);
+    expect(ev.answerEvents[0]).toMatchObject({ isCorrect: true, bayCompleted: true, firstTryCorrect: true });
+    expect(ev.clearedBaysCount).toBe(0);
+    expect(world.firstTryCorrectCount).toBe(1);
+    expect(bay.blocks.every(b => b.state !== 'active')).toBe(true);
+    expect(bay.completed).toBe(false);
+    expect(m).toMatchObject({ shielded: true, defeated: false, stunTimer: 0 });
+    const bolt = world.projectiles[0];
+    const start = bolt.targetX;
+    for (let f = 0; f < 10; f++) {
+      stepStageWorld(world, idle, dt);
+      expect(bolt.targetX).toBe(center(m));
+      expect(bolt.targetY).toBe(m.y + m.height / 2);
+      expect(m.shielded).toBe(true);
+    }
+    expect(bolt.targetX).not.toBe(start);
+    stepStageWorld(world, idle, dt);
+    expect(bolt).toMatchObject({ active: false, progress: 1 });
+    expect(m).toMatchObject({ shielded: false, vx: 0, hurtTimer: 0.28, stunTimer: 4.5 });
+    const x = m.x;
+    expect(jumpBonkBlock(world, bay.blocks[0])).toEqual([]);
+    expect(world.firstTryCorrectCount).toBe(1);
+    expect(m.x).toBe(x);
+    for (let f = 0; f < 285; f++) stepStageWorld(world, idle, dt);
+    expect(m).toMatchObject({ shielded: false, stunTimer: 0, defeated: false });
+    expect(m.x).not.toBe(x);
+    finishByStomp(world, 0);
+  });
+
+  it('bounces on the stomp, opens the gate immediately and waits for squash, tumble and smoke', () => {
+    const world = animationWorld();
+    const m = world.monsters[0];
+    launch(world);
+    for (let f = 0; f < 12; f++) stepStageWorld(world, idle, dt);
+    const ev = landOnMonster(world, 0);
+    expect(ev.hazardDamageEvents).toEqual([]);
+    expect(ev.clearedBaysCount).toBe(1);
+    expect(world.player).toMatchObject({ vy: -410, grounded: false, coyoteTime: 0, jumpsRemaining: 1 });
+    expect(m).toMatchObject({ currentHp: 0, deathPhase: 1, deathTimer: 0.12, defeated: false, vx: 0 });
+    const start = { x: m.x, y: m.y };
+    for (let f = 0; f < 8; f++) stepStageWorld(world, idle, dt);
+    expect(m).toMatchObject({ deathPhase: 2, deathTimer: 0.38, deathVy: -260, defeated: false });
+    expect(Math.abs(m.deathVx!)).toBe(95);
+    for (let f = 0; f < 23; f++) stepStageWorld(world, idle, dt);
+    expect(m.x).not.toBe(start.x);
+    expect(m.y).toBeLessThan(start.y);
+    expect(m).toMatchObject({ deathPhase: 3, deathTimer: 0.2, defeated: false });
+    expect(world.particles.some(pt => pt.shape === 'dust' && pt.y < world.groundY - 30)).toBe(true);
+    for (let f = 0; f < 13; f++) stepStageWorld(world, idle, dt);
+    expect(m).toMatchObject({ defeated: true, deathTimer: 0 });
+  });
+
+  it('damages shielded top and unshielded side contacts only outside the 1.2s immunity window', () => {
+    const world = animationWorld();
+    const m = world.monsters[0];
+    const p = world.player;
+    expect(landOnMonster(world, 0).hazardDamageEvents).toMatchObject([{ reason: 'monster' }]);
+    expect(p).toMatchObject({ vx: 230, vy: -240, hurtTimer: 0.45, invincibleTimer: 1.2 });
+    expect(m.counterAttackTimer).toBe(0.32);
+    expect(m.shielded).toBe(true);
+    expect(world.bays[0].completed).toBe(false);
+    m.shielded = false;
+    m.stunTimer = 4.5;
+    const touchSide = () => {
+      Object.assign(p, { x: m.x - p.width + 2, y: world.groundY - p.height, vx: 0, vy: 0 });
+      return stepStageWorld(world, idle, dt);
+    };
+    for (let f = 0; f < 71; f++) expect(touchSide().hazardDamageEvents).toEqual([]);
+    const hit = touchSide();
+    expect(hit.hazardDamageEvents).toMatchObject([{ reason: 'monster', x: m.x - p.width / 2 + 2 }]);
+    expect(p).toMatchObject({ vx: -230, vy: -240, invincibleTimer: 1.2 });
+  });
+
+  it('telegraphs a floor wave on boss impact, deals one hit and cancels pending waves on stomp', () => {
+    const world = animationWorld(sampleQuestions().slice(0, 1));
+    const boss = world.monsters[0];
+    expect(boss).toMatchObject({ isBoss: true, maxHp: 2, currentHp: 2 });
+    launch(world);
+    for (let f = 0; f < 11; f++) stepStageWorld(world, idle, dt);
+    expect(boss).toMatchObject({ shielded: false, currentHp: 1, telegraphTimer: 0.75, stunTimer: 4.5 });
+    for (let f = 0; f < 44; f++) stepStageWorld(world, idle, dt);
+    expect(world.bossHazards).toHaveLength(0);
+    stepStageWorld(world, idle, dt);
+    const wave = world.bossHazards![0];
+    expect(wave).toMatchObject({ active: true, vx: -220, width: 28, y: world.groundY - 24 });
+    const x = wave.x;
+    for (let f = 0; f < 25; f++) stepStageWorld(world, idle, dt);
+    expect(wave.x).toBeLessThan(x);
+    world.player.x = wave.x;
+    const hit = stepStageWorld(world, idle, dt);
+    expect(hit.hazardDamageEvents).toMatchObject([{ reason: 'boss_hazard' }]);
+    expect(wave.active).toBe(false);
+    expect(world.player).toMatchObject({ vy: -210, hurtTimer: 0.45, invincibleTimer: 1.2 });
+    boss.telegraphTimer = 0.1;
+    finishByStomp(world, 0);
+    expect(boss).toMatchObject({ currentHp: 0, telegraphTimer: 0 });
+    expect(world.bossHazards).toHaveLength(0);
+  });
+
+  it('tracks HP and launches a new telegraph for each hit on a multi-question boss', () => {
+    const world = animationWorld(sampleQuestions().slice(0, 1));
+    const m = world.monsters[0];
+    m.questionIndices = [0, 1, 2];
+    launch(world);
+    const bolt = { ...world.projectiles[0] };
+    for (let f = 0; f < 11; f++) stepStageWorld(world, idle, dt);
+    expect(m).toMatchObject({ maxHp: 3, currentHp: 2, telegraphTimer: 0.75 });
+    for (let f = 0; f < 46; f++) stepStageWorld(world, idle, dt);
+    const wave = world.bossHazards![0];
+    wave.x = world.bays[0].startX - 39;
+    world.projectiles.push({ ...bolt, id: 'second-hit', progress: 0.98 });
+    stepStageWorld(world, idle, dt);
+    expect(wave.active).toBe(false);
+    expect(m).toMatchObject({ currentHp: 1, telegraphTimer: 0.75, shielded: false });
+    finishByStomp(world, 0);
+    expect(world.bossHazards).toHaveLength(0);
+  });
+
+  it('can guide a close-range stomp after the exposed monster resumes its patrol', () => {
+    const world = animationWorld();
+    launch(world);
+    for (let f = 0; f < 290; f++) stepStageWorld(world, idle, dt);
+    const m = world.monsters[0];
+    expect(m).toMatchObject({ shielded: false, stunTimer: 0 });
+    world.player.x = m.x - world.player.width - 8;
+    world.player.autoStompBayIndex = 0;
+    for (let f = 0; f < 110 && !world.bays[0].completed; f++) {
+      expect(stepStageWorld(world, idle, dt).hazardDamageEvents).toEqual([]);
+    }
+    expect(world.bays[0].completed).toBe(true);
+  });
+
+  it('holds the previous combat in frame during a finishing animation with the next quiz active', () => {
+    const world = animationWorld();
+    const bay = world.bays[0];
+    const m = bay.monster;
+    m.shielded = false;
+    m.stunTimer = 4;
+    landOnMonster(world, 0);
+    expect(world.activeBayIndex).toBe(1);
+    const viewport = camera(world, 960, 600);
+    expect(viewport.x + 480).toBeCloseTo(center(m), 0);
+    expect(camera(world, 960, 600)).toEqual(viewport);
+    world.player.x = bay.gateX + 12;
+    for (let f = 0; f < 20; f++) stepStageWorld(world, idle, dt);
+    const midway = camera(world, 960, 600);
+    expect(midway.x + 480).toBeLessThan(center(world.player));
+    expect(m.x).toBeGreaterThan(midway.x);
+    expect(m.x + m.width).toBeLessThan(midway.x + 960);
+    for (let f = 0; f < 30; f++) stepStageWorld(world, idle, dt);
+    expect(camera(world, 960, 600).x).toBeGreaterThan(midway.x);
+    const small = camera(world, 320, 320);
+    expect(center(world.player) - small.x).toBeGreaterThanOrEqual(76);
+    expect(small.x + 320 - center(world.player)).toBeGreaterThanOrEqual(89);
+  });
+});
+
+describe('Guided and manual traversal', () => {
+  it('cuts a released jump, preserves a held jump and leaves mushroom launches alone', () => {
+    const apex = (held: boolean) => {
+      const world = animationWorld();
+      stepPhysics(world, jumpOnce, dt);
+      let y = world.player.y;
+      for (let f = 0; f < 45; f++) {
+        stepPhysics(world, { ...idle, jumpHeld: held }, dt);
+        y = Math.min(y, world.player.y);
+      }
+      return y;
+    };
+    expect(apex(false) - apex(true)).toBeGreaterThan(40);
+    const world = animationWorld();
+    world.player.x = world.mushrooms[0].x;
+    stepPhysics(world, idle, dt);
+    expect(world.player.vy).toBe(-620);
+    stepPhysics(world, idle, dt);
+    expect(world.player.vy).toBeCloseTo(-620 + 1350 * dt);
+  });
+
+  it('buffers a spent jump for 0.18s and fires exactly on landing unless locked or expired', () => {
+    for (const mode of ['land', 'locked', 'expired']) {
+      const world = animationWorld();
+      const p = world.player;
+      Object.assign(p, { grounded: false, jumpsRemaining: 0, coyoteTime: 0, vy: 50, y: p.y - 140 });
+      stepPhysics(world, jumpOnce, dt);
+      expect(p.jumpBufferTimer).toBe(0.18);
+      if (mode === 'expired') {
+        for (let f = 0; f < 11; f++) stepPhysics(world, idle, dt);
+        expect(p.jumpBufferTimer).toBe(0);
+      }
+      p.y = world.groundY - p.height - 1;
+      stepPhysics(world, idle, dt, world.worldWidth - p.width, mode === 'locked');
+      if (mode === 'land') {
+        expect(p).toMatchObject({ vy: JUMP_VELOCITY, grounded: false, jumpBufferTimer: 0, jumpsRemaining: 1 });
+      } else expect(p.grounded).toBe(true);
+    }
+  });
+
+  it('falls through the actual slab gap, respawns after the gate and never silently rescues a deep fall', () => {
+    const world = animationWorld();
+    const p = world.player;
+    for (const [index, pit] of world.dangerPits!.entries()) {
+      const bay = world.bays[index];
+      bay.completed = bay.monster.defeated = true;
+      expect(pit.width).toBeGreaterThanOrEqual(72);
+      expect(pit.width).toBeLessThanOrEqual(96);
+      expect(pit.warningSignX).toBe(pit.x - 28);
+      expect(pit.respawnX).toBeGreaterThanOrEqual(bay.gateX + 48);
+      expect(pit.x + pit.width).toBeLessThan(world.bays[index + 1].startX);
+      expect(world.platforms.every(tile => tile.x + tile.width <= pit.x || tile.x >= pit.x + pit.width)).toBe(true);
+      const x = pit.x + pit.width / 2;
+      p.x = x - p.width / 2;
+      p.y = index === 0 ? world.groundY - p.height : world.groundY + 200;
+      let result = stepStageWorld(world, idle, dt);
+      if (index === 0) {
+        expect(p.grounded).toBe(false);
+        for (let f = 0; f < 50 && !result.hazardDamageEvents!.length; f++) result = stepStageWorld(world, idle, dt);
+      }
+      expect(result.hazardDamageEvents).toEqual([{ reason: 'pit', x, y: world.groundY + 36 }]);
+      expect(result.pitFallCount).toBe(index + 1);
+      expect(p).toMatchObject({
+        x: pit.respawnX, y: world.groundY - p.height - 6, vx: 0, vy: 0,
+        grounded: false, standingOn: null, hurtTimer: 0.45, invincibleTimer: 1.2,
+      });
+      for (let f = 0; f < 10; f++) stepStageWorld(world, idle, dt);
+      expect(p.grounded).toBe(true);
+      expect(world.pitFallCount).toBe(index + 1);
+    }
+  });
+
+  it.each([1 / 60, 1 / 30, 0.05])('guides across a pit, aligns on one answer and stomps the boss at dt=%f', frame => {
+    const world = animationWorld(sampleQuestions().slice(0, 2));
+    const [first, bay] = world.bays;
+    first.completed = first.monster.defeated = true;
+    const block = bay.blocks.find(b => b.isCorrect)!;
+    const p = world.player;
+    p.x = first.gateX;
+    world.autoBonkBlockId = block.id;
+    let answers = 0;
+    let airborneOverPit = false;
+    let inFlight = false;
+    const pit = world.dangerPits![0];
+    const damage: string[] = [];
+    for (let f = 0; f < 600 && !bay.completed; f++) {
+      const ev = stepStageWorld(world, idle, frame);
+      damage.push(...ev.hazardDamageEvents!.map(e => e.reason));
+      if (center(p) > pit.x && center(p) < pit.x + pit.width && bottom(p) < world.groundY) airborneOverPit = true;
+      if (ev.answerEvents.length) {
+        answers += ev.answerEvents.length;
+        expect(ev.answerEvents[0].blockId).toBe(block.id);
+        expect(Math.abs(center(p) - center(block))).toBeLessThanOrEqual(24);
+      }
+      if (p.autoStompBayIndex === bay.index && bay.monster.shielded) {
+        inFlight = true;
+        expect(p.x + p.width).toBeLessThan(bay.monster.patrolMinX!);
+      }
+    }
+    expect(airborneOverPit).toBe(true);
+    expect(answers).toBe(1);
+    expect(inFlight).toBe(true);
+    expect(damage).toEqual([]);
+    expect(bay.completed).toBe(true);
+    expect(p.autoStompBayIndex).toBeNull();
+    expect(p.vy).toBe(-410);
+  });
+
+  it('hops a step or incoming wave without answering intervening blocks', () => {
+    for (const obstacle of ['step', 'wave']) {
+      const world = animationWorld(sampleQuestions().slice(0, 1));
+      const bay = world.bays[0];
+      const correct = bay.blocks.find(b => b.isCorrect)!;
+      const p = world.player;
+      p.x = bay.startX;
+      const box = { x: p.x + p.width + 48, y: world.groundY - 24, width: 28, height: 24 };
+      if (obstacle === 'step') world.platforms.push({ ...box, oneWay: true });
+      else world.bossHazards!.push({ ...box, id: 'wave', active: true, vx: -220 });
+      world.autoBonkBlockId = correct.id;
+      stepStageWorld(world, idle, dt);
+      expect(p.vy).toBeLessThan(-500);
+      for (let f = 0; f < 200 && correct.state === 'active'; f++) {
+        expect(stepStageWorld(world, idle, dt).hazardDamageEvents).toEqual([]);
+      }
+      expect(correct.state).toBe('correct');
+      expect(bay.hadWrongAttempt).toBe(false);
+    }
+  });
+
+  it('taps an exposed monster, dodges a wave, and relinquishes both targets on manual input', () => {
+    const world = animationWorld(sampleQuestions().slice(0, 1));
+    const m = world.monsters[0];
+    const p = world.player;
+    p.x = m.x - 320;
+    const view = camera(world, 960, 600);
+    const tap = () => tapStageCanvasBlock(world, center(m) - view.x, m.y + 20 - view.y, 960, 600);
+    tap();
+    expect(p.autoStompBayIndex).toBeNull();
+    m.shielded = false;
+    m.stunTimer = 4.5;
+    tap();
+    expect(p.autoStompBayIndex).toBe(0);
+    world.autoBonkBlockId = world.bays[0].blocks[0].id;
+    stepStageWorld(world, moveRight, dt);
+    expect(p.autoStompBayIndex).toBeNull();
+    expect(world.autoBonkBlockId).toBeNull();
+    tap();
+    world.bossHazards!.push({
+      id: 'wave', active: true, width: 28, height: 24, x: p.x + p.width + 48, y: world.groundY - 24, vx: -220,
+    });
+    stepStageWorld(world, idle, dt);
+    expect(p.vy).toBeLessThan(-500);
+    for (let f = 0; f < 240 && !world.bays[0].completed; f++) {
+      expect(stepStageWorld(world, idle, dt).hazardDamageEvents).toEqual([]);
+    }
+    expect(world.bays[0].completed).toBe(true);
+  });
+});
+
+describe('Mission events and coin rewards', () => {
+  it('reports intermediate word-order steps for one frame and only scores the final answer', () => {
+    const world = animationWorld([sampleQuestions()[2]]);
+    const bay = world.bays[0];
+    for (let n = 1; n <= bay.wordOrderChunks.length; n++) {
+      const block = bay.blocks.find(b => b.orderIndex === n - 1)!;
+      world.autoBonkBlockId = block.id;
+      let ev = stepStageWorld(world, idle, dt);
+      for (let f = 0; f < 300 && !ev.answerEvents.length; f++) ev = stepStageWorld(world, idle, dt);
+      const final = n === bay.wordOrderChunks.length;
+      expect(ev.answerEvents[0]).toMatchObject({ isCorrect: true, bayCompleted: final });
+      expect(ev.wordOrderProgressEvent).toEqual(final ? null : { bayIndex: 0, wordOrderStep: n, totalSteps: 4 });
+      expect(world.firstTryCorrectCount).toBe(final ? 1 : 0);
+      expect(stepStageWorld(world, idle, dt).wordOrderProgressEvent).toBeNull();
+    }
+  });
+
+  it('animates each pickup and grants the five chest coins only once before the flag', () => {
+    const world = animationWorld(sampleQuestions().slice(0, 1));
+    const chest = world.treasureChest!;
+    const coin = world.coins[0];
+    expect(world.totalCoinsCount).toBe(world.coins.length + 5);
+    expect(chest).toMatchObject({ x: world.goalFlag.x - 72, opened: false, bonusCoins: 5 });
+    world.player.x = chest.x;
+    expect(stepStageWorld(world, idle, 0).chestOpenedDelta).toBe(false);
+    world.player.x = coin.x - world.player.width / 2;
+    expect(stepStageWorld(world, idle, dt).coinsCollectedDelta).toBe(1);
+    expect(world.collectedCoinsCount).toBe(1);
+    expect(world.popCoins).toEqual([{ x: coin.x, y: coin.y, vy: -170, life: 0.42, maxLife: 0.42 }]);
+    stepStageWorld(world, idle, dt);
+    expect(world.popCoins![0].y).toBeCloseTo(coin.y - 170 * dt);
+    expect(world.popCoins![0].vy).toBeCloseTo(-170 + 460 * dt);
+    for (let f = 0; f < 26; f++) stepStageWorld(world, idle, dt);
+    expect(world.popCoins).toEqual([]);
+    world.bays[0].completed = world.monsters[0].defeated = true;
+    world.firstTryCorrectCount = 1;
+    for (const c of world.coins) c.collected = true;
+    world.player.x = chest.x;
+    const ev = stepStageWorld(world, idle, dt);
+    expect(ev).toMatchObject({ chestOpenedDelta: true, coinsCollectedDelta: 5, pitFallCount: 0 });
+    expect(chest).toMatchObject({ opened: true, openTimer: 0.01 });
+    expect(world.popCoins).toHaveLength(5);
+    expect(world.collectedCoinsCount).toBe(world.totalCoinsCount);
+    expect(ev.missionStars).toEqual({ clear: false, accuracy80: true, coinsAndNoPit: true, total: 2 });
+    expect(stepStageWorld(world, idle, dt)).toMatchObject({ chestOpenedDelta: false, coinsCollectedDelta: 0 });
+    expect(chest.openTimer).toBeCloseTo(0.01 + dt);
+    world.player.x = world.goalFlag.x;
+    expect(stepStageWorld(world, idle, dt).missionStars).toEqual({
+      clear: true, accuracy80: true, coinsAndNoPit: true, total: 3,
+    });
+    world.pitFallCount = 1;
+    expect(stepStageWorld(world, idle, dt).missionStars).toMatchObject({ coinsAndNoPit: false, total: 2 });
+    startPlayerDeath(world);
+    expect(stepStageWorld(world, idle, dt).missionStars?.total).toBe(2);
+  });
+
+  it('counts the inclusive 80% and 85% thresholds, including an empty stage', () => {
+    const world = animationWorld(Array(5).fill(sampleQuestions()[0]));
+    world.firstTryCorrectCount = 4;
+    world.totalCoinsCount = 20;
+    world.coins.forEach((c, index) => { c.collected = index < 17; });
+    expect(stepStageWorld(world, idle, dt).missionStars).toMatchObject({ accuracy80: true, coinsAndNoPit: true });
+    world.firstTryCorrectCount = 3;
+    world.coins[16].collected = false;
+    expect(stepStageWorld(world, idle, dt).missionStars).toMatchObject({ accuracy80: false, coinsAndNoPit: false });
+    const empty = animationWorld([]);
+    empty.totalCoinsCount = 0;
+    expect(stepStageWorld(empty, idle, dt).missionStars).toMatchObject({ accuracy80: true, coinsAndNoPit: true });
   });
 });
 
@@ -739,12 +1200,12 @@ describe('Player animation and contact particles', () => {
       expect(p.animState).toBe('jump');
       expect(p.vy).toBeLessThan(-40);
       expect(puff().length).toBeGreaterThan(0);
-      for (let i = 0; i < 6; i++) stepStageWorld(world, idle, dt);
+      for (let i = 0; i < 6; i++) stepStageWorld(world, { ...idle, jumpHeld: true }, dt);
     }
     for (const vy of [-40, 0, 40]) expect(playerPose({ ...p, vy })).toBe('apex');
     const poses = new Set<string>();
     for (let i = 0; i < 90 && !p.grounded; i++) {
-      stepStageWorld(world, idle, dt);
+      stepStageWorld(world, { ...idle, jumpHeld: true }, dt);
       if (p.grounded) break;
       expect(p.animState).toBe(p.vy < -40 ? 'jump' : p.vy > 40 ? 'fall' : 'apex');
       poses.add(p.animState!);
@@ -783,8 +1244,11 @@ describe('Player animation and contact particles', () => {
     triggerMonsterCounterAttack(world, m.id);
     expect(world.player.animState).toBe('hurt');
     for (let i = 0; i < 32; i++) stepStageWorld(world, idle, dt);
-    triggerPlayerAttackOnMonster(world, m.id);
+    expect(triggerPlayerAttackOnMonster(world, m.id)).toEqual({ monsterDefeated: false });
     expect(world.player.animState).toBe('attack');
+    expect(m).toMatchObject({ shielded: true, defeated: false });
+    jumpBonkBlock(world, world.bays[0].blocks.find(b => b.isCorrect)!);
+    finishByStomp(world, 0);
     world.particles = [];
     for (let i = 0; i < 45; i++) stepStageWorld(world, idle, dt);
     expect(world.particles.some(pt => pt.shape === 'dust' && Math.abs(pt.x - m.x) < m.width)).toBe(false);
@@ -1024,25 +1488,29 @@ describe('Pixel gameplay rendering', () => {
     expect(shadow().w).toBeGreaterThan(normal.w);
   });
 
-  it('springs and emits stars and mini-coins both on tap and on actual contact', () => {
+  it('waits for contact to bump a block and only rewards a correct answer', () => {
     const world = animationWorld();
     const block = world.bays[0].blocks.find(b => !b.isCorrect)!;
     const view = camera(world, width, height);
     tapStageCanvasBlock(world, block.x + 40 - view.x, block.y + 20 - view.y, width, height);
-    const prizes = () => new Set(world.particles.map(pt => pt.kind));
-    expect(prizes()).toContain('coin');
-    expect(prizes()).toContain('star');
-    expect(block.bumpTimer).toBeGreaterThan(0);
-    const badgeY = () => render(world).labels.find(l => l.text === block.badge)!.y;
+    expect(block.bumpTimer).toBe(0);
+    expect(world.particles).toHaveLength(0);
+    const badgeY = () => render(world).labels.find(l => l.text === block.label)!.y;
     const y = badgeY();
+    world.player.x = center(block) - world.player.width / 2;
+    for (let f = 0; f < 12 && !block.wrongTried; f++) stepStageWorld(world, idle, dt);
+    expect(block.wrongTried).toBe(true);
+    expect(block.bumpTimer).toBeGreaterThan(0);
+    const sparks = world.particles.filter(pt => !pt.shape);
+    expect(sparks.length).toBeGreaterThan(0);
+    expect(sparks.every(pt => pt.kind === 'spark' && ['#ef4444', '#f59e0b', '#fb7185'].includes(pt.color))).toBe(true);
     stepStageWorld(world, idle, 0.05);
     expect(badgeY()).toBeLessThan(y - 8);
     world.particles = [];
-    world.autoBonkBlockId = null;
-    jumpBonkBlock(world, block);
-    expect(block.wrongTried).toBe(true);
-    expect(prizes()).toContain('coin');
-    expect(prizes()).toContain('star');
+    jumpBonkBlock(world, world.bays[0].blocks.find(b => b.isCorrect)!);
+    const prizes = new Set(world.particles.map(pt => pt.kind));
+    expect(prizes).toContain('coin');
+    expect(prizes).toContain('star');
   });
 
   it('respects hideCanvasQuestionSign while drawing the canvas question sign by default', () => {
@@ -1187,14 +1655,22 @@ describe('Typing question bay, pedestal, resolution, and rendering', () => {
     expect(rightRes.bayCompleted).toBe(true);
     expect(rightRes.event?.submittedAnswer).toBe('An Apple');
     expect(rightRes.event?.firstTryCorrect).toBe(false);
-    expect(rightRes.clearedBaysCount).toBe(1);
-    expect(rightRes.activeBayIndex).toBe(1);
+    expect(rightRes.clearedBaysCount).toBe(0);
+    expect(rightRes.activeBayIndex).toBe(0);
+    expect(bay0.completed).toBe(false);
+    expect(bay0.monster.defeated).toBe(false);
+    expect(bay0.monster.currentHp).toBe(1);
+    expect(ped.state).toBe('solved');
+    expect(world.projectiles).toHaveLength(1);
+    expect(world.player.autoStompBayIndex).toBe(0);
+    expect(resolveTypingBay(world, 'apple', 0).event).toBeNull();
+    expect(isPlayerNearTypingPedestal(world, bay0)).toBe(false);
+    for (let f = 0; f < 250 && !bay0.monster.defeated; f++) stepStageWorld(world, idle, dt);
     expect(bay0.completed).toBe(true);
     expect(bay0.monster.defeated).toBe(true);
     expect(bay0.monster.currentHp).toBe(0);
-    expect(ped.state).toBe('solved');
-    expect(world.projectiles.length).toBeGreaterThanOrEqual(1);
     expect(world.activeBayIndex).toBe(1);
+    expect(world.firstTryCorrectCount).toBe(0);
 
     // Stepping simulation slides gate open and lets the knight walk past gate 0 into bay 1
     for (let f = 0; f < 30; f++) {
@@ -1219,6 +1695,10 @@ describe('Typing question bay, pedestal, resolution, and rendering', () => {
     expect(res.isCorrect).toBe(true);
     expect(res.event?.firstTryCorrect).toBe(true);
     expect(res.event?.submittedAnswer).toBe('apple');
+    expect(world.firstTryCorrectCount).toBe(1);
+    expect(world.bays[0].completed).toBe(false);
+    expect(world.engagedMonsterId).toBe(world.monsters[0].id);
+    for (let f = 0; f < 300 && !world.bays[0].completed; f++) stepStageWorld(world, idle, dt);
     expect(world.bays[0].completed).toBe(true);
     expect(world.engagedMonsterId).toBeNull();
   });
