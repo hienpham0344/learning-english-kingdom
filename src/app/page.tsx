@@ -258,20 +258,24 @@ export default function HomePage() {
   }
 
   const showGate = !currentPlayer || switchingKnight;
-  const centered = bootLoading || showBootError || showGate;
+  const centered = bootLoading || showBootError;
   return (
     <PageShell
       variant="kingdom"
-      maxWidth={centered ? 'full' : 'standard'}
+      maxWidth={centered || showGate ? 'full' : 'standard'}
+      className={showGate ? 'royal-hall-root' : ''}
       mainClassName={
         centered
           ? 'relative flex items-center justify-center px-3 py-4 sm:px-5 sm:py-6'
-          : ''
+          : showGate
+            ? 'relative flex flex-col'
+            : ''
       }
       header={
         <TopHudBar
           sessionName={sessionName}
           player={switchingKnight ? null : currentPlayer}
+          theme={showGate ? 'royal' : 'default'}
           onReturnMap={handleReturnToMap}
           onOpenRules={() => setTutorialOpen(true)}
           onSwitchKnight={handleSwitchKnight}

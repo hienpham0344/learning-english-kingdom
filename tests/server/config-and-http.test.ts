@@ -61,11 +61,15 @@ describe('Lazy server configuration', () => {
     expect(getAiEnv({}).OPENAI_BASE_URL).toBe('https://api.openai.com/v1');
   });
 
-  it('reuses a cached Neon client without validating the database URL again', () => {
+  it('reuses a cached Neon client only while the configured URL stays valid and unchanged', () => {
     const cached = vi.fn();
-    vi.stubGlobal('__ptNeonSql', cached);
-    vi.stubEnv('DATABASE_URL', '   ');
+    const url = 'postgresql://example.neon.tech/learning';
+    vi.stubGlobal('__ptSqlFn', cached);
+    vi.stubGlobal('__ptSqlUrl', url);
+    vi.stubEnv('DATABASE_URL', url);
     expect(client.getSql()).toBe(cached);
+    vi.stubEnv('DATABASE_URL', '   ');
+    expect(() => client.getSql()).toThrow(/DATABASE_URL/);
   });
 
   it('keeps auth, AI and deployment defaults independent of database configuration', () => {

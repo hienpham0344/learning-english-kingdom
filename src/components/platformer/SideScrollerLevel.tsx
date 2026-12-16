@@ -75,6 +75,7 @@ import {
   useMasteryPlayerKey,
   type MissionStars,
 } from '@/components/platformer/StageSelectMap';
+import { ChapterEntranceScreen } from '@/components/platformer/ChapterEntranceScreen';
 import { TouchGamepad } from '@/components/platformer/TouchGamepad';
 import {
   TypingAnswerPanel,
@@ -342,6 +343,7 @@ export function SideScrollerLevel({
   onBattleSynced,
 }: SideScrollerLevelProps) {
   const [runStatus, setRunStatus] = useState<RunStatus>('loading');
+  const [entrancePhase, setEntrancePhase] = useState<'entering' | 'exiting' | 'hidden'>('entering');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
 
@@ -393,6 +395,8 @@ export function SideScrollerLevel({
   const worldRef = useRef<ExtendedStageWorldState | null>(null);
   const pendingWrongModalTimerRef = useRef<number | null>(null);
   const isWrongModalPendingRef = useRef<boolean>(false);
+  const entranceTimerRef = useRef<number | null>(null);
+  const entranceLockedRef = useRef(true);
   const mountedRef = useRef<boolean>(true);
 
   const runStatusRef = useRef<RunStatus>('loading');
@@ -477,7 +481,8 @@ export function SideScrollerLevel({
 
   const openTypingPanel = useCallback(
     (bayIndex?: number) => {
-      if (runStatusRef.current !== 'playing' || isExternalModalOpen || isWrongModalPendingRef.current) return;
+      if (runStatusRef.current !== 'playing' || entranceLockedRef.current ||
+          isExternalModalOpen || isWrongModalPendingRef.current) return;
       const world = worldRef.current;
       if (!world) return;
       const targetIdx = bayIndex ?? world.activeBayIndex;
@@ -682,9 +687,39 @@ export function SideScrollerLevel({
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
       }
+      if (entranceTimerRef.current !== null) {
+        window.clearTimeout(entranceTimerRef.current);
+      }
       stopSpeaking();
     };
   }, [clearPendingWrongModal]);
+
+  useEffect(() => {
+    if (entranceTimerRef.current !== null) {
+      window.clearTimeout(entranceTimerRef.current);
+      entranceTimerRef.current = null;
+    }
+    if (runStatus === 'loading') {
+      setEntrancePhase('entering');
+      return;
+    }
+    // Replaying an already loaded stage skips the entrance.
+    if (runStatus !== 'playing' || !entranceLockedRef.current ||
+        window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) {
+      setEntrancePhase('hidden');
+      return;
+    }
+    setEntrancePhase('exiting');
+    entranceTimerRef.current = window.setTimeout(() => {
+      entranceTimerRef.current = null;
+      setEntrancePhase('hidden');
+    }, 280);
+  }, [runStatus]);
+
+  useEffect(() => {
+    entranceLockedRef.current = entrancePhase !== 'hidden';
+    if (!entranceLockedRef.current) clearMovementInputs();
+  }, [entrancePhase, clearMovementInputs]);
 
   useEffect(() => {
     if (!missionsOpen) return;
@@ -949,7 +984,7 @@ export function SideScrollerLevel({
 
   const handleSpeakCurrentQuestion = useCallback(
     (allowWhileTyping = false) => {
-      if (runStatusRef.current !== 'playing' || isWrongModalPendingRef.current) return;
+      if (runStatusRef.current !== 'playing' || entranceLockedRef.current || isWrongModalPendingRef.current) return;
       if (isModalOpenRef.current && !(allowWhileTyping && isTypingActiveRef.current)) {
         return;
       }
@@ -1042,7 +1077,7 @@ export function SideScrollerLevel({
 
   const handleSubmitTypingAnswer = useCallback(
     (rawInput: string) => {
-      if (runStatusRef.current !== 'playing' || isWrongModalPendingRef.current) return;
+      if (runStatusRef.current !== 'playing' || entranceLockedRef.current || isWrongModalPendingRef.current) return;
       const world = worldRef.current;
       if (!world) return;
 
@@ -1256,7 +1291,7 @@ export function SideScrollerLevel({
 
     const onKeyDown = (e: KeyboardEvent) => {
       // CRITICAL: Synchronous typing isolation before ANY movement/hotkey or preventDefault()
-      if (isTypingActiveRef.current || isWrongModalPendingRef.current) return;
+      if (entranceLockedRef.current || isTypingActiveRef.current || isWrongModalPendingRef.current) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isExternalModalOpen || isEditableElement(e.target)) return;
 
@@ -1501,7 +1536,7 @@ export function SideScrollerLevel({
             deathSubmittedRef.current = true;
             submitRunCompletionRef.current(0, false);
           }
-        } else if (runStatusRef.current === 'playing') {
+        } else if (runStatusRef.current === 'playing' && !entranceLockedRef.current) {
           // Keep the physics clock moving through recoil, without accepting new actions.
           const locked = isWrongModalPendingRef.current;
           if (locked) world.autoBonkBlockId = null;
@@ -1750,6 +1785,7 @@ export function SideScrollerLevel({
   const handleCanvasTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (
       runStatusRef.current !== 'playing' ||
+      entranceLockedRef.current ||
       isWrongModalPendingRef.current ||
       isModalOpenRef.current ||
       isTypingActiveRef.current
@@ -1782,8 +1818,8 @@ export function SideScrollerLevel({
     }
   };
 
-  const handleToggleSound = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.currentTarget.blur();
+  const handleToggleSound = (e?: React.MouseEvent<HTMLButtonElement>) => {
+    e?.currentTarget.blur();
     const nextMuted = toggleSoundMuted();
     setMuted(nextMuted);
   };
@@ -1873,6 +1909,8 @@ export function SideScrollerLevel({
     </div>
   );
 
+  const showCombatHud = runStatus !== 'loading' && runStatus !== 'error';
+
   return (
     <div
       ref={containerRef}
@@ -1907,7 +1945,12 @@ export function SideScrollerLevel({
           .stage-hud-panel { flex-shrink: 0; }
         }
       `}</style>
-      <header className="fixed inset-x-0 top-0 z-30 pointer-events-none px-2 sm:px-4">
+      {showCombatHud && (
+        <header
+          className={`fixed inset-x-0 top-0 z-30 pointer-events-none px-2 sm:px-4 transition-opacity duration-200 ${
+            entrancePhase === 'entering' ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
         <div className="stage-hud">
           <div className="stage-controls rpg-wood-slim pointer-events-auto grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-[2px] px-1.5 py-1 sm:gap-2 sm:px-3.5">
             <div className="min-w-0 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
@@ -1950,9 +1993,9 @@ export function SideScrollerLevel({
                 aria-label="Nhiệm vụ 3 sao"
                 aria-expanded={missionsOpen}
                 aria-controls={missionsOpen ? 'stage-mission-drawer' : undefined}
-                disabled={runStatus !== 'playing' || isModalOpen}
+                disabled={runStatus !== 'playing' || isModalOpen || entrancePhase !== 'hidden'}
                 onClick={(event) => {
-                  if (isWrongModalPendingRef.current) return;
+                  if (entranceLockedRef.current || isWrongModalPendingRef.current) return;
                   if (event.detail) event.currentTarget.blur();
                   setMissionsOpen((open) => !open);
                 }}
@@ -2041,7 +2084,7 @@ export function SideScrollerLevel({
                       {activeQuestion.questionType === 'typing' ? (
                         <button
                           type="button"
-                          disabled={runStatus !== 'playing' || isModalOpen}
+                          disabled={runStatus !== 'playing' || isModalOpen || entrancePhase !== 'hidden'}
                           onClick={(e) => {
                             e.currentTarget.blur();
                             openTypingPanel(activeBayIndex);
@@ -2077,7 +2120,7 @@ export function SideScrollerLevel({
                       {feedbackChip}
                       <button
                         type="button"
-                        disabled={runStatus !== 'playing' || isModalOpen}
+                        disabled={runStatus !== 'playing' || isModalOpen || entrancePhase !== 'hidden'}
                         onClick={(e) => {
                           e.currentTarget.blur();
                           handleSpeakCurrentQuestion();
@@ -2097,7 +2140,8 @@ export function SideScrollerLevel({
               </PixelFrame>
             )}
         </div>
-      </header>
+        </header>
+      )}
 
       <ModalShell
         open={isExplanationModalOpen}
@@ -2170,42 +2214,39 @@ export function SideScrollerLevel({
         onAskAi={handleAskTypingTeacherAi}
       />
 
-      <TouchGamepad
-        disabled={runStatus !== 'playing' || isModalOpen}
-        hidden={isTypingPanelOpen}
-        onLeftChange={(pressed) => {
-          touchLeftRef.current = pressed && !isWrongModalPendingRef.current;
-        }}
-        onRightChange={(pressed) => {
-          touchRightRef.current = pressed && !isWrongModalPendingRef.current;
-        }}
-        onJumpPress={() => {
-          if (isWrongModalPendingRef.current) return;
-          if (!touchJumpHeldRef.current) {
-            jumpQueuedRef.current = true;
-          }
-          touchJumpHeldRef.current = true;
-        }}
-        onJumpRelease={() => {
-          touchJumpHeldRef.current = false;
-        }}
-      />
+      {showCombatHud && (
+        <TouchGamepad
+          disabled={runStatus !== 'playing' || isModalOpen || entrancePhase !== 'hidden'}
+          hidden={isTypingPanelOpen}
+          onLeftChange={(pressed) => {
+            touchLeftRef.current = pressed && !entranceLockedRef.current && !isWrongModalPendingRef.current;
+          }}
+          onRightChange={(pressed) => {
+            touchRightRef.current = pressed && !entranceLockedRef.current && !isWrongModalPendingRef.current;
+          }}
+          onJumpPress={() => {
+            if (entranceLockedRef.current || isWrongModalPendingRef.current) return;
+            if (!touchJumpHeldRef.current) {
+              jumpQueuedRef.current = true;
+            }
+            touchJumpHeldRef.current = true;
+          }}
+          onJumpRelease={() => {
+            touchJumpHeldRef.current = false;
+          }}
+        />
+      )}
 
-      {/* 16-bit RPG Loading Overlay */}
-      {runStatus === 'loading' && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0f172a]/70 px-4">
-          <div className="relative border-4 border-[#1e0f07] bg-[#4a2511] p-1.5 shadow-[0_8px_0_#090d16]">
-            <PixelCornerRivets />
-            <div className="border-2 border-[#d97706] bg-[#fff8e7] px-6 py-4 text-center shadow-[inset_2px_2px_0_#ffffff]">
-              <p className="text-xs font-extrabold tracking-wider text-[#b45309] uppercase">
-                {stage.title}
-              </p>
-              <p className="mt-1 text-sm font-extrabold text-[#1c130c]">
-                Đang mở cổng ải Vương Quốc...
-              </p>
-            </div>
-          </div>
-        </div>
+      {(runStatus === 'loading' || runStatus === 'error' || entrancePhase !== 'hidden') && (
+        <ChapterEntranceScreen
+          stage={stage}
+          player={player}
+          exiting={runStatus === 'playing' && entrancePhase === 'exiting'}
+          errorBackdropOnly={runStatus === 'error'}
+          muted={muted}
+          onToggleSound={() => handleToggleSound()}
+          onExitToMap={onExitToMap}
+        />
       )}
 
       <ModalShell

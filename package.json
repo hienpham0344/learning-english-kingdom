@@ -17,13 +17,15 @@
     "typecheck": "tsc --noEmit && tsc -p tsconfig.test.json --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
-    "test:server": "vitest run tests/kingdom-backend.test.ts tests/health-route.test.ts tests/server",
+    "test:server": "vitest run tests/kingdom-backend.test.ts tests/health-route.test.ts tests/ai-stage-harness.test.ts tests/ai-tutor-harness.test.ts tests/server",
     "check": "npm run typecheck && npm run test"
   },
   "dependencies": {
     "@neondatabase/serverless": "^1.0.0",
+    "@types/pg": "^8.23.1",
     "lucide-react": "^1.0.0",
     "next": "^15.2.0",
+    "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",

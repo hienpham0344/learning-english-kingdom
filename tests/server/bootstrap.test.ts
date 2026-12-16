@@ -1,5 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { ensureSchemaAndSeed } from '@/server/db/bootstrap';
+import * as client from '@/server/db/client';
 import * as schema from '@/server/db/schema';
 import * as seed from '@/server/db/seed';
 
@@ -9,6 +10,7 @@ afterEach(() => {
 });
 
 it('shares concurrent bootstrap work and retries a failed seed on the next request', async () => {
+  vi.spyOn(client, 'getSql').mockReturnValue(vi.fn());
   const migrate = vi.spyOn(schema, 'ensureSchema').mockResolvedValue(undefined);
   const populate = vi.spyOn(seed, 'seedDatabase')
     .mockRejectedValueOnce(new Error('seed failed'))

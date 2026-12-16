@@ -35,7 +35,7 @@ flowchart LR
   Client["Client 2D Game & Teacher Portal"] --> API["Next.js API Controllers"]
   API --> Services["Domain Services"]
   Services --> Repos["SQL Repositories"]
-  Repos --> DB[("Neon Serverless Postgres")]
+  Repos --> DB[("Neon Serverless Postgres hoặc PostgreSQL cục bộ")]
   Services --> AI["Multi-Provider AI & Offline Fallback"]
   AI --> Providers["Gemini / OpenAI-compatible"]
   AI --> Data["Local question banks"]
@@ -63,7 +63,7 @@ Route Handler xử lý HTTP, xác thực và chuyển dữ liệu sang service. 
 │   ├── lib/                        # Platformer, audio, chấm điểm, import, validation
 │   ├── server/
 │   │   ├── config/                 # Zod env và metadata Railway
-│   │   ├── db/                     # Neon client, schema, seed, bootstrap
+│   │   ├── db/                     # Neon client, pg.Pool, schema, seed, bootstrap
 │   │   ├── data/                   # Seed stages và ngân hàng câu offline
 │   │   ├── auth/                   # HMAC session, cookie, teacher guard
 │   │   ├── ai/                     # Provider, chuẩn hóa, giải thích và tạo đề
@@ -86,7 +86,7 @@ Route Handler xử lý HTTP, xác thực và chuyển dữ liệu sang service. 
 
 ## Chạy trên máy cá nhân
 
-Cần Node.js **≥ 22.12.0**, npm và một database Neon Postgres dành cho phát triển. Từ thư mục gốc của repository, chạy các lệnh sau.
+Cần Node.js **≥ 22.12.0**, npm và một database Neon Postgres hoặc PostgreSQL cục bộ dành cho phát triển. Từ thư mục gốc của repository, chạy các lệnh sau.
 
 ```bash
 npm ci
@@ -94,6 +94,10 @@ cp .env.example .env.local
 ```
 
 Điền `DATABASE_URL` trong `.env.local`. Đặt `TEACHER_PIN` trước lần khởi tạo đầu tiên. Tạo `TEACHER_SESSION_SECRET` bằng `openssl rand -hex 32` và lưu giá trị trực tiếp trong cấu hình riêng của môi trường.
+
+- Với Neon, dùng chuỗi kết nối do Neon cung cấp.
+- Với PostgreSQL cục bộ, tạo database `learning_kingdom` trước khi chạy ứng dụng. Ví dụ cấu hình là `DATABASE_URL=postgresql://postgres:postgres@localhost:5432/learning_kingdom`. Thay tên người dùng và mật khẩu theo máy của bạn.
+- Ứng dụng dùng `pg.Pool` không bật TLS cho `localhost`, `127.0.0.1`, `[::1]` và `host.docker.internal`. Nếu dùng tên máy khác trong mạng nội bộ tin cậy, thêm `?sslmode=disable` để chọn cùng chế độ.
 
 ```bash
 npm run dev
@@ -107,7 +111,7 @@ Xem [.env.example](.env.example). Các nhóm cấu hình được đọc khi c�
 
 | Biến | Mặc định | Vai trò |
 | --- | --- | --- |
-| `DATABASE_URL` | Bắt buộc cho nghiệp vụ có DB | Chuỗi kết nối Neon. Dùng database riêng cho development, test tích hợp và production. |
+| `DATABASE_URL` | Bắt buộc cho nghiệp vụ có DB | Chuỗi kết nối Neon hoặc PostgreSQL cục bộ. Dùng database riêng cho development, test tích hợp và production. |
 | `TEACHER_PIN` | `2026` | Giá trị khởi tạo. PIN đã lưu trong `kingdom_settings` được ưu tiên khi đăng nhập. |
 | `TEACHER_SESSION_SECRET` | Dùng `DATABASE_URL` nếu thiếu, sau đó là giá trị dự phòng phát triển | Khóa ký HMAC-SHA256. Đặt khóa ngẫu nhiên riêng cho production, đồng nhất giữa các instance. |
 | `GEMINI_API_KEY` | Trống | Khóa Gemini, model mặc định `gemini-2.5-flash`. |
@@ -158,7 +162,7 @@ API gồm 13 endpoint với 18 phương thức. Khi gửi body JSON, đặt `Con
 
 ## Database và vòng đời seed
 
-- Lần đầu cần dữ liệu, `ensureSchemaAndSeed()` dùng chung một Promise trong tiến trình. Nếu khởi tạo lỗi, lần gọi sau có thể thử lại. Neon client được khởi tạo khi thực sự cần SQL.
+- Lần đầu cần dữ liệu, `ensureSchemaAndSeed()` dùng chung một Promise trong tiến trình. Nếu khởi tạo lỗi, lần gọi sau có thể thử lại. Neon client hoặc `pg.Pool` được khởi tạo khi thực sự cần SQL. Khi `DATABASE_URL` thay đổi, ứng dụng đóng pool cũ nếu có và khởi tạo lại schema, seed cho kết nối mới.
 - `schema.ts` tạo `pgcrypto`, bảng và index nếu thiếu, bổ sung cột `questions.accepted_answers` kiểu JSONB cho database cũ. Tài khoản khởi tạo cần quyền chạy các lệnh DDL này.
 - `seed.ts` tạo ca đầu tiên nếu chưa có và thêm dòng `kingdom_settings` với `id = 1` nếu thiếu. Khi `stages` trống, hệ thống nạp 6 ải với 50 câu mẫu thuộc Unit 1–3, thì hiện tại đơn và hiện tại tiếp diễn.
 - Đấu Trường Hoàng Gia lấy ngẫu nhiên tối đa 12 câu từ các ải thường đang xuất bản. Seed không ghi đè kho đề đã có. Khi xóa ải thường, câu hỏi và tiến độ liên quan bị xóa theo khóa ngoại.
@@ -169,12 +173,12 @@ API gồm 13 endpoint với 18 phương thức. Khi gửi body JSON, đặt `Con
 | --- | --- |
 | `npm run typecheck` | TypeScript strict cho ứng dụng và toàn bộ test qua `tsconfig.test.json`. |
 | `npm test` | Chạy Vitest một lần cho toàn bộ dự án. |
-| `npm run test:server` | Backend, health và các test trong `tests/server`. |
+| `npm run test:server` | Backend, health, cả hai bộ test AI stage và tutor, cùng các test trong `tests/server`. |
 | `npm run test:watch` | Chạy Vitest ở chế độ theo dõi. |
 | `npm run check` | Typecheck rồi chạy toàn bộ test. |
 | `npm run build` | Kiểm tra bản production của Next.js. Cần kết nối Google Fonts khi chưa có cache. |
 
-Test tích hợp Neon chỉ chạy khi `DATABASE_URL` đã có trong môi trường lúc Vitest thu thập test. Hãy dùng database thử nghiệm vì test này chạy bootstrap và kiểm tra dữ liệu mẫu.
+Test tích hợp Neon hoặc PostgreSQL cục bộ chỉ chạy khi `DATABASE_URL` đã có trong môi trường lúc Vitest thu thập test. Hãy dùng database thử nghiệm vì test này chạy bootstrap và kiểm tra dữ liệu mẫu.
 
 [GitHub Actions CI](.github/workflows/ci.yml) chạy khi push hoặc mở pull request vào `main` và hỗ trợ chạy thủ công. Job dùng Node.js 22, `npm ci`, typecheck, Vitest và production build.
 
