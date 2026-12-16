@@ -103,33 +103,37 @@ export function QuestionDetails({
       : [];
 
   return (
-    <article className="space-y-3 rounded-xl border border-stone-200 bg-white p-4 wrap-anywhere">
+    <article className="space-y-2.5 rounded-xl border border-stone-200 bg-white p-3.5 wrap-anywhere">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2 text-xs text-stone-500">
-          <span className="font-semibold text-stone-700">Câu #{index + 1}</span>
+        <div className="flex flex-wrap items-center gap-1.5 text-xs text-stone-500">
+          <span className="font-semibold text-stone-700">#{index + 1}</span>
           <span aria-hidden="true">·</span>
           <span className="rounded-md bg-stone-100 px-2 py-0.5 font-medium text-stone-600">
             {getQuestionTypeLabelVi(question.questionType)}
           </span>
-          <span aria-hidden="true">·</span>
-          <span>{question.points}đ</span>
+          {question.points !== 100 && (
+            <>
+              <span aria-hidden="true">·</span>
+              <span>{question.points}đ</span>
+            </>
+          )}
         </div>
         {actions && <div className="flex items-center gap-1">{actions}</div>}
       </div>
 
-      <p className="whitespace-pre-wrap text-[15px] font-medium leading-relaxed text-stone-900">
+      <p className="whitespace-pre-wrap text-sm font-medium leading-snug text-stone-900 sm:text-[15px]">
         {question.prompt}
       </p>
 
       {question.questionType === 'multiple_choice' && question.options?.length ? (
-        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <ul className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
           {question.options.map((option, i) => {
             const letter = String.fromCharCode(65 + i);
             const isCorrect = normalizeEnglishAnswer(option) === normalizedAnswer;
             return (
               <li
                 key={i}
-                className={`rounded-lg border px-3 py-2 text-sm ${
+                className={`rounded-lg border px-2.5 py-1.5 text-xs sm:text-sm ${
                   isCorrect
                     ? 'border-emerald-300 bg-emerald-50 font-medium text-emerald-900'
                     : 'border-stone-200 bg-stone-50 text-stone-600'
@@ -143,9 +147,9 @@ export function QuestionDetails({
       ) : null}
 
       {question.questionType === 'typing' && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-stone-500">Học sinh cần gõ:</span>
-          <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 font-mono text-sm font-medium text-emerald-900">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-stone-500">Đáp án:</span>
+          <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 font-mono text-xs font-medium text-emerald-900 sm:text-sm">
             {question.correctAnswer}
           </span>
           {aliases.map((alias, idx) => (
@@ -160,16 +164,12 @@ export function QuestionDetails({
       )}
 
       {(question.questionType === 'word_order' || question.questionType === 'fill_blank') && (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="text-xs text-stone-500">Đáp án đúng:</span>
-          <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-1 text-sm font-medium text-emerald-900">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <span className="text-xs text-stone-500">Đáp án:</span>
+          <span className="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900 sm:text-sm">
             {question.correctAnswer}
           </span>
         </div>
-      )}
-
-      {question.explanationVi && (
-        <p className="mt-2 text-xs text-stone-500">{question.explanationVi}</p>
       )}
     </article>
   );

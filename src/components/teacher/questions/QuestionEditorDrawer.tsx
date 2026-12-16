@@ -9,7 +9,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
 } from 'react';
 import { createPortal } from 'react-dom';
-import { Check, ChevronDown, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronDown, X } from 'lucide-react';
 import { normalizeEnglishAnswer, normalizeTypingAnswer } from '@/lib/ranking';
 import type { QuestionItem, QuestionType, StageSummary } from '@/types/kingdom';
 import { postStageAction, type QuestionBankActions } from '../types';
@@ -28,7 +28,7 @@ interface EditorProps extends QuestionBankActions {
 function getEditorTypeTitle(type: QuestionType): string {
   switch (type) {
     case 'multiple_choice':
-      return 'Trắc nghiệm A/B/C/D';
+      return 'Trắc nghiệm';
     case 'typing':
       return 'Điền chữ';
     case 'word_order':
@@ -346,11 +346,6 @@ export function QuestionEditorDrawer({
 
   if (!portalTarget) return null;
 
-  const advancedToggleLabel =
-    selectedType === 'typing'
-      ? '+ Tùy chọn thêm (chấp nhận cách viết khác, giải thích, điểm số)'
-      : '+ Tùy chọn thêm (giải thích, điểm số, đọc phát âm)';
-
   return createPortal(
     <div
       className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
@@ -368,7 +363,9 @@ export function QuestionEditorDrawer({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full max-w-xl max-h-[90dvh] overflow-y-auto rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl"
+        className={`w-full ${
+          selectedType === null ? 'max-w-sm' : 'max-w-lg'
+        } max-h-[90dvh] overflow-y-auto rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl`}
       >
         {!selectedType ? (
           <QuestionTypeChooser
@@ -382,23 +379,26 @@ export function QuestionEditorDrawer({
           />
         ) : (
           <form onSubmit={submit} noValidate>
-            <div className="flex items-center justify-between gap-3 border-b border-stone-100 px-6 py-4">
-              <div className="flex min-w-0 items-center gap-2.5">
+            <div className="flex items-center justify-between gap-3 border-b border-stone-100 px-5 py-3.5">
+              <div className="flex min-w-0 items-center gap-2">
                 {!isEditing && (
                   <button
                     type="button"
                     disabled={saving}
+                    aria-label="Đổi dạng câu hỏi"
                     onClick={() => {
                       setSelectedType(null);
                       setError('');
                     }}
-                    className="inline-flex shrink-0 items-center rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-600 transition hover:border-stone-400 hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 disabled:opacity-50"
+                    className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg text-stone-500 transition hover:bg-stone-100 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 disabled:opacity-50"
                   >
-                    ← Đổi dạng
+                    <ArrowLeft className="h-4 w-4" aria-hidden="true" />
                   </button>
                 )}
                 <h2 id={titleId} className="truncate text-base font-semibold text-stone-900">
-                  {isEditing ? 'Sửa câu hỏi' : 'Thêm câu hỏi'} · {getEditorTypeTitle(selectedType)}
+                  {isEditing
+                    ? `Sửa · ${getEditorTypeTitle(selectedType)}`
+                    : getEditorTypeTitle(selectedType)}
                 </h2>
               </div>
               <button
@@ -412,45 +412,32 @@ export function QuestionEditorDrawer({
               </button>
             </div>
 
-            <div className="space-y-4 p-6">
+            <div className="space-y-3.5 p-5">
               {/* Field 1: Question prompt */}
               <div>
                 <label
                   htmlFor="question-prompt"
                   className="mb-1.5 block text-sm font-medium text-stone-700"
                 >
-                  {selectedType === 'typing' ? 'Câu hỏi / Gợi ý' : 'Câu hỏi'}
+                  Câu hỏi
                 </label>
                 <textarea
                   id="question-prompt"
-                  rows={3}
+                  rows={2}
                   value={prompt}
                   onChange={(event) => {
                     setPrompt(event.target.value);
                     if (error) setError('');
                   }}
-                  placeholder={
-                    selectedType === 'typing'
-                      ? 'Ví dụ: Quả táo tiếng Anh là gì? (hoặc: I eat an ___ every day.)'
-                      : selectedType === 'word_order'
-                        ? 'Ví dụ: Sắp xếp các từ sau thành câu hoàn chỉnh.'
-                        : selectedType === 'fill_blank'
-                          ? 'Ví dụ: Nghĩa tiếng Anh của "máy tính bỏ túi" là gì?'
-                          : 'Nhập câu hỏi...'
-                  }
-                  className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-stone-900 focus:outline-none"
+                  placeholder="Nhập câu hỏi..."
+                  className="w-full resize-y rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-stone-900 focus:outline-none"
                 />
               </div>
 
               {/* Field 2: Answer inputs per question type */}
               {selectedType === 'multiple_choice' && (
                 <div>
-                  <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-                    <span className="text-sm font-medium text-stone-700">Các đáp án</span>
-                    <span className="text-xs text-stone-500">
-                      Bấm tròn để chọn đáp án đúng
-                    </span>
-                  </div>
+                  <span className="mb-1.5 block text-sm font-medium text-stone-700">Đáp án</span>
                   <div className="space-y-2">
                     {MC_LETTERS.map((letter, index) => {
                       const isSelected = correctOptionIndex === index;
@@ -488,7 +475,7 @@ export function QuestionEditorDrawer({
                             type="text"
                             value={optionValue}
                             onChange={(event) => updateMcOption(index, event.target.value)}
-                            placeholder={`Nhập đáp án ${letter}...`}
+                            placeholder={`Đáp án ${letter}`}
                             aria-label={`Nội dung đáp án ${letter}`}
                             className="min-w-0 flex-1 bg-transparent py-0.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none"
                           />
@@ -505,7 +492,7 @@ export function QuestionEditorDrawer({
                     htmlFor="typing-correct-answer"
                     className="mb-1.5 block text-sm font-medium text-stone-700"
                   >
-                    Đáp án học sinh cần gõ đúng
+                    Đáp án đúng
                   </label>
                   <input
                     id="typing-correct-answer"
@@ -515,12 +502,9 @@ export function QuestionEditorDrawer({
                       setTypingAnswer(event.target.value);
                       if (error) setError('');
                     }}
-                    placeholder="Ví dụ: apple"
-                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-base text-stone-900 placeholder:text-stone-400 transition focus:border-stone-900 focus:outline-none"
+                    placeholder="VD: apple"
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-base text-stone-900 placeholder:text-stone-400 transition focus:border-stone-900 focus:outline-none"
                   />
-                  <p className="mt-1.5 text-xs text-stone-500">
-                    Học sinh phải bấm đúng chữ này (không phân biệt chữ hoa/thường).
-                  </p>
                 </div>
               )}
 
@@ -541,35 +525,28 @@ export function QuestionEditorDrawer({
                       if (error) setError('');
                     }}
                     placeholder={
-                      selectedType === 'word_order'
-                        ? 'Ví dụ: I love my new school.'
-                        : 'Ví dụ: calculator'
+                      selectedType === 'word_order' ? 'VD: I love my school.' : 'VD: calculator'
                     }
-                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-stone-900 focus:outline-none"
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 transition focus:border-stone-900 focus:outline-none"
                   />
-                  <p className="mt-1.5 text-xs text-stone-500">
-                    {selectedType === 'word_order'
-                      ? 'Hệ thống tự tách câu thành các từ để học sinh sắp xếp lại.'
-                      : 'Học sinh chọn hoặc ghép đúng từ/cụm từ này trong màn chơi.'}
-                  </p>
                 </div>
               )}
 
               {/* Collapsible optional fields */}
-              <div className="pt-1">
+              <div className="pt-0.5">
                 <button
                   type="button"
                   onClick={() => setShowAdvanced((prev) => !prev)}
                   aria-expanded={showAdvanced}
-                  className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-600 transition hover:text-stone-900 focus-visible:outline-none focus-visible:underline"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-stone-500 transition hover:text-stone-900 focus-visible:outline-none focus-visible:underline"
                 >
                   {showAdvanced ? (
                     <>
                       <ChevronDown className="h-3.5 w-3.5 rotate-180 transition" aria-hidden="true" />
-                      <span>Ẩn tùy chọn thêm</span>
+                      <span>Ẩn tùy chọn</span>
                     </>
                   ) : (
-                    <span>{advancedToggleLabel}</span>
+                    <span>+ Tùy chọn khác</span>
                   )}
                 </button>
 
@@ -701,21 +678,21 @@ export function QuestionEditorDrawer({
               )}
             </div>
 
-            <div className="flex items-center justify-end gap-2.5 border-t border-stone-100 px-6 py-4">
+            <div className="flex items-center justify-end gap-2 border-t border-stone-100 px-5 py-3.5">
               <button
                 type="button"
                 onClick={onClose}
                 disabled={saving}
-                className="rounded-xl border border-stone-200 bg-white px-4 py-2 text-sm font-medium text-stone-700 transition hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 disabled:opacity-50"
+                className="rounded-xl border border-stone-200 bg-white px-3.5 py-1.5 text-sm font-medium text-stone-700 transition hover:bg-stone-50 hover:text-stone-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 disabled:opacity-50"
               >
                 Hủy
               </button>
               <button
                 type="submit"
                 disabled={saving}
-                className="rounded-xl bg-stone-900 px-4 py-2 text-sm font-medium text-white transition hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 focus-visible:ring-offset-2 disabled:opacity-50"
+                className="rounded-xl bg-stone-900 px-4 py-1.5 text-sm font-medium text-white transition hover:bg-stone-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-stone-900 focus-visible:ring-offset-2 disabled:opacity-50"
               >
-                {saving ? 'Đang lưu...' : 'Lưu câu hỏi'}
+                {saving ? 'Đang lưu...' : 'Lưu'}
               </button>
             </div>
           </form>
