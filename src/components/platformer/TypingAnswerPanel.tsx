@@ -343,7 +343,7 @@ export function TypingAnswerPanel({
                 autoCapitalize="none"
                 spellCheck={false}
                 enterKeyHint="send"
-                placeholder="Gõ đáp án (VD: apple) rồi nhấn Enter..."
+                placeholder="Gõ đáp án của bạn rồi nhấn Enter..."
                 className="w-full rounded-[2px] border-[3px] border-[#1b120c] bg-white px-3.5 py-2.5 text-[18px] leading-[1.35] font-bold text-[#1b120c] shadow-[inset_2px_2px_0_#d4b483] placeholder:text-[#78716c] focus:border-[#2563eb] focus:shadow-[inset_2px_2px_0_#bfdbfe,0_0_0_2px_#fbbf24] focus:outline-none sm:text-[20px]"
               />
               <p className="mt-1 text-xs font-bold text-[#6b4220]">
