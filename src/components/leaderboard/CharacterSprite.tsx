@@ -7,6 +7,7 @@ import type { Pose } from '@/lib/platformer/types';
 import { getActorImage, preloadWorldAssets } from '@/lib/platformer/world-assets';
 
 export type CharacterEmoteKind = 'hop' | 'salute' | 'coronation';
+export type CharacterPoseMode = 'idle' | 'walk';
 
 export interface CharacterSpriteProps {
   avatarId: string;
@@ -15,6 +16,7 @@ export interface CharacterSpriteProps {
   facing?: 1 | -1;
   phaseOffset?: number;
   animated?: boolean;
+  poseMode?: CharacterPoseMode;
   emoteNonce?: number;
   emoteKind?: CharacterEmoteKind;
   shadowColor?: string;
@@ -171,6 +173,7 @@ export function CharacterSprite({
   facing = 1,
   phaseOffset = 0,
   animated = true,
+  poseMode = 'idle',
   emoteNonce = 0,
   emoteKind = 'salute',
   shadowColor = 'rgba(8, 12, 22, 0.52)',
@@ -247,7 +250,8 @@ export function CharacterSprite({
         setCanvasReady(true);
       }
 
-      let pose: Pose = 'idle';
+      const basePose: Pose = poseMode === 'walk' && animated ? 'run' : 'idle';
+      let pose: Pose = basePose;
       let yOffset = 0;
       let flash = false;
 
@@ -257,7 +261,7 @@ export function CharacterSprite({
           nowMs - emoteRef.current.startMs,
           size,
         );
-        pose = sampled.pose;
+        pose = sampled.pose === 'idle' ? basePose : sampled.pose;
         yOffset = sampled.yOffset;
         flash = sampled.flash;
         if (!sampled.active) {
@@ -265,11 +269,13 @@ export function CharacterSprite({
         }
       }
 
-      const idleFrame = animated
-        ? Math.floor((nowMs / 1000) * 3.1 + phaseOffset * frameCounts.idle) %
-          frameCounts.idle
+      const loopFrameCount = frameCounts[basePose];
+      const frameRate = basePose === 'run' ? 6.8 : 3.1;
+      const loopFrame = animated
+        ? Math.floor((nowMs / 1000) * frameRate + phaseOffset * loopFrameCount) %
+          loopFrameCount
         : 0;
-      const frame = pose === 'idle' ? idleFrame : 0;
+      const frame = pose === basePose ? loopFrame : 0;
       const sprite = getActorFrame(img, pose, frame, flash);
       const idleSprite = getActorFrame(img, 'idle', 0, false);
       const anchor = idleSprite
@@ -351,7 +357,7 @@ export function CharacterSprite({
       if (pollTimer) window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
-  }, [avatarId, size, canvasW, canvasH, facing, phaseOffset, animated, shadowColor]);
+  }, [avatarId, size, canvasW, canvasH, facing, phaseOffset, animated, poseMode, shadowColor]);
 
   const fallbackSrc =
     !fallbackFailed && /^knight-[1-6]$/.test(avatarId)
