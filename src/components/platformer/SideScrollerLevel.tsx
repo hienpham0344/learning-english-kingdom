@@ -27,6 +27,7 @@ import {
   stepPlayerDeath,
   stepStageWorld,
   tapStageCanvasBlock,
+  type StageStepEvents,
   type StageWorldState,
 } from '@/lib/platformer';
 import {
@@ -63,6 +64,17 @@ import {
   PixelHearts,
   PixelStars,
 } from '@/components/pixel/PixelFrame';
+import { playCoinSfx } from '@/lib/platformer/sfx';
+import {
+  countMissions,
+  MissionBadges,
+  MissionChecklist,
+  MissionGuidePortrait,
+  MissionGuideStyles,
+  saveStageMissions,
+  useMasteryPlayerKey,
+  type MissionStars,
+} from '@/components/platformer/StageSelectMap';
 import { TouchGamepad } from '@/components/platformer/TouchGamepad';
 import {
   TypingAnswerPanel,
@@ -80,6 +92,33 @@ export interface SideScrollerLevelProps {
   onExitToMap: () => void;
   onBattleSynced: (stageId: string, result: BattleCompleteResponse) => void;
 }
+
+type ExtendedStageStepEvents = StageStepEvents & {
+  hazardDamageEvents?: { reason: 'monster' | 'pit' | 'boss_hazard'; x: number; y: number }[];
+  wordOrderProgressEvent?: { bayIndex: number; wordOrderStep: number; totalSteps: number } | null;
+  chestOpenedDelta?: boolean;
+  pitFallCount?: number;
+  missionStars?: { clear: boolean; accuracy80: boolean; coinsAndNoPit: boolean; total: 0 | 1 | 2 | 3 };
+};
+
+type ExtendedStageWorldState = StageWorldState & {
+  dangerPits?: { x: number; width: number; warningSignX: number; respawnX: number }[];
+  treasureChest?: { x: number; y: number; width: number; height: number; opened: boolean; openTimer: number; bonusCoins: number };
+  pitFallCount?: number;
+  totalCoinsCount?: number;
+  collectedCoinsCount?: number;
+  firstTryCorrectCount?: number;
+};
+
+const CHEST_BONUS = 150;
+const NO_MISSIONS = countMissions(false, false, false);
+const INITIAL_PROGRESS = {
+  firstTryCorrect: 0,
+  collectedCoins: 0,
+  totalCoins: 0,
+  pitFalls: 0,
+  missions: NO_MISSIONS,
+};
 
 type RunStatus =
   | 'loading'
@@ -134,7 +173,7 @@ export function buildSafeWrongBlockHint(question: QuestionItem): string {
 
 interface FeedbackToastState {
   id: number;
-  tone: 'correct' | 'combo' | 'step' | 'wrong';
+  tone: 'correct' | 'combo' | 'step' | 'wrong' | 'chest';
   title: string;
   detail: string;
 }
@@ -308,7 +347,11 @@ export function SideScrollerLevel({
 
   const [hearts, setHearts] = useState<number>(MAX_HEARTS);
   const [score, setScore] = useState<number>(0);
-  const [coinsCollected, setCoinsCollected] = useState<number>(0);
+  const playerKey = useMasteryPlayerKey(player);
+  const [missionProgress, setMissionProgress] = useState(INITIAL_PROGRESS);
+  const { firstTryCorrect, collectedCoins: coinsCollected, totalCoins, pitFalls } = missionProgress;
+  const [missionsOpen, setMissionsOpen] = useState(false);
+  const [chestOpened, setChestOpened] = useState(false);
   const [scorePulse, setScorePulse] = useState<boolean>(false);
   const [combo, setCombo] = useState<number>(0);
   const [activeBayIndex, setActiveBayIndex] = useState<number>(0);
@@ -322,7 +365,6 @@ export function SideScrollerLevel({
   const [feedbackToast, setFeedbackToast] =
     useState<FeedbackToastState | null>(null);
   const [muted, setMuted] = useState<boolean>(false);
-  const [teacherImgFailed, setTeacherImgFailed] = useState<boolean>(false);
 
   const [hintBubble, setHintBubble] = useState<HintBubbleState | null>(null);
   const [isTypingOpen, setIsTypingOpen] = useState<boolean>(false);
@@ -335,9 +377,9 @@ export function SideScrollerLevel({
   const isTypingPanelOpen = isTypingOpen && runStatus === 'playing';
   const isModalOpen =
     isExternalModalOpen || isExplanationModalOpen || isTypingPanelOpen;
-  const [finalResult, setFinalResult] = useState<BattleCompleteResponse | null>(
-    null,
-  );
+  const [finalResult, setFinalResult] = useState<
+    (BattleCompleteResponse & { missions: MissionStars }) | null
+  >(null);
   const [pendingSync, setPendingSync] = useState<{
     finalHearts: number;
     isVictory: boolean;
@@ -348,7 +390,9 @@ export function SideScrollerLevel({
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const worldRef = useRef<StageWorldState | null>(null);
+  const worldRef = useRef<ExtendedStageWorldState | null>(null);
+  const pendingWrongModalTimerRef = useRef<number | null>(null);
+  const isWrongModalPendingRef = useRef<boolean>(false);
   const mountedRef = useRef<boolean>(true);
 
   const runStatusRef = useRef<RunStatus>('loading');
@@ -370,7 +414,11 @@ export function SideScrollerLevel({
 
   const heartsRef = useRef<number>(MAX_HEARTS);
   const scoreRef = useRef<number>(0);
-  const coinsRef = useRef<number>(0);
+  const attemptedQuestionIdsRef = useRef(new Set<string>());
+  const firstTryCorrectIdsRef = useRef(new Set<string>());
+  const pitFallCountRef = useRef(0);
+  const chestOpenedRef = useRef(false);
+  const missionProgressRef = useRef(INITIAL_PROGRESS);
   const comboRef = useRef<number>(0);
   const maxComboRef = useRef<number>(0);
   const goalHandledRef = useRef<boolean>(false);
@@ -406,6 +454,14 @@ export function SideScrollerLevel({
     jumpQueuedRef.current = false;
   }, []);
 
+  const clearPendingWrongModal = useCallback(() => {
+    if (pendingWrongModalTimerRef.current !== null) {
+      window.clearTimeout(pendingWrongModalTimerRef.current);
+      pendingWrongModalTimerRef.current = null;
+    }
+    isWrongModalPendingRef.current = false;
+  }, []);
+
   const stopWorldMotionForTyping = useCallback(() => {
     clearMovementInputs();
     const world = worldRef.current;
@@ -421,7 +477,7 @@ export function SideScrollerLevel({
 
   const openTypingPanel = useCallback(
     (bayIndex?: number) => {
-      if (runStatusRef.current !== 'playing' || isExternalModalOpen) return;
+      if (runStatusRef.current !== 'playing' || isExternalModalOpen || isWrongModalPendingRef.current) return;
       const world = worldRef.current;
       if (!world) return;
       const targetIdx = bayIndex ?? world.activeBayIndex;
@@ -474,11 +530,36 @@ export function SideScrollerLevel({
   }, [closeTypingPanel, isExternalModalOpen, isTypingOpen]);
 
   const dismissHintBubble = useCallback(() => {
+    clearPendingWrongModal();
     aiAbortRef.current?.abort();
     aiSeqRef.current += 1;
     hintBubbleRef.current = null;
     setHintBubble(null);
+  }, [clearPendingWrongModal]);
+
+  const loseHeart = useCallback(() => {
+    const newHearts = Math.max(0, heartsRef.current - 1);
+    heartsRef.current = newHearts;
+    comboRef.current = 0;
+    setHearts(newHearts);
+    setCombo(0);
+    return newHearts;
   }, []);
+
+  const beginDeath = useCallback((world: StageWorldState) => {
+    clearMovementInputs();
+    dismissHintBubble();
+    isTypingActiveRef.current = false;
+    isModalOpenRef.current = false;
+    setIsTypingOpen(false);
+    setTypingFeedback(null);
+    stopSpeaking();
+    startPlayerDeath(world);
+    playMarioDeath();
+    deathSubmittedRef.current = false;
+    runStatusRef.current = 'dying';
+    setRunStatus('dying');
+  }, [clearMovementInputs, dismissHintBubble]);
 
   const triggerScorePulse = useCallback(() => {
     setScorePulse(true);
@@ -496,6 +577,7 @@ export function SideScrollerLevel({
       title: string,
       detail: string,
     ) => {
+      setMissionsOpen(false);
       feedbackSeqRef.current += 1;
       setFeedbackToast({
         id: feedbackSeqRef.current,
@@ -514,7 +596,7 @@ export function SideScrollerLevel({
   );
 
   const syncBayHud = useCallback(
-    (world: StageWorldState | null, bayIdx: number) => {
+    (world: StageWorldState | null, bayIdx: number, wordOrderStep?: number) => {
       if (!world || world.bays.length === 0) {
         setAnswerBadges([]);
         setActiveBayIsBoss(false);
@@ -533,7 +615,7 @@ export function SideScrollerLevel({
       if (bay && bay.question.questionType === 'word_order') {
         setWordOrderHud({
           chunks: bay.wordOrderChunks,
-          step: bay.wordOrderStep,
+          step: wordOrderStep ?? bay.wordOrderStep,
         });
       } else {
         setWordOrderHud(null);
@@ -542,10 +624,56 @@ export function SideScrollerLevel({
     [],
   );
 
+  const recordAttempt = useCallback((ev: StageStepEvents['answerEvents'][number]) => {
+    // A correct fragment is still part of the same word-order attempt.
+    if (ev.isCorrect && !ev.bayCompleted) return;
+    const id = ev.question.id;
+    if (attemptedQuestionIdsRef.current.has(id)) return;
+    attemptedQuestionIdsRef.current.add(id);
+    if (ev.isCorrect && ev.firstTryCorrect) firstTryCorrectIdsRef.current.add(id);
+  }, []);
+
+  const syncMissionProgress = useCallback((
+    world: ExtendedStageWorldState,
+    events?: ExtendedStageStepEvents,
+  ) => {
+    const previous = missionProgressRef.current;
+    const chest = world.treasureChest;
+    const totalQ = questionsRef.current.length;
+    const firstTryCorrect = world.firstTryCorrectCount ?? firstTryCorrectIdsRef.current.size;
+    const totalCoins = world.totalCoinsCount ?? world.coins.length + (chest?.bonusCoins ?? 0);
+    const collectedCoins = world.collectedCoinsCount ?? (
+      !events || events.coinsCollectedDelta || events.chestOpenedDelta
+        ? world.coins.filter((coin) => coin.collected).length + (chest?.opened ? chest.bonusCoins || 0 : 0)
+        : previous.collectedCoins
+    );
+    const pitFalls = world.pitFallCount ?? events?.pitFallCount ?? pitFallCountRef.current;
+    pitFallCountRef.current = pitFalls;
+    const clear = events?.reachedGoalFlag ?? false;
+    const accuracy80 = events?.missionStars?.accuracy80 ?? (totalQ === 0 || firstTryCorrect / totalQ >= 0.8);
+    const coinsAndNoPit = events?.missionStars?.coinsAndNoPit ??
+      ((totalCoins === 0 || collectedCoins / totalCoins >= 0.85) && pitFalls === 0);
+
+    // The engine can report its counters every frame. Only render a changed HUD.
+    if (
+      previous.firstTryCorrect === firstTryCorrect && previous.totalCoins === totalCoins &&
+      previous.collectedCoins === collectedCoins && previous.pitFalls === pitFalls &&
+      previous.missions.clear === clear && previous.missions.accuracy80 === accuracy80 &&
+      previous.missions.coinsAndNoPit === coinsAndNoPit
+    ) return;
+    const next = {
+      firstTryCorrect, totalCoins, collectedCoins, pitFalls,
+      missions: countMissions(clear, accuracy80, coinsAndNoPit),
+    };
+    missionProgressRef.current = next;
+    setMissionProgress(next);
+  }, []);
+
   useEffect(() => {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      clearPendingWrongModal();
       battleAbortRef.current?.abort();
       aiAbortRef.current?.abort();
       if (scorePulseTimerRef.current !== null) {
@@ -556,11 +684,13 @@ export function SideScrollerLevel({
       }
       stopSpeaking();
     };
-  }, []);
+  }, [clearPendingWrongModal]);
 
   useEffect(() => {
-    setTeacherImgFailed(false);
-  }, [npcAvatarUrl]);
+    if (!missionsOpen) return;
+    const timer = window.setTimeout(() => setMissionsOpen(false), 6500);
+    return () => window.clearTimeout(timer);
+  }, [missionsOpen]);
 
   useEffect(() => {
     setMuted(isSoundMuted());
@@ -600,7 +730,10 @@ export function SideScrollerLevel({
 
       heartsRef.current = MAX_HEARTS;
       scoreRef.current = 0;
-      coinsRef.current = 0;
+      attemptedQuestionIdsRef.current.clear();
+      firstTryCorrectIdsRef.current.clear();
+      pitFallCountRef.current = 0;
+      chestOpenedRef.current = false;
       comboRef.current = 0;
       maxComboRef.current = 0;
       goalHandledRef.current = false;
@@ -609,7 +742,9 @@ export function SideScrollerLevel({
 
       setHearts(MAX_HEARTS);
       setScore(0);
-      setCoinsCollected(0);
+      setMissionsOpen(false);
+      setChestOpened(false);
+      syncMissionProgress(world);
       setScorePulse(false);
       setCombo(0);
       setActiveBayIndex(0);
@@ -628,10 +763,12 @@ export function SideScrollerLevel({
       clearMovementInputs,
       dismissHintBubble,
       syncBayHud,
+      syncMissionProgress,
     ],
   );
 
   const loadStageQuestions = useCallback(async () => {
+    clearPendingWrongModal();
     setRunStatus('loading');
     runStatusRef.current = 'loading';
     setLoadError(null);
@@ -668,7 +805,7 @@ export function SideScrollerLevel({
       setRunStatus('error');
       runStatusRef.current = 'error';
     }
-  }, [stage.id, player.playerToken, initRunWithQuestions]);
+  }, [stage.id, player.playerToken, initRunWithQuestions, clearPendingWrongModal]);
 
   useEffect(() => {
     loadStageQuestions();
@@ -692,22 +829,19 @@ export function SideScrollerLevel({
       const answers = Array.from(answersMapRef.current.values());
       const finalMaxCombo = maxComboRef.current;
 
+      const { accuracy80, coinsAndNoPit } = missionProgressRef.current.missions;
+      const missionsForRun = (didClear: boolean) =>
+        didClear ? countMissions(true, accuracy80, coinsAndNoPit) : NO_MISSIONS;
+
       const buildFallbackResult = (): BattleCompleteResponse => {
-        const totalQ = Math.max(1, questionsRef.current.length);
+        const totalQ = questionsRef.current.length;
         const correctCnt = answers.length;
-        const didClear = isVictory && correctCnt > 0;
+        const didClear = isVictory && finalHearts > 0;
+        // The live score already includes the chest, including on a failed sync.
         const rawScore = didClear
           ? scoreRef.current + finalHearts * 25
           : scoreRef.current;
         const best = Math.max(stage.bestScore || 0, rawScore);
-        const ratio = correctCnt / totalQ;
-        const stars = !didClear
-          ? 0
-          : ratio >= 0.9 && finalHearts >= 3
-            ? 3
-            : ratio >= 0.65
-              ? 2
-              : 1;
         const newTotal =
           player.totalScore + Math.max(0, best - (stage.bestScore || 0));
 
@@ -716,13 +850,32 @@ export function SideScrollerLevel({
           runScore: rawScore,
           bestScore: best,
           isNewRecord: didClear && rawScore > (stage.bestScore || 0),
-          stars,
+          stars: missionsForRun(didClear).total,
           correctCount: correctCnt,
           totalQuestions: totalQ,
           totalScore: newTotal,
           rank: resolveRoyalRank(newTotal, player.position ?? null),
           position: player.position ?? 1,
         };
+      };
+
+      const showResult = (result: BattleCompleteResponse, synced: boolean) => {
+        const didClear = isVictory && result.cleared;
+        const runMissions = missionsForRun(didClear);
+        const mergedMissions = saveStageMissions(stage, playerKey, runMissions);
+        if (synced) {
+          onBattleSynced(stage.id, { ...result, stars: mergedMissions.total });
+        }
+        // The legacy endpoint has no chest field. Its leaderboard totals stay authoritative.
+        setFinalResult({
+          ...result,
+          runScore: result.runScore + (synced && chestOpenedRef.current ? CHEST_BONUS : 0),
+          stars: runMissions.total,
+          missions: runMissions,
+        });
+        const nextStatus = didClear ? 'victory' : 'defeat';
+        setRunStatus(nextStatus);
+        runStatusRef.current = nextStatus;
       };
 
       let timedOut = false;
@@ -753,13 +906,7 @@ export function SideScrollerLevel({
         if (!mountedRef.current || controller.signal.aborted) return;
 
         setPendingSync(null);
-        onBattleSynced(stage.id, result);
-        setFinalResult(result);
-
-        const nextStatus: RunStatus =
-          isVictory && result.cleared ? 'victory' : 'defeat';
-        setRunStatus(nextStatus);
-        runStatusRef.current = nextStatus;
+        showResult(result, true);
       } catch (err) {
         if (
           !mountedRef.current ||
@@ -772,18 +919,14 @@ export function SideScrollerLevel({
 
         const fallback = buildFallbackResult();
         setPendingSync({ finalHearts, isVictory, retrying: false });
-        setFinalResult(fallback);
-        const nextStatus: RunStatus =
-          isVictory && fallback.cleared ? 'victory' : 'defeat';
-        setRunStatus(nextStatus);
-        runStatusRef.current = nextStatus;
+        showResult(fallback, false);
       } finally {
         window.clearTimeout(timeoutId);
       }
     },
     [
-      stage.bestScore,
-      stage.id,
+      stage,
+      playerKey,
       player.totalScore,
       player.position,
       player.playerToken,
@@ -806,7 +949,7 @@ export function SideScrollerLevel({
 
   const handleSpeakCurrentQuestion = useCallback(
     (allowWhileTyping = false) => {
-      if (runStatusRef.current !== 'playing') return;
+      if (runStatusRef.current !== 'playing' || isWrongModalPendingRef.current) return;
       if (isModalOpenRef.current && !(allowWhileTyping && isTypingActiveRef.current)) {
         return;
       }
@@ -899,7 +1042,7 @@ export function SideScrollerLevel({
 
   const handleSubmitTypingAnswer = useCallback(
     (rawInput: string) => {
-      if (runStatusRef.current !== 'playing') return;
+      if (runStatusRef.current !== 'playing' || isWrongModalPendingRef.current) return;
       const world = worldRef.current;
       if (!world) return;
 
@@ -912,6 +1055,8 @@ export function SideScrollerLevel({
       const result = resolveTypingBay(world, trimmed, bay.index);
       const ev = result.event;
       if (!ev) return;
+      recordAttempt(ev);
+      syncMissionProgress(world);
 
       if (ev.isCorrect && ev.bayCompleted) {
         if (ev.firstTryCorrect) {
@@ -968,12 +1113,7 @@ export function SideScrollerLevel({
         return;
       }
 
-      const newHearts = Math.max(0, heartsRef.current - 1);
-      heartsRef.current = newHearts;
-      comboRef.current = 0;
-
-      setHearts(newHearts);
-      setCombo(0);
+      const newHearts = loseHeart();
       syncBayHud(world, activeBayIndexRef.current);
       triggerFeedbackToast(
         'wrong',
@@ -984,18 +1124,7 @@ export function SideScrollerLevel({
       );
 
       if (newHearts <= 0) {
-        isTypingActiveRef.current = false;
-        isModalOpenRef.current = false;
-        setIsTypingOpen(false);
-        setTypingFeedback(null);
-        clearMovementInputs();
-        dismissHintBubble();
-        stopSpeaking();
-        startPlayerDeath(world);
-        playMarioDeath();
-        deathSubmittedRef.current = false;
-        runStatusRef.current = 'dying';
-        setRunStatus('dying');
+        beginDeath(world);
         return;
       }
 
@@ -1011,10 +1140,13 @@ export function SideScrollerLevel({
       }));
     },
     [
-      clearMovementInputs,
+      beginDeath,
       closeTypingPanel,
       dismissHintBubble,
+      loseHeart,
+      recordAttempt,
       syncBayHud,
+      syncMissionProgress,
       triggerFeedbackToast,
       triggerScorePulse,
     ],
@@ -1124,7 +1256,7 @@ export function SideScrollerLevel({
 
     const onKeyDown = (e: KeyboardEvent) => {
       // CRITICAL: Synchronous typing isolation before ANY movement/hotkey or preventDefault()
-      if (isTypingActiveRef.current) return;
+      if (isTypingActiveRef.current || isWrongModalPendingRef.current) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isExternalModalOpen || isEditableElement(e.target)) return;
 
@@ -1178,6 +1310,8 @@ export function SideScrollerLevel({
       }
 
       if (status !== 'playing') return;
+      if (e.target instanceof Element && e.target.closest('button') &&
+          (e.key === 'Enter' || e.code === 'Space')) return;
       // A key held across a pause must be released before it can move the hero.
       if (e.repeat && (isLeftKey(e) || isRightKey(e) || isJumpKey(e))) {
         e.preventDefault();
@@ -1368,19 +1502,38 @@ export function SideScrollerLevel({
             submitRunCompletionRef.current(0, false);
           }
         } else if (runStatusRef.current === 'playing') {
-          const jumpJustPressed = jumpQueuedRef.current;
+          // Keep the physics clock moving through recoil, without accepting new actions.
+          const locked = isWrongModalPendingRef.current;
+          if (locked) world.autoBonkBlockId = null;
+          const jumpJustPressed = !locked && jumpQueuedRef.current;
           jumpQueuedRef.current = false;
-
-          const stepEvents = stepStageWorld(
+          const activeBay = world.bays[world.activeBayIndex];
+          const previousWordStep = activeBay?.wordOrderStep;
+          const stepEvents: ExtendedStageStepEvents = stepStageWorld(
             world,
             {
-              left: keyLeftRef.current || touchLeftRef.current,
-              right: keyRightRef.current || touchRightRef.current,
-              jumpHeld: keyJumpHeldRef.current || touchJumpHeldRef.current,
+              left: !locked && (keyLeftRef.current || touchLeftRef.current),
+              right: !locked && (keyRightRef.current || touchRightRef.current),
+              jumpHeld: !locked && (keyJumpHeldRef.current || touchJumpHeldRef.current),
               jumpJustPressed,
             },
             dtSec,
           );
+
+          for (const ev of stepEvents.hazardDamageEvents ?? []) {
+            if (runStatusRef.current !== 'playing' || heartsRef.current <= 0) break;
+            if (ev.reason === 'pit') pitFallCountRef.current += 1;
+            const newHearts = loseHeart();
+            const reason = ev.reason === 'pit'
+              ? 'Rơi hố nguy hiểm'
+              : ev.reason === 'boss_hazard' ? 'Trúng đòn của Trùm' : 'Chạm quái vật';
+            triggerFeedbackToast('wrong', `${reason}! -1 tim`, newHearts ? 'Cẩn thận nhé!' : 'Em đã hết tim!');
+            if (!newHearts) {
+              beginDeath(world);
+              break;
+            }
+            playHurt();
+          }
 
           if (stepEvents.currentQuestion) {
             currentQuestionRef.current = stepEvents.currentQuestion;
@@ -1402,33 +1555,18 @@ export function SideScrollerLevel({
             setNearTypingBayIndex(stepEvents.nearTypingBayIndex);
           }
 
-          if (
-            stepEvents.nearTypingBayIndex !== null &&
-            !isTypingActiveRef.current &&
-            !isModalOpenRef.current &&
-            !autoOpenedTypingBaysRef.current.has(stepEvents.nearTypingBayIndex)
-          ) {
-            const typingBay = world.bays[stepEvents.nearTypingBayIndex];
-            const ped = typingBay?.typingPedestal;
-            if (ped && world.player.x + world.player.width / 2 >= ped.x - 28) {
-              openTypingPanelRef.current(typingBay.index);
+          if (heartsRef.current > 0 && stepEvents.coinsCollectedDelta > 0) {
+            scoreRef.current += stepEvents.coinsCollectedDelta * 10;
+            setScore(scoreRef.current);
+            triggerScorePulse();
+            if (!stepEvents.hazardDamageEvents?.length && !stepEvents.chestOpenedDelta) {
+              triggerFeedbackToast('step', `+${stepEvents.coinsCollectedDelta} xu`, 'Nhặt được xu!');
             }
           }
 
-          if (stepEvents.coinsCollectedDelta > 0) {
-            coinsRef.current += stepEvents.coinsCollectedDelta;
-            scoreRef.current += stepEvents.coinsCollectedDelta * 10;
-            setCoinsCollected(coinsRef.current);
-            setScore(scoreRef.current);
-            triggerScorePulse();
-            triggerFeedbackToast(
-              'step',
-              `+${stepEvents.coinsCollectedDelta} xu`,
-              'Nhặt được xu!',
-            );
-          }
-
           for (const ev of stepEvents.answerEvents) {
+            if (heartsRef.current <= 0) break;
+            recordAttempt(ev);
             if (ev.isCorrect && ev.bayCompleted) {
               if (ev.firstTryCorrect) {
                 comboRef.current += 1;
@@ -1483,12 +1621,7 @@ export function SideScrollerLevel({
                   : 'Tiếp tục đội mảnh từ tiếp theo!',
               );
             } else if (!ev.isCorrect) {
-              const newHearts = Math.max(0, heartsRef.current - 1);
-              heartsRef.current = newHearts;
-              comboRef.current = 0;
-
-              setHearts(newHearts);
-              setCombo(0);
+              const newHearts = loseHeart();
               syncBayHud(world, activeBayIndexRef.current);
               triggerFeedbackToast(
                 'wrong',
@@ -1501,23 +1634,27 @@ export function SideScrollerLevel({
               );
 
               if (newHearts <= 0) {
-                clearMovementInputs();
-                dismissHintBubble();
-                stopSpeaking();
-                startPlayerDeath(world);
-                playMarioDeath();
-                deathSubmittedRef.current = false;
-                runStatusRef.current = 'dying';
-                setRunStatus('dying');
+                beginDeath(world);
                 break;
-              } else {
-                playHurt();
-                // Block the next frame and pending tap assist before React commits the dialog.
+              }
+              if (isWrongModalPendingRef.current) continue;
+              playHurt();
+              clearMovementInputs();
+              world.autoBonkBlockId = null;
+              aiAbortRef.current?.abort();
+              aiSeqRef.current += 1;
+              isWrongModalPendingRef.current = true;
+              pendingWrongModalTimerRef.current = window.setTimeout(() => {
+                pendingWrongModalTimerRef.current = null;
+                isWrongModalPendingRef.current = false;
+                if (
+                  !mountedRef.current || runStatusRef.current !== 'playing' ||
+                  heartsRef.current <= 0 || worldRef.current !== world
+                ) return;
+
                 isModalOpenRef.current = true;
                 clearMovementInputs();
                 world.autoBonkBlockId = null;
-                aiAbortRef.current?.abort();
-                aiSeqRef.current += 1;
                 setHintBubble({
                   questionId: ev.question.id,
                   wrongAnswer: ev.submittedAnswer || '(Chưa đúng)',
@@ -1525,12 +1662,51 @@ export function SideScrollerLevel({
                   isAi: false,
                   loadingAi: false,
                 });
-              }
+              }, 260);
+            }
+          }
+
+          const progress = stepEvents.wordOrderProgressEvent;
+          if (progress) {
+            // A matching answer event already owns any click/toast for this step.
+            syncBayHud(world, progress.bayIndex, progress.wordOrderStep);
+            if (progress.bayIndex !== stepEvents.activeBayIndex) {
+              syncBayHud(world, stepEvents.activeBayIndex);
+            }
+          } else if (activeBay && !activeBay.completed && activeBay.wordOrderStep !== previousWordStep) {
+            // Older engines only mutate the bay on intermediate word-order hits.
+            syncBayHud(world, activeBay.index);
+          }
+
+          if (heartsRef.current > 0 && stepEvents.chestOpenedDelta && !chestOpenedRef.current) {
+            chestOpenedRef.current = true;
+            setChestOpened(true);
+            scoreRef.current += CHEST_BONUS;
+            setScore(scoreRef.current);
+            triggerScorePulse();
+            playCoinSfx();
+            triggerFeedbackToast('chest', 'Rương Hoàng Gia! +150 điểm', 'Đã mở rương báu!');
+          }
+          syncMissionProgress(world, stepEvents);
+
+          if (
+            heartsRef.current > 0 &&
+            !isWrongModalPendingRef.current &&
+            stepEvents.nearTypingBayIndex !== null &&
+            !isTypingActiveRef.current &&
+            !isModalOpenRef.current &&
+            !autoOpenedTypingBaysRef.current.has(stepEvents.nearTypingBayIndex)
+          ) {
+            const typingBay = world.bays[stepEvents.nearTypingBayIndex];
+            const ped = typingBay?.typingPedestal;
+            if (ped && world.player.x + world.player.width / 2 >= ped.x - 28) {
+              openTypingPanelRef.current(typingBay.index);
             }
           }
 
           if (
             !isModalOpenRef.current &&
+            !isWrongModalPendingRef.current &&
             stepEvents.reachedGoalFlag &&
             !goalHandledRef.current &&
             heartsRef.current > 0
@@ -1560,9 +1736,13 @@ export function SideScrollerLevel({
       }
     };
   }, [
+    beginDeath,
     clearMovementInputs,
     dismissHintBubble,
+    loseHeart,
+    recordAttempt,
     syncBayHud,
+    syncMissionProgress,
     triggerFeedbackToast,
     triggerScorePulse,
   ]);
@@ -1570,6 +1750,7 @@ export function SideScrollerLevel({
   const handleCanvasTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
     if (
       runStatusRef.current !== 'playing' ||
+      isWrongModalPendingRef.current ||
       isModalOpenRef.current ||
       isTypingActiveRef.current
     ) {
@@ -1607,12 +1788,6 @@ export function SideScrollerLevel({
     setMuted(nextMuted);
   };
 
-  const teacherSrc = teacherImgFailed
-    ? NPC_TEACHER_SPRITE
-    : npcAvatarUrl && npcAvatarUrl !== NPC_TEACHER_SPRITE
-      ? npcAvatarUrl
-      : '/world/actors/teacher.png';
-
   const totalQuestions = questions.length;
   const displayQuestionNum = Math.min(totalQuestions, activeBayIndex + 1);
   const activeQuestion =
@@ -1646,16 +1821,23 @@ export function SideScrollerLevel({
       variant={
         feedbackToast.tone === 'wrong'
           ? 'crimson'
-          : feedbackToast.tone === 'combo'
+          : feedbackToast.tone === 'combo' || feedbackToast.tone === 'chest'
             ? 'gold'
             : 'emerald'
       }
       title={feedbackToast.detail}
-      className="shrink-0 whitespace-nowrap max-sm:px-1!"
+      className="shrink-0 whitespace-nowrap text-[13px]! max-sm:px-1!"
     >
       {feedbackToast.title}
       <span className="sr-only">{feedbackToast.detail}</span>
     </PixelBadge>
+  );
+
+  const missionMetrics = (summary: boolean) => (
+    <div className="flex flex-wrap items-center gap-x-3 text-[14px] leading-[1.4] font-bold tabular-nums">
+      <span>Đúng lần đầu {firstTryCorrect}/{totalQuestions}</span>
+      <span>Xu {coinsCollected}/{totalCoins} · {summary ? 'Rơi hố' : 'Hố:'} {pitFalls}</span>
+    </div>
   );
 
   const accuracyPercent = finalResult
@@ -1706,9 +1888,28 @@ export function SideScrollerLevel({
         style={{ imageRendering: 'pixelated' }}
       />
 
-      <header className="fixed inset-x-0 top-0 z-30 pointer-events-none px-2 pt-2 sm:px-4">
-        <div className="mx-auto w-full max-w-4xl flex flex-col gap-1.5">
-          <div className="rpg-wood-slim pointer-events-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[2px] px-2.5 py-1.5 sm:px-3.5">
+      <MissionGuideStyles />
+      <style>{`
+        .stage-hud {
+          display: flex; flex-direction: column; gap: 6px; max-height: 20dvh;
+          padding-block: 5px; margin-inline: auto; max-width: 60rem;
+        }
+        .stage-hud-panel { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+        @media (max-height: 560px) and (min-width: 580px) {
+          .stage-hud { flex-direction: row; align-items: start; }
+          .stage-hud .stage-controls { display: flex; flex-direction: column; gap: 0; padding: 2px 6px; }
+          .stage-hud-panel { flex: 1; max-height: calc(20dvh - 10px); }
+          .stage-controls > div:first-child { height: 20px; }
+          .stage-controls > div:last-child { height: 30px; }
+        }
+        @media (max-height: 560px) and (max-width: 579px) {
+          .stage-hud { overflow-y: auto; pointer-events: auto; }
+          .stage-hud-panel { flex-shrink: 0; }
+        }
+      `}</style>
+      <header className="fixed inset-x-0 top-0 z-30 pointer-events-none px-2 sm:px-4">
+        <div className="stage-hud">
+          <div className="stage-controls rpg-wood-slim pointer-events-auto grid shrink-0 grid-cols-[minmax(0,1fr)_auto] items-center gap-1 rounded-[2px] px-1.5 py-1 sm:gap-2 sm:px-3.5">
             <div className="min-w-0 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
               <div className="flex shrink-0 max-sm:[&>div]:gap-0.5 max-sm:[&_svg]:size-3 max-[360px]:[&_svg]:size-2.5">
                 <PixelHearts heartsLeft={hearts} maxHearts={MAX_HEARTS} />
@@ -1716,7 +1917,7 @@ export function SideScrollerLevel({
               <span
                 className={`flex shrink-0 items-center gap-1 font-bold ${scorePulse ? 'text-white' : 'text-[#fde68a]'}`}
               >
-                <span className="sr-only sm:not-sr-only sm:text-xs">Điểm</span>
+                <span className="sr-only sm:not-sr-only sm:text-[13px] sm:leading-[1.4]">Điểm</span>
                 <span className="font-[family-name:var(--font-pixel)] text-xl leading-none tabular-nums sm:text-2xl sm:leading-none">
                   {score}
                 </span>
@@ -1743,9 +1944,24 @@ export function SideScrollerLevel({
             </div>
 
             {/* The 44px buttons extend through the padding of the 30px track. */}
-            <div className="flex h-[30px] items-center gap-1.5 shrink-0">
+            <div className="flex h-[30px] items-center gap-0.5 shrink-0 sm:gap-1.5">
+              <button
+                type="button"
+                aria-label="Nhiệm vụ 3 sao"
+                aria-expanded={missionsOpen}
+                aria-controls={missionsOpen ? 'stage-mission-drawer' : undefined}
+                disabled={runStatus !== 'playing' || isModalOpen}
+                onClick={(event) => {
+                  if (isWrongModalPendingRef.current) return;
+                  if (event.detail) event.currentTarget.blur();
+                  setMissionsOpen((open) => !open);
+                }}
+                className="inline-flex h-11 cursor-pointer items-center active:translate-y-[2px]"
+              >
+                <MissionBadges missions={missionProgress.missions} />
+              </button>
               {totalQuestions > 0 && (
-                <span className="flex items-center gap-1 font-heading text-xs font-bold whitespace-nowrap sm:text-sm">
+                <span className="hidden items-center gap-1 font-heading text-[13px] leading-[1.4] font-bold whitespace-nowrap min-[460px]:flex sm:text-sm">
                   Câu
                   <span className="font-[family-name:var(--font-pixel)] text-xl leading-none text-[#fde68a] tabular-nums">
                     {displayQuestionNum}/{totalQuestions}
@@ -1782,13 +1998,30 @@ export function SideScrollerLevel({
             </div>
           </div>
 
-          {(runStatus === 'playing' || runStatus === 'dying') &&
+          {missionsOpen && runStatus === 'playing' && !isModalOpen ? (
+            <div
+              id="stage-mission-drawer"
+              role="region"
+              aria-label="Tiến độ nhiệm vụ 3 sao"
+              tabIndex={0}
+              className="stage-hud-panel pointer-events-auto border-2 border-[#241307] bg-[#fff8e7] px-2 py-1 text-[#241307] shadow-[inset_2px_2px_0_#ffffff,0_3px_0_#472817]"
+            >
+              <div className="mb-1 flex items-center gap-2">
+                <span className="hidden sm:contents">
+                  <MissionGuidePortrait name={npcName} src={npcAvatarUrl} small />
+                  <PixelBadge variant="royal" className="mastery-guide">Nhiệm vụ</PixelBadge>
+                </span>
+                {missionMetrics(false)}
+              </div>
+              <MissionChecklist missions={missionProgress.missions} wide />
+            </div>
+          ) : (runStatus === 'playing' || runStatus === 'dying') &&
             !isTypingPanelOpen &&
             ((activeQuestion && !activeBayCompleted) || feedbackToast) && (
               <PixelFrame
                 variant="parchment"
                 withCorners={false}
-                className={`pointer-events-auto px-2.5 sm:px-3.5 ${
+                className={`stage-hud-panel pointer-events-auto px-2.5 sm:px-3.5 ${
                   activeQuestion && !activeBayCompleted
                     ? 'py-1.5 sm:py-2'
                     : 'flex justify-center py-1'
@@ -1797,11 +2030,11 @@ export function SideScrollerLevel({
                 {activeQuestion && !activeBayCompleted ? (
                   <>
                     <div className="flex flex-wrap items-center gap-x-1 gap-y-0.5 sm:gap-1.5">
-                      <PixelBadge variant="wood" size="sm" className="max-sm:px-1!">
+                      <PixelBadge variant="wood" size="sm" className="text-[13px]! max-sm:px-1!">
                         {questionModeLabel}
                       </PixelBadge>
                       {activeBayIsBoss && (
-                        <PixelBadge variant="crimson" size="sm" className="max-sm:px-1!">
+                        <PixelBadge variant="crimson" size="sm" className="text-[13px]! max-sm:px-1!">
                           TRÙM
                         </PixelBadge>
                       )}
@@ -1813,7 +2046,7 @@ export function SideScrollerLevel({
                             e.currentTarget.blur();
                             openTypingPanel(activeBayIndex);
                           }}
-                          className={`relative flex h-6 cursor-pointer items-center justify-center gap-1 rounded-[2px] px-2 text-xs font-extrabold after:absolute after:-inset-y-3 after:inset-x-0 ${
+                          className={`relative flex h-6 cursor-pointer items-center justify-center gap-1 rounded-[2px] px-2 text-[13px] leading-[1.4] font-extrabold after:absolute after:-inset-y-3 after:inset-x-0 ${
                             nearTypingBayIndex === activeBayIndex
                               ? 'rpg-btn-emerald'
                               : 'rpg-btn-gold'
@@ -1832,7 +2065,7 @@ export function SideScrollerLevel({
                           Đã ghép: {wordOrderLine}
                         </div>
                       ) : (
-                        <span className="hidden items-center gap-1 text-xs font-bold text-[#241307] sm:flex">
+                        <span className="hidden items-center gap-1 text-[13px] leading-[1.4] font-bold text-[#241307] sm:flex">
                           {answerBadges.map((badge, index) => (
                             <kbd key={badge} className="rounded-[2px] border border-[#78350f] bg-[#fef3c7] px-1 shadow-[0_1px_0_#78350f]">
                               {index + 1}·{badge}
@@ -1850,7 +2083,7 @@ export function SideScrollerLevel({
                           handleSpeakCurrentQuestion();
                         }}
                         aria-label="Nghe đọc câu hỏi tiếng Anh (Phím R)"
-                        className="rpg-btn-royal relative ml-auto flex h-6 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-[2px] px-2 text-xs font-bold after:absolute after:-inset-y-3 after:inset-x-0"
+                        className="rpg-btn-royal relative ml-auto flex h-6 min-w-11 cursor-pointer items-center justify-center gap-1 rounded-[2px] px-2 text-[13px] leading-[1.4] font-bold after:absolute after:-inset-y-3 after:inset-x-0"
                       >
                         <Volume2 size={16} strokeWidth={2.5} />
                         <span className="hidden sm:inline">Nghe đọc [R]</span>
@@ -1881,15 +2114,9 @@ export function SideScrollerLevel({
         {hintBubble && (
           <div className="space-y-3">
             <div className="flex items-center gap-3">
-              <img
-                src={teacherSrc}
-                onError={() => setTeacherImgFailed(true)}
-                alt={npcName}
-                style={{ imageRendering: 'pixelated' }}
-                className="h-16 w-16 shrink-0 object-contain"
-              />
+              <MissionGuidePortrait name={npcName} src={npcAvatarUrl} />
               <div className="flex min-w-0 flex-wrap gap-1.5 wrap-anywhere">
-                <PixelBadge variant="royal">
+                <PixelBadge variant="royal" className="mastery-guide">
                   {hintBubble.isAi ? 'CÔ GIÁO AI GIẢI THÍCH' : npcName}
                 </PixelBadge>
                 {hintBubble.wrongAnswer && (
@@ -1947,12 +2174,13 @@ export function SideScrollerLevel({
         disabled={runStatus !== 'playing' || isModalOpen}
         hidden={isTypingPanelOpen}
         onLeftChange={(pressed) => {
-          touchLeftRef.current = pressed;
+          touchLeftRef.current = pressed && !isWrongModalPendingRef.current;
         }}
         onRightChange={(pressed) => {
-          touchRightRef.current = pressed;
+          touchRightRef.current = pressed && !isWrongModalPendingRef.current;
         }}
         onJumpPress={() => {
+          if (isWrongModalPendingRef.current) return;
           if (!touchJumpHeldRef.current) {
             jumpQueuedRef.current = true;
           }
@@ -2201,6 +2429,16 @@ export function SideScrollerLevel({
               <PixelBadge variant="gold" icon={<Sparkles size={16} />}>KỶ LỤC MỚI!</PixelBadge>
             )}
           </div>
+          <section className="mt-3 space-y-2 border-2 border-[#241307] bg-[#fff8e7] p-2.5 text-[#241307] shadow-[inset_2px_2px_0_#ffffff,0_3px_0_#92501c]">
+            <div className="flex flex-wrap items-center justify-between gap-1.5">
+              <h3 className="text-base leading-[1.4] font-extrabold">Nhiệm vụ 3 sao</h3>
+              {chestOpened && (
+                <PixelBadge variant="gold" icon={<PixelCoinIcon />}>Rương Hoàng Gia +150 đ</PixelBadge>
+              )}
+            </div>
+            <MissionChecklist missions={finalResult.missions} />
+            {missionMetrics(true)}
+          </section>
           <div className="mt-4 grid grid-cols-2 gap-2 text-left">
             <div className="border-2 border-[#1e0f07] bg-[#1e293b] p-2.5 text-[#fef3c7] shadow-[inset_2px_2px_0_#334155]">
               <p className="text-xs font-bold text-[#94a3b8]">

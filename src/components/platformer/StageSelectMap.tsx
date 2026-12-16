@@ -10,7 +10,6 @@ import {
   PixelButton,
   PixelCoinIcon,
   PixelFrame,
-  PixelStars,
   RoyalRankBadge,
 } from '@/components/pixel/PixelFrame';
 import {
@@ -27,6 +26,160 @@ import type {
   PlayerProfile,
   StageSummary,
 } from '@/types/kingdom';
+
+const MASTERY_STORAGE_KEY = 'kingdom_stage_mastery_missions_v1';
+
+const MISSIONS = [
+  ['clear', 'Hoàn thành vượt qua màn chơi'],
+  ['accuracy80', 'Trả lời đúng ngay lần đầu ≥ 80%'],
+  ['coinsAndNoPit', 'Thu thập ≥ 85% Xu & Không rơi hố nguy hiểm'],
+] as const;
+
+export type MissionStars = Record<(typeof MISSIONS)[number][0], boolean> & {
+  total: 0 | 1 | 2 | 3;
+};
+
+export function countMissions(clear: boolean, accuracy80: boolean, coinsAndNoPit: boolean): MissionStars {
+  return {
+    clear, accuracy80, coinsAndNoPit,
+    total: (Number(clear) + Number(accuracy80) + Number(coinsAndNoPit)) as MissionStars['total'],
+  };
+}
+
+// A shared classroom device can have several players on the same stage.
+type MasteryCache = Record<string, Record<string, MissionStars>>;
+
+export function useMasteryPlayerKey(player: PlayerProfile) {
+  const playerKey = player.id || player.playerToken;
+  const [fallback, setFallback] = useState<{ owner: string; key: string } | null>(null);
+
+  useEffect(() => {
+    if (player.id || !playerKey || !window.crypto?.subtle) return;
+    // Never duplicate a sign-in token in the mission cache.
+    let active = true;
+    window.crypto.subtle.digest('SHA-256', new TextEncoder().encode(playerKey))
+      .then((digest) => {
+        if (active) setFallback({ owner: playerKey, key: btoa(String.fromCharCode(...new Uint8Array(digest))) });
+      })
+      .catch(() => { /* Storage is optional. */ });
+    return () => { active = false; };
+  }, [player.id, playerKey]);
+
+  return player.id || (fallback?.owner === playerKey ? fallback.key : '');
+}
+
+function readMasteryCache(): MasteryCache {
+  try {
+    const saved = JSON.parse(window.localStorage.getItem(MASTERY_STORAGE_KEY) || '{}');
+    if (saved && typeof saved === 'object' && !Array.isArray(saved)) return saved;
+  } catch {
+    // SSR, disabled storage or malformed data: use the legacy stage summary.
+  }
+  return {};
+}
+
+function stageMissions(cache: MasteryCache, stage: StageSummary, playerKey: string): MissionStars {
+  const saved = playerKey ? cache[stage.id]?.[playerKey] : undefined;
+  if (saved && MISSIONS.every(([key]) => typeof saved[key] === 'boolean')) {
+    return countMissions(saved.clear, saved.accuracy80, saved.coinsAndNoPit);
+  }
+  // Legacy scores have no individual checkmarks. Only infer them until the first local run.
+  return countMissions(stage.cleared || stage.stars >= 1, stage.stars >= 2, stage.stars >= 3);
+}
+
+export function saveStageMissions(stage: StageSummary, playerKey: string, run: MissionStars) {
+  const cache = readMasteryCache();
+  const best = stageMissions(cache, stage, playerKey);
+  const merged = countMissions(
+    best.clear || run.clear,
+    best.accuracy80 || run.accuracy80,
+    best.coinsAndNoPit || run.coinsAndNoPit,
+  );
+  if (playerKey) {
+    try {
+      const players = { ...cache[stage.id], [playerKey]: merged };
+      window.localStorage.setItem(MASTERY_STORAGE_KEY, JSON.stringify({ ...cache, [stage.id]: players }));
+    } catch {
+      // A storage quota or privacy setting must not interrupt completion.
+    }
+  }
+  return merged;
+}
+
+export function MissionBadges({ missions }: { missions: MissionStars }) {
+  return (
+    <span className="inline-flex gap-0.5 text-[13px] leading-[1.4] font-extrabold tabular-nums">
+      {MISSIONS.map(([key, criterion], index) => {
+        const label = `Sao ${index + 1} · ${criterion} · ${missions[key] ? 'Đạt' : 'Chưa đạt'}`;
+        return (
+          <span
+            key={key}
+            title={label}
+            aria-label={label}
+            role="img"
+            className={`border border-[#1b120c] px-0.5 sm:px-1 ${missions[key]
+              ? 'bg-[#fbbf24] text-[#422006] shadow-[inset_0_2px_0_#fef08a]'
+              : 'bg-[#334155] text-[#e2e8f0] shadow-[inset_0_2px_0_#475569]'}`}
+          >
+            {missions[key] ? '★' : '☆'}{index + 1}
+          </span>
+        );
+      })}
+    </span>
+  );
+}
+
+export function MissionChecklist({ missions, wide = false }: { missions: MissionStars; wide?: boolean }) {
+  return (
+    <ul className={`grid gap-1 text-[14px] leading-[1.4] font-semibold text-[#2a170e] ${wide ? 'md:grid-cols-3' : ''}`}>
+      {MISSIONS.map(([key, criterion], index) => (
+        <li key={key} className="flex items-start gap-1.5">
+          <span className={`shrink-0 border border-[#241307] px-1 font-bold ${missions[key]
+            ? 'bg-[#065f46] text-[#fef08a]' : 'bg-[#334155] text-white'}`}>
+            ★ Sao {index + 1} {missions[key] ? '✓' : '–'}
+            <span className="sr-only">{missions[key] ? ' Đã đạt' : ' Chưa đạt'}</span>
+          </span>
+          <span>{criterion}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+export function MissionGuideStyles() {
+  return (
+    <style>{`
+      @keyframes mastery-idle { 50% { transform: translateY(-2px); } }
+      @keyframes mastery-glint {
+        0%, 74%, 100% { opacity: 0; transform: translateX(-16px); }
+        76% { opacity: 1; transform: translateX(-16px); }
+        96% { opacity: 1; transform: translateX(0); }
+      }
+      .mastery-portrait { image-rendering: pixelated; animation: mastery-idle 1.2s steps(2, end) infinite; }
+      .mastery-guide { position: relative; }
+      .mastery-guide::after {
+        content: ''; position: absolute; top: -2px; right: 2px; height: 4px; width: 4px;
+        background: #fff; box-shadow: 0 2px #fde047; pointer-events: none;
+        animation: mastery-glint 3s steps(4, end) infinite;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .mastery-portrait, .mastery-guide::after { animation: none; }
+      }
+    `}</style>
+  );
+}
+
+export function MissionGuidePortrait({ name, src, small = false }: { name: string; src: string; small?: boolean }) {
+  return (
+    <span className="inline-flex shrink-0 border-2 border-[#241307] bg-[#1e293b] p-1 shadow-[inset_2px_2px_0_#475569,0_2px_0_#b45309]">
+      <TeacherPortrait
+        npcName={name}
+        npcSpriteUrl={src}
+        className={`mastery-portrait pixel-art object-contain ${small ? 'size-6' : 'size-12 sm:size-16'}`}
+      />
+    </span>
+  );
+}
 
 function isEditableTarget(target: EventTarget | null) {
   return (
@@ -203,13 +356,26 @@ export function StageSelectMap({
       ),
     [stages],
   );
-  const unlocked = orderedStages.filter((stage) => stage.isPublished !== false);
-  const target = unlocked.find((stage) => !stage.cleared) ?? unlocked.at(-1);
-  const cleared = stages.filter((stage) => stage.cleared).length;
-  const stars = stages.reduce(
-    (total, stage) => total + Math.max(0, Math.min(3, stage.stars || 0)),
-    0,
+  const playerKey = useMasteryPlayerKey(player);
+  const [cache, setCache] = useState<MasteryCache>({});
+  useEffect(() => {
+    const reload = () => setCache(readMasteryCache());
+    reload();
+    window.addEventListener('storage', reload);
+    return () => window.removeEventListener('storage', reload);
+  }, []);
+
+  const missions = useMemo(
+    () => new Map(orderedStages.map((stage) => [stage.id, stageMissions(cache, stage, playerKey)])),
+    [cache, orderedStages, playerKey],
   );
+  const unlocked = orderedStages.filter((stage) => stage.isPublished !== false);
+  const target = unlocked.find((stage) => !missions.get(stage.id)?.clear) ?? unlocked.at(-1);
+  const [selectedStageId, setSelectedStageId] = useState<string>();
+  const selected = orderedStages.find((stage) => stage.id === selectedStageId)
+    ?? target ?? orderedStages[0];
+  const cleared = stages.filter((stage) => missions.get(stage.id)?.clear).length;
+  const stars = stages.reduce((total, stage) => total + (missions.get(stage.id)?.total ?? 0), 0);
 
   const launch = useCallback(
     (stage: StageSummary) => {
@@ -256,16 +422,13 @@ export function StageSelectMap({
       aria-label="Bản đồ viễn chinh"
       className="mx-auto w-full max-w-6xl space-y-5"
     >
+      <MissionGuideStyles />
       <PixelFrame
         variant="wood"
         className="grid grid-cols-1 items-center gap-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto]"
       >
         <div className="flex min-w-0 items-center gap-3">
-          <TeacherPortrait
-            npcName={npcName}
-            npcSpriteUrl={npcAvatarUrl}
-            className="pixel-art hidden size-16 shrink-0 object-contain sm:block"
-          />
+          <MissionGuidePortrait name={npcName} src={npcAvatarUrl} />
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl leading-[1.35] font-bold text-[#fff8e7]">
@@ -275,7 +438,7 @@ export function StageSelectMap({
             </div>
             {target && (
               <p className="text-sm leading-[1.4] wrap-anywhere text-[#f6e7c8]">
-                {target.cleared ? (
+                {missions.get(target.id)?.clear ? (
                   'Đã vượt mọi ải đang mở!'
                 ) : (
                   <>
@@ -341,6 +504,24 @@ export function StageSelectMap({
         </div>
       </PixelFrame>
 
+      {selected && (
+        <PixelFrame
+          variant="parchment"
+          id="selected-stage-missions"
+          className="space-y-2 px-4 py-3"
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            <PixelBadge variant="royal" className="mastery-guide wrap-anywhere">
+              {npcName}
+            </PixelBadge>
+            <h2 aria-live="polite" className="text-base leading-[1.4] font-bold wrap-anywhere">
+              Nhiệm vụ 3 sao · {selected.title}
+            </h2>
+          </div>
+          <MissionChecklist missions={missions.get(selected.id)!} wide />
+        </PixelFrame>
+      )}
+
       {stages.length === 0 ? (
         <PixelFrame
           variant="parchment"
@@ -371,10 +552,12 @@ export function StageSelectMap({
           {orderedStages.map((stage, index) => {
             const locked = stage.isPublished === false;
             const current = stage.id === target?.id;
+            const badges = missions.get(stage.id)!;
+            const isSelected = selected?.id === stage.id;
             const boss = Boolean(stage.isRoyalArena);
             const action = locked
               ? 'Chưa Mở Khóa'
-              : stage.cleared
+              : badges.clear
                 ? 'Chinh Phục Lại'
                 : 'Xuất Kích';
             return (
@@ -382,16 +565,23 @@ export function StageSelectMap({
                 key={stage.id}
                 variant={current ? 'gold' : 'parchment'}
                 aria-current={current ? 'step' : undefined}
+                tabIndex={locked ? 0 : undefined}
+                onMouseEnter={() => setSelectedStageId(stage.id)}
+                onFocus={() => setSelectedStageId(stage.id)}
+                onClick={(event) => {
+                  // Keep badges hoverable for their individual criteria tooltips.
+                  if (!(event.target as Element).closest('button')) launch(stage);
+                }}
                 className={`grid min-w-0 grid-rows-[auto_minmax(0,1fr)_auto] gap-3 p-4 ${
-                  current ? 'outline-2 outline-offset-2 outline-[#fbbf24]' : ''
-                }`}
+                  isSelected ? 'outline-2 outline-offset-2 outline-[#fbbf24]' : ''
+                } ${locked ? '' : 'cursor-pointer'}`}
               >
                 <div className="flex flex-wrap items-center gap-1.5">
                   <PixelBadge variant="wood">Ải #{index + 1}</PixelBadge>
                   <PixelBadge
-                    variant={locked ? 'slate' : stage.cleared ? 'emerald' : 'parchment'}
+                    variant={locked ? 'slate' : badges.clear ? 'emerald' : 'parchment'}
                   >
-                    {locked ? 'Khóa' : stage.cleared ? 'Đã vượt' : 'Đang mở'}
+                    {locked ? 'Khóa' : badges.clear ? 'Đã vượt' : 'Đang mở'}
                   </PixelBadge>
                   {boss && (
                     <PixelBadge variant="crimson" icon={<Crown className="size-3.5" />}>
@@ -415,7 +605,7 @@ export function StageSelectMap({
                     </div>
                   </div>
                   <div className="mt-auto flex items-center justify-between gap-2">
-                    <PixelStars stars={stage.stars || 0} maxStars={3} />
+                    <MissionBadges missions={badges} />
                     <span className="inline-flex items-center gap-1 text-sm leading-[1.4] font-bold tabular-nums">
                       <PixelCoinIcon />
                       {(stage.bestScore || 0).toLocaleString('vi-VN')} điểm
@@ -425,7 +615,8 @@ export function StageSelectMap({
 
                 <PixelButton
                   variant={locked ? 'slate' : current ? 'gold' : 'wood'}
-                  className="static w-full after:absolute after:inset-0 active:transform-none"
+                  className="w-full"
+                  aria-describedby={isSelected ? 'selected-stage-missions' : undefined}
                   disabled={locked}
                   silent
                   aria-label={`Ải ${index + 1}: ${stage.title} · ${action}`}
