@@ -1,17 +1,20 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import Link from 'next/link';
 import {
   GraduationCap,
   HelpCircle,
+  Menu,
   Shield,
   Swords,
   Trophy,
   Volume2,
   VolumeX,
+  X,
 } from 'lucide-react';
 import { RoyalAppHeader } from '@/components/layout/RoyalAppHeader';
+import { PixelCrownEmblem } from '@/components/leaderboard/RankInsignia';
 import { PixelBadge, PixelButton, PixelCoinIcon } from '@/components/pixel/PixelFrame';
 import { DEFAULT_SESSION_NAME, KINGDOM_TITLE, getAvatarSpriteUrl } from '@/lib/constants';
 import {
@@ -26,6 +29,7 @@ interface TopHudBarProps {
   sessionName?: string;
   player: PlayerProfile | null;
   inBattle?: boolean;
+  theme?: 'default' | 'royal';
   onReturnMap?: () => void;
   onOpenRules: () => void;
   onSwitchKnight: () => void;
@@ -54,11 +58,16 @@ export function TopHudBar({
   sessionName = DEFAULT_SESSION_NAME,
   player,
   inBattle = false,
+  theme = 'default',
   onOpenRules,
   onSwitchKnight,
 }: TopHudBarProps) {
   const [muted, setMuted] = useState(false);
   const [actorImgFailed, setActorImgFailed] = useState(false);
+  const [royalMenuOpen, setRoyalMenuOpen] = useState(false);
+  const royalMenuId = useId();
+  const royalMenuRef = useRef<HTMLDivElement>(null);
+  const royalToggleRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
     setActorImgFailed(false);
@@ -74,6 +83,36 @@ export function TopHudBar({
     return () => window.removeEventListener(SOUND_MUTE_EVENT, onMuteChange);
   }, []);
 
+  useEffect(() => {
+    if (!royalMenuOpen) return;
+
+    function handleOutside(event: Event) {
+      if (event.target instanceof Node && !royalMenuRef.current?.contains(event.target)) {
+        setRoyalMenuOpen(false);
+      }
+    }
+    function handleKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setRoyalMenuOpen(false);
+        royalToggleRef.current?.focus();
+      }
+    }
+    function handleResize() {
+      if (window.innerWidth >= 768) {
+        setRoyalMenuOpen(false);
+      }
+    }
+
+    document.addEventListener('pointerdown', handleOutside, true);
+    window.addEventListener('keydown', handleKey);
+    window.addEventListener('resize', handleResize);
+    return () => {
+      document.removeEventListener('pointerdown', handleOutside, true);
+      window.removeEventListener('keydown', handleKey);
+      window.removeEventListener('resize', handleResize);
+    };
+  }, [royalMenuOpen]);
+
   if (inBattle) return null;
 
   const handleSoundToggle = () => {
@@ -81,6 +120,152 @@ export function TopHudBar({
   };
 
   const soundLabel = muted ? 'Âm thanh: Tắt' : 'Âm thanh: Bật';
+
+  if (theme === 'royal') {
+    return (
+      <header className="royal-hud-bar sticky top-0 z-40 w-full">
+        <div className="mx-auto flex min-h-[3.375rem] w-full max-w-[74rem] items-center justify-between gap-2 px-3 sm:px-5">
+          {/* Left: Royal Emblem + Kingdom Title & Subtitle */}
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 sm:gap-3">
+            <div className="flex shrink-0 items-center justify-center rounded-[2px] border border-[#D8B66E]/45 bg-[#202A40] p-1.5">
+              <PixelCrownEmblem size={18} />
+            </div>
+            <div className="min-w-0">
+              <div className="truncate font-heading text-sm leading-tight font-bold tracking-wide text-[#F4EFE6] sm:text-base">
+                {KINGDOM_TITLE}
+              </div>
+              <div className="truncate text-xs leading-tight text-[#A8B2C4]">
+                {sessionName}
+              </div>
+            </div>
+          </div>
+
+          {/* Right: Consistent Royal HUD Actions */}
+          <div className="flex shrink-0 items-center gap-2">
+            <Link
+              href="/leaderboard"
+              onClick={() => playClick()}
+              className="royal-hud-btn-gold inline-flex h-9 items-center gap-1.5 rounded-[2px] px-3 font-heading text-xs font-bold tracking-wide whitespace-nowrap"
+            >
+              <Trophy className="size-4 shrink-0" aria-hidden="true" />
+              <span>Bảng Vàng</span>
+            </Link>
+
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                onOpenRules();
+              }}
+              title="Cách Chơi"
+              aria-label="Cách Chơi"
+              className="royal-hud-btn hidden h-9 cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 font-heading text-xs font-semibold text-[#F4EFE6] md:inline-flex"
+            >
+              <HelpCircle className="size-4 shrink-0 text-[#BACBE2]" aria-hidden="true" />
+              <span className="hidden lg:inline">Cách Chơi</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSoundToggle}
+              title={soundLabel}
+              aria-label={soundLabel}
+              aria-pressed={!muted}
+              className="royal-hud-btn hidden h-9 cursor-pointer items-center gap-1.5 rounded-[2px] px-2.5 font-heading text-xs font-semibold text-[#F4EFE6] md:inline-flex"
+            >
+              {muted ? (
+                <VolumeX className="size-4 shrink-0 text-[#A8B2C4]" aria-hidden="true" />
+              ) : (
+                <Volume2 className="size-4 shrink-0 text-[#D8B66E]" aria-hidden="true" />
+              )}
+              <span className="hidden xl:inline">{soundLabel}</span>
+            </button>
+
+            <Link
+              href="/teacher"
+              onClick={() => playClick()}
+              title="Cổng Giáo Viên"
+              aria-label="Cổng Giáo Viên"
+              className="royal-hud-btn hidden h-9 items-center gap-1.5 rounded-[2px] px-2.5 font-heading text-xs font-semibold text-[#A8B2C4] hover:text-[#F4EFE6] md:inline-flex"
+            >
+              <GraduationCap className="size-4 shrink-0 text-[#BACBE2]" aria-hidden="true" />
+              <span className="hidden lg:inline">Cổng Giáo Viên</span>
+            </Link>
+
+            {/* Mobile compact menu */}
+            <div ref={royalMenuRef} className="relative md:hidden">
+              <button
+                ref={royalToggleRef}
+                type="button"
+                onClick={() => {
+                  playClick();
+                  setRoyalMenuOpen((prev) => !prev);
+                }}
+                aria-expanded={royalMenuOpen}
+                aria-controls={royalMenuId}
+                aria-label="Menu điều hướng"
+                className="royal-hud-btn inline-flex size-9 cursor-pointer items-center justify-center rounded-[2px] text-[#F4EFE6]"
+              >
+                {royalMenuOpen ? (
+                  <X className="size-4" aria-hidden="true" />
+                ) : (
+                  <Menu className="size-4" aria-hidden="true" />
+                )}
+              </button>
+
+              {royalMenuOpen && (
+                <div
+                  id={royalMenuId}
+                  className="absolute top-[calc(100%+0.5rem)] right-0 z-50 w-[min(16.5rem,calc(100vw-1.5rem))] rounded-[2px] border border-[#303B52] bg-[#182136] p-3 shadow-[0_12px_28px_rgba(6,10,20,0.68)]"
+                >
+                  <div className="flex flex-col gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        playClick();
+                        setRoyalMenuOpen(false);
+                        onOpenRules();
+                      }}
+                      className="royal-hud-btn inline-flex h-10 w-full cursor-pointer items-center gap-2 rounded-[2px] px-3 font-heading text-xs font-semibold"
+                    >
+                      <HelpCircle className="size-4 text-[#BACBE2]" aria-hidden="true" />
+                      Cách Chơi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        handleSoundToggle();
+                      }}
+                      aria-pressed={!muted}
+                      className="royal-hud-btn inline-flex h-10 w-full cursor-pointer items-center gap-2 rounded-[2px] px-3 font-heading text-xs font-semibold"
+                    >
+                      {muted ? (
+                        <VolumeX className="size-4 text-[#A8B2C4]" aria-hidden="true" />
+                      ) : (
+                        <Volume2 className="size-4 text-[#D8B66E]" aria-hidden="true" />
+                      )}
+                      {soundLabel}
+                    </button>
+                    <Link
+                      href="/teacher"
+                      onClick={() => {
+                        playClick();
+                        setRoyalMenuOpen(false);
+                      }}
+                      className="royal-hud-btn inline-flex h-10 w-full items-center gap-2 rounded-[2px] px-3 font-heading text-xs font-semibold"
+                    >
+                      <GraduationCap className="size-4 text-[#BACBE2]" aria-hidden="true" />
+                      Cổng Giáo Viên
+                    </Link>
+                  </div>
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      </header>
+    );
+  }
 
   return (
     <RoyalAppHeader

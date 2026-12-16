@@ -1,16 +1,16 @@
 'use client';
 
-import React, { useEffect, useRef, useState } from 'react';
-import { Check, Swords } from 'lucide-react';
-import { RoyalCrest } from '@/components/game/TopHudBar';
-import { TeacherGreeting } from '@/components/npc/TeacherNpcDialog';
-import { PixelButton, PixelField, PixelFrame, PixelInput } from '@/components/pixel/PixelFrame';
+import React, { useEffect, useState } from 'react';
+import { EnterKingdomAction } from '@/components/game/gate/EnterKingdomAction';
+import { GuideNPC } from '@/components/game/gate/GuideNPC';
+import { KingdomEntranceScene } from '@/components/game/gate/KingdomEntranceScene';
+import { KnightIdentityControl } from '@/components/game/gate/KnightIdentityControl';
+import { WarriorFormation } from '@/components/game/gate/WarriorFormation';
 import {
   AVATAR_OPTIONS,
   DEFAULT_NPC_NAME,
   NPC_TEACHER_SPRITE,
 } from '@/lib/constants';
-import { renderTitleBackgroundPreview } from '@/lib/platformer';
 import { playClick, playComboUp } from '@/lib/audio/sound-8bit';
 import type { PlayerProfile } from '@/types/kingdom';
 
@@ -43,45 +43,6 @@ export function clearStoredPlayer(): void {
   }
 }
 
-function cleanClassName(label: string): string {
-  return label
-    .replace(/^[^\p{L}\p{N}]+/u, '')
-    .replace(/^Hiệp\s+Sĩ\s+/iu, '')
-    .trim();
-}
-
-function ActorTokenSprite({
-  actorId,
-  fallbackUrl,
-  alt,
-  className,
-}: {
-  actorId: string;
-  fallbackUrl: string;
-  alt: string;
-  className?: string;
-}) {
-  const [failed, setFailed] = useState(false);
-
-  useEffect(() => {
-    setFailed(false);
-  }, [actorId, fallbackUrl]);
-
-  const src = !failed ? `/world/actors/${actorId}.png` : fallbackUrl;
-
-  return (
-    <img
-      src={src}
-      alt={alt}
-      draggable={false}
-      onError={() => {
-        if (!failed) setFailed(true);
-      }}
-      className={className}
-    />
-  );
-}
-
 interface KingdomGateProps {
   npcName?: string;
   npcGreeting?: string;
@@ -92,6 +53,11 @@ interface KingdomGateProps {
   onJoined: (player: PlayerProfile) => void;
 }
 
+/**
+ * Full-screen "Assemble Your Hero" RPG opening scene.
+ * Wraps both the courtyard background and interactive layers inside a unified
+ * isolated stage covering the full playable area beneath the navigation HUD.
+ */
 export function KingdomGate({
   npcName = DEFAULT_NPC_NAME,
   npcGreeting,
@@ -108,55 +74,28 @@ export function KingdomGate({
     previousPlayer?.avatarId ?? AVATAR_OPTIONS[0].id,
   );
   const [submitting, setSubmitting] = useState(false);
+  const [entering, setEntering] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const selectedAvatarRef = useRef<string>(selectedAvatarId);
-  selectedAvatarRef.current = selectedAvatarId;
+  const [reducedMotion, setReducedMotion] = useState(false);
 
   useEffect(() => {
-    const canvas = canvasRef.current;
-    const ctx = canvas?.getContext('2d');
-    if (!canvas || !ctx) return;
-
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-    const start = performance.now();
-    const draw = () => {
-      const time = reducedMotion.matches ? 0 : (performance.now() - start) / 1000;
-      renderTitleBackgroundPreview(
-        ctx,
-        time,
-        selectedAvatarRef.current,
-        canvas.width,
-        canvas.height,
-      );
-    };
-    const resize = () => {
-      canvas.width = canvas.clientWidth;
-      canvas.height = canvas.clientHeight;
-      ctx.imageSmoothingEnabled = false;
-      draw();
-    };
-
-    resize();
-    const observer =
-      typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resize) : null;
-    if (observer) observer.observe(canvas);
-    else window.addEventListener('resize', resize);
-
-    // Clouds advance one pixel step every half second. The rest of the scene is still.
-    const timer = window.setInterval(() => {
-      if (!reducedMotion.matches && !document.hidden) draw();
-    }, 500);
-    return () => {
-      observer?.disconnect();
-      window.removeEventListener('resize', resize);
-      window.clearInterval(timer);
-    };
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    setReducedMotion(mq.matches);
+    const onChange = (event: MediaQueryListEvent) => setReducedMotion(event.matches);
+    mq.addEventListener('change', onChange);
+    return () => mq.removeEventListener('change', onChange);
   }, []);
+
+  const handleSelectAvatar = (avatarId: string) => {
+    playClick();
+    setSelectedAvatarId(avatarId);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (submitting || entering) return;
+
     const trimmed = displayName.trim();
     if (trimmed.length < 2) {
       setErrorMsg('Vui lòng nhập tên Hiệp Sĩ của em (ít nhất 2 ký tự).');
@@ -188,137 +127,106 @@ export function KingdomGate({
 
       persistPlayerLocally(data.player);
       playComboUp();
-      onJoined(data.player);
+
+      if (reducedMotion) {
+        onJoined(data.player);
+      } else {
+        setEntering(true);
+        const joinedPlayer = data.player;
+        window.setTimeout(() => {
+          onJoined(joinedPlayer);
+        }, 320);
+      }
     } catch (err) {
       setErrorMsg(
         err instanceof Error ? err.message : 'Có lỗi kết nối mạng, vui lòng thử lại.',
       );
-    } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <>
-      <canvas
-        ref={canvasRef}
-        aria-hidden="true"
-        className="pixel-art pointer-events-none fixed inset-0 h-full w-full"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none fixed inset-0 bg-[#120904]/55 bg-[radial-gradient(ellipse_at_center,transparent_45%,#12090455)]"
-      />
+    <div className="relative isolate flex min-h-[calc(100dvh-3.375rem)] w-full max-w-full min-w-0 flex-1 flex-col overflow-hidden bg-[#141B2D]">
+      <KingdomEntranceScene reducedMotion={reducedMotion} entering={entering} />
 
-      <PixelFrame variant="parchment" className="relative mx-auto w-full max-w-xl p-4">
-        <div className="space-y-3">
-          <div className="flex items-center gap-2">
-            <RoyalCrest />
-            <h1 className="font-heading text-xl leading-[1.35] font-bold sm:text-2xl">
-              {onCancelSwitch ? 'Đổi Hiệp Sĩ' : 'Cổng Hội Hiệp Sĩ'}
+      <div
+        className={`relative z-10 mx-auto flex w-full max-w-[78rem] min-w-0 flex-1 flex-col justify-between px-3 pt-3 pb-4 transition-opacity duration-300 sm:px-5 sm:pt-4 sm:pb-5 ${
+          entering && !reducedMotion ? 'opacity-0' : 'opacity-100'
+        }`}
+      >
+        {/* Top Region: Centered RPG Scene Heading integrated with the castle skyline */}
+        <div className="relative z-20 flex flex-col items-center text-center">
+          <div className="flex items-center gap-3">
+            <span
+              aria-hidden="true"
+              className="hidden h-[2px] w-12 bg-gradient-to-r from-transparent to-[#D8B66E]/85 sm:block"
+            />
+            <h1 className="font-heading text-[30px] leading-tight font-bold tracking-wide text-[#F4EFE6] drop-shadow-[0_3px_10px_rgba(6,10,20,0.95)] sm:text-[36px] lg:text-[42px]">
+              {onCancelSwitch ? 'Đổi Chiến Binh' : 'Chọn chiến binh'}
             </h1>
-            <span aria-hidden="true" className="h-1 flex-1 border-y border-[#c8a064]" />
-            {onCancelSwitch && (
-              <PixelButton variant="wood" size="sm" onClick={onCancelSwitch}>
-                Hủy đổi
-              </PixelButton>
-            )}
+            <span
+              aria-hidden="true"
+              className="hidden h-[2px] w-12 bg-gradient-to-l from-transparent to-[#D8B66E]/85 sm:block"
+            />
           </div>
 
-          <TeacherGreeting npcName={npcName} npcSpriteUrl={npcAvatarUrl}>
-            <p className="line-clamp-2 text-sm leading-[1.4]" title={npcGreeting}>
-              {npcGreeting ||
-                'Chào Hiệp Sĩ nhí! Ghi tên và chọn nhân vật để cùng cô chinh phục Tiếng Anh 6 nhé!'}
-            </p>
-          </TeacherGreeting>
+          {onCancelSwitch && (
+            <button
+              type="button"
+              onClick={onCancelSwitch}
+              className="royal-hud-btn mt-1.5 cursor-pointer rounded-[2px] px-3 py-1 font-heading text-xs font-semibold text-[#F4EFE6]"
+            >
+              Hủy đổi
+            </button>
+          )}
         </div>
 
-        <form onSubmit={handleSubmit} className="mt-4 space-y-4">
-          <PixelField
-            htmlFor="student-display-name"
-            label="Tên Hiệp Sĩ"
-            error={errorMsg}
-            badge={
-              <span className="text-sm leading-[1.4] text-[#78472a] tabular-nums">
-                {displayName.trim().length}/32
-              </span>
-            }
-          >
-            <PixelInput
-              id="student-display-name"
-              type="text"
-              value={displayName}
-              maxLength={32}
-              autoComplete="off"
-              placeholder="Ví dụ: Minh Khôi 6A1"
-              hasError={Boolean(errorMsg)}
-              onChange={(e) => {
-                setDisplayName(e.target.value);
-                if (errorMsg) setErrorMsg(null);
-              }}
-              className="min-h-12 text-base! font-bold placeholder:font-normal"
+        {/* Central Courtyard Stage: 6 Warriors in Curved Formation + Cô Giáo Dẫn Đường */}
+        <div className="relative flex w-full flex-1 flex-col justify-end pt-2">
+          {/* Mobile & Tablet NPC dialogue compactly placed above formation to prevent overlapping warriors */}
+          <div className="mb-2 flex w-full justify-center lg:hidden">
+            <GuideNPC
+              npcName={npcName}
+              npcGreeting={npcGreeting}
+              npcAvatarUrl={npcAvatarUrl}
             />
-          </PixelField>
+          </div>
 
-          <fieldset className="min-w-0">
-            <legend className="mb-2 font-heading text-sm leading-[1.35] font-bold">
-              Chọn chiến binh
-            </legend>
-            <div className="grid auto-rows-fr grid-cols-3 gap-2.5 sm:gap-3">
-              {AVATAR_OPTIONS.map((avatar) => {
-                const isSelected = selectedAvatarId === avatar.id;
-                return (
-                  <button
-                    key={avatar.id}
-                    type="button"
-                    onClick={() => {
-                      playClick();
-                      setSelectedAvatarId(avatar.id);
-                    }}
-                    aria-pressed={isSelected}
-                    className={`relative flex min-w-0 cursor-pointer flex-col items-center gap-1 rounded-[2px] border-2 px-1 py-2 text-center select-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#92400e] active:translate-y-0.5 ${
-                      isSelected
-                        ? 'border-[#78400d] bg-[#ffedaa] shadow-[inset_0_0_0_3px_#fbbf24,inset_0_0_0_5px_#fff6c7,0_2px_0_#78400d]'
-                        : 'border-[#58381e] bg-[#f4e5c9] shadow-[inset_2px_2px_0_#fffdf7,inset_-2px_-2px_0_#cbb084,0_2px_0_#58381e] hover:bg-[#fffbeb]'
-                    }`}
-                  >
-                    {isSelected && (
-                      <span className="absolute top-1.5 right-1.5 grid size-5 place-items-center rounded-[2px] border-2 border-[#472817] bg-[#fbbf24]">
-                        <Check
-                          className="size-3.5"
-                          strokeWidth={3.5}
-                          aria-hidden="true"
-                        />
-                      </span>
-                    )}
-                    <ActorTokenSprite
-                      actorId={avatar.id}
-                      fallbackUrl={avatar.spriteUrl}
-                      alt=""
-                      className="pixel-art size-12 object-contain sm:size-16"
-                    />
-                    <span className="my-auto font-heading text-[13px] leading-[1.35] font-bold text-balance sm:text-sm">
-                      {cleanClassName(avatar.nameVi)}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </fieldset>
+          <WarriorFormation
+            selectedAvatarId={selectedAvatarId}
+            playerNamePreview={displayName}
+            reducedMotion={reducedMotion}
+            onSelectAvatar={handleSelectAvatar}
+          />
 
-          <PixelButton
-            type="submit"
-            variant="gold"
-            size="xl"
-            className="w-full"
-            disabled={submitting}
-            silent
-          >
-            <Swords className="size-5 shrink-0" aria-hidden="true" />
-            {submitting ? 'Đang mở cổng…' : 'Bước Vào Vương Quốc'}
-          </PixelButton>
+          {/* Desktop GuideNPC standing directly on the right courtyard flank */}
+          <div className="pointer-events-auto hidden lg:block lg:absolute lg:right-4 lg:bottom-6 z-[25]">
+            <GuideNPC
+              npcName={npcName}
+              npcGreeting={npcGreeting}
+              npcAvatarUrl={npcAvatarUrl}
+            />
+          </div>
+        </div>
+
+        {/* Bottom Region: Compact Player Identity Input + Ceremonial Primary Action */}
+        <form
+          onSubmit={handleSubmit}
+          className="relative z-30 mx-auto flex w-full max-w-[38rem] flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-end sm:gap-3.5"
+        >
+          <KnightIdentityControl
+            value={displayName}
+            error={errorMsg}
+            disabled={submitting || entering}
+            onChange={(nextValue) => {
+              setDisplayName(nextValue);
+              if (errorMsg) setErrorMsg(null);
+            }}
+          />
+
+          <EnterKingdomAction submitting={submitting} entering={entering} />
         </form>
-      </PixelFrame>
-    </>
+      </div>
+    </div>
   );
 }

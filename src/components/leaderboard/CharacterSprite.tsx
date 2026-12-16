@@ -26,8 +26,89 @@ interface EmoteState {
   kind: CharacterEmoteKind;
 }
 
+interface SpriteAnchor {
+  /** Horizontal stance center ratio (0..1) of the idle frame so weapons never shift boots off-center. */
+  stanceCenterRatio: number;
+  /** Vertical boot sole ratio (0..1) of the idle frame so feet rest directly on ground. */
+  footBottomRatio: number;
+}
+
 const SALUTE_DURATION_MS = 920;
 const HOP_DURATION_MS = 480;
+const anchorCache = new WeakMap<HTMLImageElement, SpriteAnchor>();
+
+const FALLBACK_STANCE_X: Record<string, number> = {
+  'knight-1': 0.4,
+  'knight-2': 0.46,
+  'knight-3': 0.47,
+  'knight-4': 0.47,
+  'knight-5': 0.49,
+  'knight-6': 0.45,
+};
+
+function measureSpriteAnchor(
+  img: HTMLImageElement,
+  sprite: NonNullable<ReturnType<typeof getActorFrame>>,
+): SpriteAnchor {
+  const cached = anchorCache.get(img);
+  if (cached) return cached;
+
+  const fallback: SpriteAnchor = { stanceCenterRatio: 0.5, footBottomRatio: 1 };
+  const ctx = sprite.canvas.getContext('2d');
+  if (!ctx?.getImageData || sprite.width < 1 || sprite.height < 1) {
+    anchorCache.set(img, fallback);
+    return fallback;
+  }
+
+  try {
+    const { data } = ctx.getImageData(
+      sprite.x,
+      sprite.y,
+      sprite.width,
+      sprite.height,
+    );
+
+    let minY = sprite.height;
+    let maxY = 0;
+    for (let y = 0; y < sprite.height; y += 1) {
+      for (let x = 0; x < sprite.width; x += 1) {
+        if (data[(y * sprite.width + x) * 4 + 3] > 20) {
+          if (y < minY) minY = y;
+          if (y + 1 > maxY) maxY = y + 1;
+        }
+      }
+    }
+
+    if (maxY <= minY) {
+      anchorCache.set(img, fallback);
+      return fallback;
+    }
+
+    // Measure horizontal center of mass across the lower 24% (boots/stance),
+    // excluding protruding swords/bows/staves higher up.
+    const bandTop = Math.max(minY, Math.floor(maxY - (maxY - minY) * 0.24));
+    let sumX = 0;
+    let count = 0;
+    for (let y = bandTop; y < maxY; y += 1) {
+      for (let x = 0; x < sprite.width; x += 1) {
+        if (data[(y * sprite.width + x) * 4 + 3] > 40) {
+          sumX += x + 0.5;
+          count += 1;
+        }
+      }
+    }
+
+    const stanceCenterRatio =
+      count > 0 ? sumX / count / sprite.width : 0.5;
+    const footBottomRatio = maxY / sprite.height;
+    const anchor = { stanceCenterRatio, footBottomRatio };
+    anchorCache.set(img, anchor);
+    return anchor;
+  } catch {
+    anchorCache.set(img, fallback);
+    return fallback;
+  }
+}
 
 function sampleEmote(
   kind: CharacterEmoteKind,
@@ -114,9 +195,10 @@ export function CharacterSprite({
     }
   }, [emoteNonce, emoteKind, animated]);
 
-  // Extra vertical headroom above character so jump arcs never clip
+  // Hit box stays compact around the warrior while canvas allows wide swords/staves without clipping
   const jumpHeadroom = Math.ceil(size * 0.22);
-  const canvasW = Math.ceil(size * 1.18);
+  const boxW = Math.ceil(size * 1.06);
+  const canvasW = Math.ceil(size * 1.65);
   const canvasH = size + jumpHeadroom;
 
   useEffect(() => {
@@ -132,6 +214,7 @@ export function CharacterSprite({
     canvas.height = canvasH * dpr;
 
     let rafId = 0;
+    let pollTimer = 0;
     let cancelled = false;
     let readyFlag = false;
 
@@ -140,10 +223,23 @@ export function CharacterSprite({
 
       const img = getActorImage(avatarId, false);
       if (!img) {
-        if (animated && !document.hidden) {
-          rafId = window.requestAnimationFrame(drawFrame);
+        if (!pollTimer) {
+          pollTimer = window.setInterval(() => {
+            if (cancelled) return;
+            const readyImg = getActorImage(avatarId, false);
+            if (readyImg) {
+              window.clearInterval(pollTimer);
+              pollTimer = 0;
+              drawFrame(performance.now());
+            }
+          }, 40);
         }
         return;
+      }
+
+      if (pollTimer) {
+        window.clearInterval(pollTimer);
+        pollTimer = 0;
       }
 
       if (!readyFlag) {
@@ -175,6 +271,10 @@ export function CharacterSprite({
         : 0;
       const frame = pose === 'idle' ? idleFrame : 0;
       const sprite = getActorFrame(img, pose, frame, flash);
+      const idleSprite = getActorFrame(img, 'idle', 0, false);
+      const anchor = idleSprite
+        ? measureSpriteAnchor(img, idleSprite)
+        : { stanceCenterRatio: 0.5, footBottomRatio: 1 };
 
       ctx.save();
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -184,7 +284,7 @@ export function CharacterSprite({
       const footY = canvasH - 3;
       const centerX = Math.round(canvasW / 2);
 
-      // Grounded pixel oval shadow that subtly shrinks during jump arcs
+      // Grounded pixel shadow anchored cleanly beneath boots
       const shadowScale = Math.max(0.58, 1 + yOffset / (size * 0.42));
       const shadowW = Math.round(size * 0.48 * shadowScale);
       const shadowH = Math.max(4, Math.round(size * 0.08 * shadowScale));
@@ -196,7 +296,7 @@ export function CharacterSprite({
         shadowH,
       );
 
-      // Draw crisp integer-scaled sprite frame
+      // Draw crisp integer-scaled sprite anchored at actual boot stance center & sole bottom
       const targetH = Math.round(size * 0.94);
       const scale = targetH / img.naturalHeight;
       const pad = sprite ? Math.round(sprite.pad * scale) : 0;
@@ -208,7 +308,8 @@ export function CharacterSprite({
         ctx.scale(-1, 1);
       }
 
-      const left = -Math.round(drawW / 2);
+      const left = -Math.round(drawW * anchor.stanceCenterRatio);
+      const top = -Math.round(drawH * anchor.footBottomRatio);
       if (sprite) {
         ctx.drawImage(
           sprite.canvas,
@@ -217,7 +318,7 @@ export function CharacterSprite({
           sprite.width,
           sprite.height,
           left,
-          pad - drawH,
+          top,
           drawW,
           drawH,
         );
@@ -247,6 +348,7 @@ export function CharacterSprite({
     return () => {
       cancelled = true;
       window.cancelAnimationFrame(rafId);
+      if (pollTimer) window.clearInterval(pollTimer);
       document.removeEventListener('visibilitychange', handleVisibility);
     };
   }, [avatarId, size, canvasW, canvasH, facing, phaseOffset, animated, shadowColor]);
@@ -255,12 +357,14 @@ export function CharacterSprite({
     !fallbackFailed && /^knight-[1-6]$/.test(avatarId)
       ? `/world/actors/${avatarId}.png`
       : avatarUrl || getAvatarSpriteUrl(avatarId);
+  const fallbackStance = FALLBACK_STANCE_X[avatarId] ?? 0.5;
+  const fallbackShiftPct = -Math.round(fallbackStance * 100);
 
   return (
     <span
-      className={`relative inline-flex shrink-0 items-end justify-center select-none ${className}`}
+      className={`relative inline-flex shrink-0 items-end justify-center overflow-visible select-none ${className}`}
       style={{
-        width: `${canvasW}px`,
+        width: `${boxW}px`,
         height: `${canvasH}px`,
         marginTop: `-${jumpHeadroom}px`,
       }}
@@ -268,7 +372,7 @@ export function CharacterSprite({
       <canvas
         ref={canvasRef}
         aria-hidden="true"
-        className={`pixel-art block h-full w-full transition-opacity duration-150 ${
+        className={`pixel-art pointer-events-none absolute bottom-0 left-1/2 block -translate-x-1/2 transition-opacity duration-150 ${
           canvasReady ? 'opacity-100' : 'opacity-0'
         }`}
         style={{ width: `${canvasW}px`, height: `${canvasH}px` }}
@@ -278,15 +382,17 @@ export function CharacterSprite({
           src={fallbackSrc}
           alt=""
           onError={() => setFallbackFailed(true)}
-          className="pixel-art pointer-events-none absolute bottom-[3px] left-1/2 -translate-x-1/2 object-contain"
+          className="pixel-art pointer-events-none absolute bottom-[3px] left-1/2 object-contain"
           style={{
             height: `${Math.round(size * 0.94)}px`,
             width: 'auto',
-            transform: facing < 0 ? 'translateX(-50%) scaleX(-1)' : 'translateX(-50%)',
+            transform:
+              facing < 0
+                ? `translateX(${fallbackShiftPct}%) scaleX(-1)`
+                : `translateX(${fallbackShiftPct}%)`,
           }}
         />
       )}
     </span>
   );
 }
-
