@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
-import { neon, type NeonQueryFunction } from '@neondatabase/serverless';
+import { neon } from '@neondatabase/serverless';
+import { Pool } from 'pg';
 import {
   DEFAULT_SESSION_NAME,
   getAvatarSpriteUrl,
@@ -56,23 +57,75 @@ export function loadEnvLocalIfNeeded(): void {
   }
 }
 
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export type SqlQueryFn = (
+  strings: TemplateStringsArray,
+  ...values: unknown[]
+) => Promise<Record<string, any>[]>;
+
 declare global {
   // eslint-disable-next-line no-var
-  var __ptNeonSql: NeonQueryFunction<false, false> | undefined;
+  var __ptSqlFn: SqlQueryFn | undefined;
+  // eslint-disable-next-line no-var
+  var __ptSqlUrl: string | undefined;
+  // eslint-disable-next-line no-var
+  var __ptPgPool: Pool | undefined;
   // eslint-disable-next-line no-var
   var __ptEnsureSeedPromise: Promise<void> | undefined;
 }
 
-export function getSql(): NeonQueryFunction<false, false> {
+function isLocalPostgresUrl(databaseUrl: string): boolean {
+  try {
+    const parsed = new URL(databaseUrl);
+    const host = parsed.hostname.toLowerCase();
+    return (
+      host === 'localhost' ||
+      host === '127.0.0.1' ||
+      host === '::1' ||
+      host === 'host.docker.internal' ||
+      parsed.searchParams.get('sslmode') === 'disable'
+    );
+  } catch {
+    return false;
+  }
+}
+
+function createLocalPgSql(databaseUrl: string): SqlQueryFn {
+  if (globalThis.__ptPgPool && globalThis.__ptSqlUrl !== databaseUrl) {
+    void globalThis.__ptPgPool.end().catch(() => {});
+    globalThis.__ptPgPool = undefined;
+  }
+  if (!globalThis.__ptPgPool) {
+    globalThis.__ptPgPool = new Pool({
+      connectionString: databaseUrl,
+      ssl: false,
+    });
+  }
+  const pool = globalThis.__ptPgPool;
+
+  return async (strings: TemplateStringsArray, ...values: unknown[]) => {
+    let text = strings[0] ?? '';
+    for (let i = 0; i < values.length; i += 1) {
+      text += `$${i + 1}${strings[i + 1] ?? ''}`;
+    }
+    const result = await pool.query(text, values);
+    return result.rows;
+  };
+}
+
+export function getSql(): SqlQueryFn {
   loadEnvLocalIfNeeded();
   const databaseUrl = process.env.DATABASE_URL;
   if (!databaseUrl) {
     throw new Error('DATABASE_URL is not configured in environment or .env.local');
   }
-  if (!globalThis.__ptNeonSql) {
-    globalThis.__ptNeonSql = neon(databaseUrl);
+  if (!globalThis.__ptSqlFn || globalThis.__ptSqlUrl !== databaseUrl) {
+    globalThis.__ptSqlFn = isLocalPostgresUrl(databaseUrl)
+      ? createLocalPgSql(databaseUrl)
+      : (neon(databaseUrl) as unknown as SqlQueryFn);
+    globalThis.__ptSqlUrl = databaseUrl;
   }
-  return globalThis.__ptNeonSql;
+  return globalThis.__ptSqlFn;
 }
 
 export interface KingdomSettingsRow {
