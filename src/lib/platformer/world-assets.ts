@@ -1,8 +1,4 @@
-/**
- * Browser-safe loader for crisp character & monster sprites ONLY.
- * Background & prop PNG textures are intentionally NOT loaded or drawn
- * so the flat-pastel 2D Mario canvas remains 100% noise-free.
- */
+/** Browser-safe loader for world sprites and their animated variants. */
 
 export type WorldActorId =
   | 'teacher'
@@ -37,6 +33,10 @@ const ASSET_PATHS: Record<string, string> = {
   'monster:present-continuous-wizard': '/world/monsters/present-continuous-wizard.png',
   'monster:royal-boss': '/world/monsters/royal-boss.png',
 };
+
+for (const [key, path] of Object.entries(ASSET_PATHS)) {
+  ASSET_PATHS['sheet:' + key] = path.replace('/world/', '/world/sheets/');
+}
 
 interface AssetEntry {
   img: HTMLImageElement;
@@ -104,6 +104,17 @@ export function getActorImage(avatarId: string, isTeacher = false): HTMLImageEle
 export function getMonsterImage(spriteId: string): HTMLImageElement | null {
   const key = 'monster:' + spriteId;
   return ASSET_PATHS[key] ? getReadyImage(key) : getReadyImage('monster:chalk-golem');
+}
+
+export function getActorSheetImage(avatarId: string, isTeacher = false): HTMLImageElement | null {
+  const id = isTeacher || avatarId === 'teacher' ? 'teacher'
+    : /^knight-[1-6]$/.test(avatarId) ? avatarId : 'knight-1';
+  return getReadyImage('sheet:actor:' + id);
+}
+
+export function getMonsterSheetImage(spriteId: string): HTMLImageElement | null {
+  const key = 'sheet:monster:' + spriteId;
+  return getReadyImage(ASSET_PATHS[key] ? key : 'sheet:monster:chalk-golem');
 }
 
 export function getFlashSilhouette(img: HTMLImageElement): HTMLCanvasElement | null {

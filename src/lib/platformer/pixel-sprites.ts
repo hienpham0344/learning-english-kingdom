@@ -1,7 +1,39 @@
-import type { Pose } from './types';
+import type { Monster, Pose } from './types';
 import type { CanvasContext } from './sprite-cache';
-import { actorMotion, frameCounts, getActorFrame, stamp, type Matrix } from './sprite-cache';
-import { getActorImage, getFlashSilhouette, getMonsterImage } from './world-assets';
+import { actorMotion, frameCounts, getActorFrame, getSheetFlash, stamp, type Matrix } from './sprite-cache';
+import {
+  getActorImage, getActorSheetImage, getFlashSilhouette, getMonsterImage, getMonsterSheetImage,
+} from './world-assets';
+
+// Cell sizes and exclusive foot baselines match scripts/generate-sprite-sheets.py.
+const actorGrid = { width: 272, height: 160, baseline: 144 };
+const monsterGrid = { width: 288, height: 240, baseline: 212 };
+const actionColumns = { jump: 0, apex: 1, fall: 2, skid: 3, land: 4, hurt: 5 };
+
+function drawCell(
+  ctx: CanvasContext, img: HTMLImageElement, grid: typeof actorGrid, col: number, row: number,
+  x: number, foot: number, scale: number, flip: boolean, flash: boolean,
+) {
+  const { width, height, baseline } = grid;
+  const half = Math.round(width * scale / 2);
+  const source = flash ? getSheetFlash(img) ?? img : img;
+  ctx.save();
+  ctx.translate(Math.round(x), Math.round(foot));
+  if (flip) ctx.scale(-1, 1);
+  ctx.drawImage(source, col * width, row * height, width, height,
+    -half, -Math.round(baseline * scale), half * 2, Math.round(height * scale));
+  ctx.restore();
+}
+
+function actorCell(pose: Pose, index: number): [number, number] {
+  switch (pose) {
+    case 'idle': return [index % 6, 0];
+    case 'run': return [index % 6, 1];
+    case 'attack': return [index % 4, 3];
+    case 'die': return [index % 4, 4];
+    default: return [actionColumns[pose], 2];
+  }
+}
 
 const classes = [
   ['#263987', '#3066cc', '#57adff', '#83f6ff'],
@@ -93,6 +125,13 @@ export function knight(
   spinRad = 0,
 ): void {
   ctx.imageSmoothingEnabled = false;
+  const sheet = getActorSheetImage(avatarId, teacher);
+  if (sheet?.complete && sheet.naturalWidth > 0 && typeof ctx.drawImage === 'function') {
+    const index = Math.floor(frameIndex ?? (pose === 'run' ? time * 10 : (time * 4) % 4));
+    const [col, row] = actorCell(pose, index);
+    drawCell(ctx, sheet, actorGrid, col, row, x, foot, (teacher ? 84 : 78) / 128, facing < 0, flash);
+    return;
+  }
   const frame = Math.floor(frameIndex ?? time * (pose === 'run' ? 15 : 3)) % frameCounts[pose];
   const id = teacher ? 6 : /^knight-[1-6]$/.test(avatarId) ? Number(avatarId.slice(-1)) - 1 : 0;
   const img = getActorImage(avatarId, teacher);
@@ -115,7 +154,7 @@ export function knight(
     const height = targetH + 2 * pad;
     ctx.save();
     ctx.translate(Math.round(x), Math.round(foot));
-    if (facing < 0) ctx.scale(-1, 1);
+    if (teacher ? facing > 0 : facing < 0) ctx.scale(-1, 1);
     const left = -Math.round(width / 2);
     if (dying && !teacher && img.naturalHeight === 128) {
       const [bodyX, eyeX, eyeY, head, torso, boots] = panicSlices[id];
@@ -277,6 +316,43 @@ export function monsterVisualHeight(size: number): number {
   return Math.max(52, Math.round(size));
 }
 
+export type ExtendedMonster = Monster & {
+  patrolMinX?: number; patrolMaxX?: number; vx?: number; facing?: 1 | -1;
+  shielded?: boolean; stunTimer?: number; deathPhase?: 0 | 1 | 2 | 3;
+  deathTimer?: number; telegraphTimer?: number;
+};
+
+const monsterCycles: Record<string, { height: number; fps: number; lift: number[] }> = {
+  'friendly-slime': { height: 150, fps: 8, lift: [0, 0, 0, 4, 11, 6] },
+  'present-simple-dragon': { height: 176, fps: 7, lift: [9, 6, 4, 8, 14, 13] },
+  'present-continuous-wizard': { height: 170, fps: 5, lift: [9, 12, 14, 12, 9, 7] },
+  'chalk-golem': { height: 150, fps: 5, lift: [0, 0, 2, 0, 0, 1] },
+  'castle-goblin': { height: 149, fps: 9, lift: [0, 1, 3, 0, 1, 4] },
+  'royal-boss': { height: 190, fps: 4, lift: [0, 0, 1, 2, 0, 1] },
+};
+
+export function monsterSheetPose(spriteId: string, time: number, m?: ExtendedMonster) {
+  const sheet = getMonsterSheetImage(spriteId);
+  if (!sheet?.complete || !sheet.naturalWidth) return null;
+  const { height, fps, lift } = monsterCycles[spriteId] ?? monsterCycles['chalk-golem'];
+  const tick = Math.floor(time * fps) % 6;
+  let row = 0;
+  let col = tick;
+  if (m?.deathPhase) {
+    row = 3;
+    col = m.deathPhase === 2 ? 1 + Math.floor((m.deathTimer ?? time) * 10) % 2
+      : m.deathPhase === 1 ? 0 : 3;
+  } else if (m && (m.hurtTimer > 0 || (!m.shielded && (m.stunTimer ?? 0) > 0))) {
+    row = 2;
+    col = Math.floor(time * 8) % 2;
+  } else if (m && (m.counterAttackTimer > 0 || (m.telegraphTimer ?? 0) > 0)) {
+    row = 1;
+    col = m.counterAttackTimer > 0 ? Math.max(0, Math.min(3, Math.floor((0.36 - m.counterAttackTimer) * 4 / 0.36)))
+      : (m.telegraphTimer ?? 0) > 0.16 ? 0 : 1;
+  }
+  return { sheet, height, row, col, lift: row === 0 ? lift[tick] : 0 };
+}
+
 export function monster(
   ctx: CanvasContext,
   spriteId: string,
@@ -286,8 +362,15 @@ export function monster(
   time: number,
   flash = false,
   squash = 0,
+  facing: 1 | -1 = -1,
+  pose = monsterSheetPose(spriteId, time),
 ): void {
   ctx.imageSmoothingEnabled = false;
+  if (pose && typeof ctx.drawImage === 'function') {
+    drawCell(ctx, pose.sheet, monsterGrid, pose.col, pose.row, x, foot - pose.lift,
+      monsterVisualHeight(size) / pose.height, facing === 1, flash);
+    return;
+  }
   const id = Object.hasOwn(beasts, spriteId) ? spriteId : 'chalk-golem';
   const img = getMonsterImage(id);
   const baseHeight = monsterVisualHeight(size);
@@ -295,7 +378,11 @@ export function monster(
   if (img && typeof ctx.drawImage === 'function') {
     const width = Math.max(36, Math.round(img.naturalWidth * baseHeight / img.naturalHeight) + squash);
     const source = flash ? getFlashSilhouette(img) ?? img : img;
-    ctx.drawImage(source, Math.round(x - width / 2), Math.round(foot) - height, width, height);
+    ctx.save();
+    ctx.translate(Math.round(x), Math.round(foot));
+    if (facing === 1) ctx.scale(-1, 1);
+    ctx.drawImage(source, -Math.round(width / 2), -height, width, height);
+    ctx.restore();
     return;
   }
 
@@ -320,5 +407,5 @@ export function monster(
     } else if (id === 'royal-boss') {
       paint(1, 14 + bob, ['r', 'gy.r', 'ryyg', '.ryg', '..r']);
     }
-  }, 1, flash, height);
+  }, -facing, flash, height);
 }

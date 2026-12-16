@@ -307,3 +307,26 @@ export function getActorFrame(img: HTMLImageElement, pose: Pose, frame: number, 
   }
   return actorCache.get(img)?.get(pose + frame + (flash ? ':flash' : '')) ?? null;
 }
+
+const sheetFlashes = new WeakMap<HTMLImageElement, HTMLCanvasElement | null>();
+
+// Tint the entire atlas once so all frames share the same source rectangle.
+export function getSheetFlash(img: HTMLImageElement): HTMLCanvasElement | null {
+  if (typeof document === 'undefined' || !img.naturalWidth || !img.naturalHeight) return null;
+  if (sheetFlashes.has(img)) return sheetFlashes.get(img) ?? null;
+  const canvas = document.createElement('canvas');
+  canvas.width = img.naturalWidth;
+  canvas.height = img.naturalHeight;
+  const ctx = canvas.getContext('2d');
+  if (!ctx || typeof ctx.drawImage !== 'function') {
+    sheetFlashes.set(img, null);
+    return null;
+  }
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(img, 0, 0);
+  ctx.globalCompositeOperation = 'source-atop';
+  ctx.fillStyle = '#fffde4';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+  sheetFlashes.set(img, canvas);
+  return canvas;
+}

@@ -56,6 +56,18 @@ export function syncPortals(w: VillageWorldState): void {
   w.portals.forEach((portal, i) => { portal.stage = w.stages[i]; });
 }
 
+// Keep the greeting radius independent of the much closer interaction prompt.
+export function teacherGreeting(w: VillageWorldState) {
+  const dx = center(w.player) - center(w.teacherNpc);
+  const nearby = Math.abs(dx) <= 150;
+  const blink = w.timeSec % 3.2 < 0.18;
+  const wave = nearby && Math.floor(w.timeSec * 4) % 2 === 1;
+  return {
+    facing: nearby && dx > 0 ? 1 : -1,
+    frame: blink ? 4 : wave ? 5 : Math.floor(w.timeSec * 4) % 4,
+  };
+}
+
 export function proximity(w: VillageWorldState) {
   const x = center(w.player);
   const near = (b: Box, radius: number) =>

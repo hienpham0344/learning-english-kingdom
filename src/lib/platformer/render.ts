@@ -1,76 +1,35 @@
 import { camera } from './camera';
 import { bottom, center, clamp, monsterHop, playerPose } from './physics';
-import { drawCoin, drawTerrain } from './pixel-tiles';
-import { knight, monster, monsterVisualHeight, type Pose } from './pixel-sprites';
+import { drawCoin, drawLandscape, drawTerrain, glint } from './pixel-tiles';
+import { knight, monster, monsterSheetPose, monsterVisualHeight, type ExtendedMonster } from './pixel-sprites';
 import { stamp, type CanvasContext as Ctx } from './sprite-cache';
 import type {
   AnswerBlock,
   BiomeThemeId,
   Box,
   CommonWorld,
+  Player,
   PlayerDeathState,
   QuestionBay,
   StageWorldState,
   TypingPedestal,
   VillageWorldState,
 } from './types';
+import { teacherGreeting } from './village-world';
 import { preloadWorldAssets } from './world-assets';
 
-interface FlatBiomePalette {
-  skyTop: string;
-  skyBottom: string;
-  hillBack: string;
-  hillFront: string;
-  cloud: string;
-  isNight: boolean;
-}
+type ExtendedPlayer = Player & { invincibleTimer?: number };
+type DangerPit = { x: number; width: number; warningSignX: number; respawnX: number };
+type ExtendedStage = StageWorldState & {
+  dangerPits?: DangerPit[];
+  bossHazards?: (Box & { id: string; vx: number; active: boolean })[];
+  treasureChest?: Box & { opened: boolean; openTimer: number; bonusCoins: number };
+  popCoins?: { x: number; y: number; vy: number; life: number; maxLife: number }[];
+};
 
 const FONT_STACK = "'Nunito', system-ui, -apple-system, sans-serif";
-
-function getBiomePalette(theme: BiomeThemeId): FlatBiomePalette {
-  switch (theme) {
-    case 'crystal_forest':
-    case 'haunted_castle':
-      return {
-        skyTop: '#92d5c6',
-        skyBottom: '#dff7f0',
-        hillBack: '#9fd984',
-        hillFront: '#7fc668',
-        cloud: 'rgba(255, 255, 255, 0.80)',
-        isNight: false,
-      };
-    case 'dragon_cavern':
-    case 'lightning_tower':
-      return {
-        skyTop: '#3b376b',
-        skyBottom: '#635c9e',
-        hillBack: '#554f8a',
-        hillFront: '#464175',
-        cloud: 'rgba(255, 255, 255, 0.16)',
-        isNight: true,
-      };
-    case 'royal_citadel':
-      return {
-        skyTop: '#f6b26b',
-        skyBottom: '#fde5b4',
-        hillBack: '#9fd984',
-        hillFront: '#7fc668',
-        cloud: 'rgba(255, 255, 255, 0.75)',
-        isNight: false,
-      };
-    case 'village':
-    case 'school_meadow':
-    default:
-      return {
-        skyTop: '#7cc7f7',
-        skyBottom: '#d6f1ff',
-        hillBack: '#9fd984',
-        hillFront: '#7fc668',
-        cloud: 'rgba(255, 255, 255, 0.82)',
-        isNight: false,
-      };
-  }
-}
+const bob = [0, -2, -4, -2];
+const orbit = [[10, 0], [7, 7], [0, 10], [-7, 7], [-10, 0], [-7, -7], [0, -10], [7, -7]];
 
 function hasPathApi(ctx: Ctx): boolean {
   const c = ctx as CanvasRenderingContext2D;
@@ -198,117 +157,162 @@ function drawFootShadow(
   );
 }
 
-function drawFlatPastelBackdrop(
-  ctx: Ctx,
-  theme: BiomeThemeId,
-  cameraX: number,
-  groundScreenY: number,
-  width: number,
-  height: number,
-): void {
-  const palette = getBiomePalette(theme);
-  const c = ctx as CanvasRenderingContext2D;
-
-  // 1. Smooth 2-stop flat pastel sky
-  const skyEnd = Math.max(1, groundScreenY);
-  if (typeof c.createLinearGradient === 'function') {
-    const grad = c.createLinearGradient(0, 0, 0, skyEnd);
-    grad.addColorStop(0, palette.skyTop);
-    grad.addColorStop(1, palette.skyBottom);
-    c.fillStyle = grad;
-    c.fillRect(0, 0, width, skyEnd + 4);
-  } else {
-    ctx.fillStyle = palette.skyTop;
-    ctx.fillRect(0, 0, width, Math.ceil(skyEnd * 0.5));
-    ctx.fillStyle = palette.skyBottom;
-    ctx.fillRect(0, Math.floor(skyEnd * 0.5), width, Math.ceil(skyEnd * 0.5) + 4);
-  }
-
-  // 2. Sparse simple flat-white rounded clouds high in upper sky
-  const cloudSpacing = 440;
-  const cloudScroll = cameraX * 0.12;
-  const firstCloudIdx = Math.floor(cloudScroll / cloudSpacing) - 1;
-  const lastCloudIdx = Math.ceil((cloudScroll + width) / cloudSpacing) + 1;
-
-  for (let idx = firstCloudIdx; idx <= lastCloudIdx; idx++) {
-    const cx = Math.round(idx * cloudSpacing - cloudScroll + ((idx * 97) % 120));
-    const cy = 36 + (Math.abs(idx * 37) % 44);
-    if (cy > groundScreenY - 190) continue;
-    const cw = 76 + (Math.abs(idx * 23) % 28);
-    fillRoundedRect(ctx, cx, cy + 8, cw, 20, 10, palette.cloud);
-    fillFlatOval(ctx, cx + cw * 0.34, cy + 8, 17, 13, palette.cloud);
-    fillFlatOval(ctx, cx + cw * 0.64, cy + 10, 14, 11, palette.cloud);
-  }
-
-  // 3. Only 2 super-clean, smooth, flat-color rounded hill curves near ground
-  drawSmoothHillRibbon(ctx, groundScreenY, width, cameraX * 0.18, 62, 520, 0.4, palette.hillBack);
-  drawSmoothHillRibbon(ctx, groundScreenY, width, cameraX * 0.3, 38, 390, 2.1, palette.hillFront);
-
-  const ground = Math.round(groundScreenY);
-  drawTerrain(ctx, theme, 0, ground, Math.ceil(width), Math.ceil(height - ground), Math.round(cameraX));
-}
-
-function drawSmoothHillRibbon(
-  ctx: Ctx,
-  groundScreenY: number,
-  width: number,
-  scrollX: number,
-  amplitude: number,
-  wavelength: number,
-  phaseOffset: number,
-  color: string,
-): void {
-  const baseLift = amplitude * 0.65;
-  if (hasPathApi(ctx)) {
-    ctx.beginPath();
-    ctx.moveTo(0, groundScreenY + 2);
-    const step = 24;
-    for (let sx = 0; sx <= width + step; sx += step) {
-      const worldPhase = (sx + scrollX) / wavelength + phaseOffset;
-      const hillY =
-        groundScreenY -
-        baseLift -
-        Math.sin(worldPhase * Math.PI * 2) * (amplitude * 0.48) -
-        Math.cos(worldPhase * Math.PI) * (amplitude * 0.2);
-      ctx.lineTo(sx, Math.round(hillY));
-    }
-    ctx.lineTo(width + step, groundScreenY + 2);
-    ctx.closePath();
-    ctx.fillStyle = color;
-    ctx.fill();
-    return;
-  }
-
+function rect(ctx: Ctx, color: string, x: number, y: number, w: number, h: number) {
   ctx.fillStyle = color;
-  ctx.fillRect(0, Math.round(groundScreenY - baseLift), width, Math.round(baseLift) + 2);
+  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
 }
 
-function drawFlatStar(
-  ctx: Ctx,
-  cx: number,
-  cy: number,
-  outerR: number,
-  fill: string,
-  rotation = 0,
-): void {
-  if (hasPathApi(ctx)) {
-    const innerR = outerR * 0.46;
-    ctx.beginPath();
-    for (let i = 0; i < 10; i++) {
-      const r = i % 2 === 0 ? outerR : innerR;
-      const angle = rotation - Math.PI / 2 + (i * Math.PI) / 5;
-      const px = cx + Math.cos(angle) * r;
-      const py = cy + Math.sin(angle) * r;
-      if (i === 0) ctx.moveTo(px, py);
-      else ctx.lineTo(px, py);
-    }
-    ctx.closePath();
-    ctx.fillStyle = fill;
-    ctx.fill();
-    return;
+function warning(ctx: Ctx, x: number, y: number, quest = false) {
+  pixelPanel(ctx, x - 12, y - 14, 24, 28, '#351d43', 4);
+  pixelPanel(ctx, x - 10, y - 12, 20, 23, quest ? '#ffcf36' : '#f45647', 4);
+  rect(ctx, '#fff2a8', x - 6, y - 11, 12, 2);
+  const ink = quest ? '#492447' : '#fffddb';
+  rect(ctx, ink, x - 2, y - 7, 4, 9);
+  rect(ctx, ink, x - 2, y + 4, 4, 4);
+}
+
+function pitMarkers(ctx: Ctx, pit: DangerPit, ground: number, time: number) {
+  const sign = Math.round(pit.warningSignX);
+  const flag = Math.round(pit.respawnX);
+  for (const x of [sign, flag]) {
+    rect(ctx, '#432b3b', x - 4, ground - 49, 8, 49);
+    rect(ctx, '#c4804f', x - 2, ground - 48, 3, 47);
+    rect(ctx, '#784537', x - 7, ground - 6, 14, 6);
   }
-  ctx.fillStyle = fill;
-  ctx.fillRect(Math.round(cx - outerR), Math.round(cy - outerR), outerR * 2, outerR * 2);
+  for (let i = 0; i < 9; i++) {
+    const half = 3 + 2 * i;
+    rect(ctx, '#3e2640', sign - half, ground - 58 + i * 4, 2 * half, 5);
+    if (i > 0 && i < 8) rect(ctx, i === 1 ? '#fff293' : '#ffbd28', sign - half + 3, ground - 58 + i * 4, 2 * half - 6, 4);
+  }
+  rect(ctx, '#382035', sign - 2, ground - 48, 4, 9);
+  rect(ctx, '#382035', sign - 2, ground - 37, 4, 4);
+  for (let i = -1; i <= 1; i++) rect(ctx, '#ffc432', sign + 10 * i - 2, ground - 25, 5, 3);
+  rect(ctx, '#ffe679', flag - 4, ground - 61, 8, 8);
+  rect(ctx, '#553049', flag - 3, ground - 54, 6, 9);
+  for (let j = 0; j < 7; j++) {
+    const y = ground - 53 + bob[(Math.floor(time * 4) + Math.floor(j / 2)) % 4];
+    const x = flag + 3 + j * 4;
+    rect(ctx, '#164849', x, y + j, 4, 23 - j * 3);
+    rect(ctx, '#2ed68a', x, y + j + 2, 4, 19 - j * 3);
+    rect(ctx, '#ffdf68', x, y + j, 4, 2);
+  }
+  glint(ctx, flag + 11, ground - 44, 4);
+}
+
+function drawGround(
+  ctx: Ctx, theme: BiomeThemeId, scroll: number, y: number, width: number, height: number,
+  time: number, pits: DangerPit[] = [],
+) {
+  drawLandscape(ctx, theme, scroll, y, width, height, time, pits);
+  let cursor = 0;
+  const depth = height - y;
+  const strip = (end: number) => {
+    if (end > cursor) drawTerrain(ctx, theme, cursor, y, end - cursor, depth, scroll + cursor);
+  };
+  const sorted = pits.length > 1 ? pits.slice().sort((a, b) => a.x - b.x) : pits;
+  for (const pit of sorted) {
+    const left = Math.round(pit.x) - scroll;
+    const right = Math.round(pit.x + pit.width) - scroll;
+    if (right <= cursor || left >= width || right <= left) continue;
+    strip(left);
+    const edge = Math.max(0, left);
+    const limit = Math.min(width, right);
+    rect(ctx, '#251e39', edge, y, limit - edge, depth);
+    for (let j = 0; j * 14 < depth; j++) {
+      const wall = Math.min(6 + j % 3 * 3, Math.floor((right - left) / 4));
+      for (const x of [left, right - wall]) {
+        rect(ctx, '#61415b', x, y + j * 14, wall, 12);
+        rect(ctx, '#9c6171', x, y + j * 14, wall, 2);
+      }
+    }
+    const tick = Math.floor(time * 6);
+    for (let x = left + Math.max(0, Math.floor(-left / 12)) * 12; x < limit; x += 12) {
+      const span = Math.min(12, right - x);
+      const glow = [11, 14, 17, 14][(tick + (x - left) / 12) % 4];
+      rect(ctx, '#a73054', x, height - glow - 4, span, glow + 4);
+      rect(ctx, '#ff6944', x, height - glow, span, glow);
+      rect(ctx, '#ffdf75', x, height - glow, span, 3);
+    }
+    cursor = limit;
+  }
+  strip(width);
+}
+
+function drawChest(ctx: Ctx, chest: NonNullable<ExtendedStage['treasureChest']>, time: number) {
+  const x = Math.round(chest.x);
+  const w = Math.round(chest.width);
+  const h = Math.round(chest.height);
+  const y = Math.round(bottom(chest)) - h;
+  const band = Math.round(h * 0.4);
+  const cx = Math.round(center(chest));
+  const tick = Math.floor(time * 6);
+  const gold = '#ffca42';
+  const ink = '#432441';
+  const lift = chest.opened ? Math.round(h * 0.36) + bob[Math.floor(chest.openTimer * 6) % 4] : 0;
+  if (chest.opened) {
+    for (let j = -2; j <= 2; j++) {
+      const ray = 12 + (tick + j + 2) % 4 * 4;
+      rect(ctx, '#fff38e66', cx + j * 8 - 3, y - lift - ray, 6, ray + lift + band);
+    }
+  }
+  pixelPanel(ctx, x, y - lift, w, band + 6, ink, 4);
+  pixelPanel(ctx, x + 3, y - lift + 3, w - 6, band, gold);
+  pixelPanel(ctx, x + 8, y - lift + 5, w - 16, band - 3, chest.opened ? '#7c3354' : '#c85339');
+  if (chest.opened) {
+    rect(ctx, ink, x, y + band - lift, w, lift + 2);
+    for (let j = 0; j < w - 9; j += 7) {
+      const top = y + band - 4 - (j % 5);
+      pixelPanel(ctx, x + j + 3, top, 9, 10, gold);
+      rect(ctx, '#fff4ab', x + j + 5, top, 5, 3);
+    }
+  }
+  pixelPanel(ctx, x, y + band, w, h - band, ink);
+  rect(ctx, '#a94044', x + 3, y + band + 3, w - 6, h - band - 6);
+  rect(ctx, gold, x + 2, y + band + 2, w - 4, 4);
+  for (const dx of [5, w - 10]) rect(ctx, gold, x + dx, y + band + 5, 5, h - band - 8);
+  pixelPanel(ctx, cx - 7, y + band, 14, 14, gold);
+  rect(ctx, ink, cx - 2, y + band + 4, 4, 6);
+  for (let j = 0; j < (chest.opened ? 4 : 1); j++) {
+    glint(ctx, x + 6 + Math.round((w - 12) * j / 3), y - lift - (tick + j * 3) % 8, 3 + (tick + j) % 4);
+  }
+}
+
+function drawBonusesAndHazards(ctx: Ctx, world: ExtendedStage, visible: (x: number, pad?: number) => boolean) {
+  const tick = Math.floor(world.timeSec * 8);
+  for (const coin of world.popCoins ?? []) {
+    if (coin.life <= 0 || !visible(coin.x, 24)) continue;
+    const age = Math.max(0, coin.maxLife - coin.life);
+    const x = Math.round(coin.x);
+    const y = Math.round(coin.y);
+    drawCoin(ctx, x, y, age * 2);
+    glint(ctx, x + (tick % 2 ? -12 : 12), y - 10, 4 + tick % 3);
+    glint(ctx, x - 3, y + 12 + tick % 5, 3);
+  }
+  for (const hazard of world.bossHazards ?? []) {
+    if (!hazard.active || !visible(center(hazard), hazard.width + 40)) continue;
+    const dir = hazard.vx < 0 ? -1 : 1;
+    const x = Math.round(hazard.x);
+    const y = Math.round(hazard.y);
+    const w = Math.round(hazard.width);
+    const h = Math.round(hazard.height);
+    const arcane = world.theme === 'lightning_tower' || world.theme === 'crystal_forest';
+    const glow = arcane ? '#86eeff' : '#ffbb3b';
+    const edge = arcane ? '#704cc8' : '#dc3942';
+    for (let j = 0; j < 5; j++) {
+      const px = x + (dir === 1 ? 0 : w) - dir * (j * 7 + tick % 5);
+      const py = y + Math.round(h / 2) + bob[(tick + j) % 4] * 2;
+      rect(ctx, j % 2 ? glow : edge, px, py, 8 - j, 5 - j % 3);
+    }
+    if (w >= 16 && h >= 14) {
+      pixelPanel(ctx, x, y, w, h, '#482146', 4);
+      pixelPanel(ctx, x + 2, y + 2, w - 4, h - 4, edge, 4);
+      pixelPanel(ctx, x + 5, y + 4, w - 10, h - 8, glow);
+    } else {
+      rect(ctx, edge, x, y, w, h);
+      rect(ctx, glow, x, y, w, 2);
+    }
+    glint(ctx, Math.round(x + w / 2) + dir * (tick % 3), Math.round(y + h / 2), 5 + tick % 4);
+  }
 }
 
 function wrapTextLines(
@@ -731,43 +735,126 @@ function drawBossCrown(ctx: Ctx, cx: number, cy: number): void {
   fillRoundedRect(ctx, cx - 12, cy - 6, 24, 12, 3, '#fbbf24');
 }
 
-function drawHoppingMonster(
-  ctx: Ctx, sprite: string, x: number, ground: number, size: number, time: number,
-  active = true, flash = false,
-) {
-  const { lift, squash } = monsterHop(time, active);
-  const radius = Math.round(size / 3) + squash - Math.round(lift * 0.55);
-  ctx.fillStyle = lift > 8 ? 'rgba(27,18,45,0.10)' : 'rgba(27,18,45,0.21)';
-  ctx.fillRect(x - radius, ground, radius * 2, 4);
-  ctx.fillRect(x - radius + 6, ground - 2, radius * 2 - 12, 2);
-  ctx.fillRect(x - radius + 6, ground + 4, radius * 2 - 12, 2);
-  monster(ctx, sprite, x, ground - lift, size, time, flash, squash);
-  return ground - lift - monsterVisualHeight(size) + squash;
+function drawDefeat(ctx: Ctx, m: ExtendedMonster, x: number, foot: number, time: number, loaded: boolean) {
+  const tick = Math.floor((m.deathTimer ?? time) * 12);
+  const phase = m.deathPhase;
+  if (phase === 1) {
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 3; j++) {
+        const px = x + side * (Math.round(m.width / 2) + 3 + j * 6);
+        rect(ctx, j === 1 ? '#fff2bd' : '#ffbe45', px, foot - 13 + j * 4 - tick % 3, 5, 5);
+      }
+    }
+    if (!loaded) {
+      for (const dx of [-9, 9]) {
+        for (let j = -1; j <= 1; j++) {
+          for (const sign of [-1, 1]) rect(ctx, '#311c3b', x + dx + j * 3, foot - 10 + sign * j * 3, 3, 3);
+        }
+      }
+    }
+  } else if (phase === 2 && !loaded) {
+    const palette: Record<string, string> = {
+      'castle-goblin': '#d46142', 'friendly-slime': '#f291bb', 'chalk-golem': '#d7bfa5',
+      'present-continuous-wizard': '#ae8dff', 'present-simple-dragon': '#ea6941', 'royal-boss': '#ffc73b',
+    };
+    for (let j = 0; j < 8; j++) {
+      const [dx, dy] = orbit[(j + tick) % 8];
+      const px = x + dx * (3 + tick % 3);
+      const py = foot - 58 - (tick % 5) * 5 + dy * 3;
+      pixelPanel(ctx, px, py, 10 + j % 3, 10, palette[m.spriteId] ?? '#e4c293');
+      rect(ctx, '#fff4c5', px + 2, py + 1, 5, 3);
+    }
+  } else if (phase === 3) {
+    const radius = 24 + Math.min(6, tick) * 5;
+    for (let j = 0; j < 6; j++) {
+      const angle = j * Math.PI / 3;
+      const px = x + Math.round(Math.cos(angle) * radius);
+      const py = foot - 52 + Math.round(Math.sin(angle) * radius * 0.8);
+      pixelPanel(ctx, px - 9, py - 7, 18, 15, '#c9bdd7', 4);
+      pixelPanel(ctx, px - 8, py - 9, 15, 13, '#fff9de', 4);
+      if (j % 2 === 0) glint(ctx, px + 10, py - 7, 4);
+    }
+  }
+}
+
+function combatSignals(ctx: Ctx, m: ExtendedMonster, x: number, top: number, foot: number, time: number) {
+  const tick = Math.floor(time * 6);
+  const r = Math.round(m.width / 2) + 10;
+  const facing = m.facing ?? -1;
+  if (m.shielded) {
+    const tint = ['#75efff', '#bbfbff', '#7cd6ff', '#82e4ff'][tick % 4];
+    for (const sign of [-1, 1]) {
+      const edge = x + sign * r;
+      rect(ctx, '#74edff42', edge - 4, top + 11, 9, foot - top - 23);
+      rect(ctx, tint, edge - 1, top + 11, 3, foot - top - 22);
+      for (let j = 0; j < 5; j++) {
+        const px = edge - sign * (j * 5 + 2);
+        rect(ctx, tint, px - 3, top + 9 - j * 4, 7, 4);
+        rect(ctx, tint, px - 3, foot - 12 + j * 3, 7, 4);
+      }
+      glint(ctx, edge, top + 12 + bob[tick % 4], 6 + tick % 3);
+      const cy = Math.round((top + foot) / 2);
+      for (let j = -2; j <= 2; j++) {
+        const d = 8 - 4 * Math.abs(j);
+        rect(ctx, '#f1ffff', edge - d, cy + j * 4, 4, 4);
+        rect(ctx, '#f1ffff', edge + d, cy + j * 4, 4, 4);
+      }
+    }
+    rect(ctx, tint, x - r + 21, top - 7, 2 * r - 42, 3);
+    rect(ctx, tint, x - r + 21, foot, 2 * r - 42, 3);
+  } else if ((m.stunTimer ?? 0) > 0) {
+    for (const offset of [0, 3, 5]) {
+      const [dx, dy] = orbit[(tick + offset) % 8];
+      glint(ctx, x + dx * 3, top - 9 + Math.round(dy / 2), 6, '#ffcd32');
+    }
+    const y = top - 37 + bob[tick % 4];
+    for (let j = 0; j < 5; j++) {
+      rect(ctx, '#411e45', x - 12 + j * 2, y + j * 3, 24 - j * 4, 4);
+      if (j < 4) rect(ctx, '#ffe953', x - 9 + j * 2, y + j * 3 + 1, 18 - j * 4, 3);
+    }
+  }
+  if ((m.telegraphTimer ?? 0) > 0) {
+    const start = facing < 0 ? x - r - 112 : x + r;
+    rect(ctx, '#8e2c43', start, foot - 4, 112, 6);
+    rect(ctx, tick % 2 ? '#ffbb44' : '#ff6954', start + 2, foot - 4, 108, 3);
+    warning(ctx, x + facing * (r + 19), top + 8 + bob[tick % 4]);
+  }
 }
 
 function drawBayMonster(ctx: Ctx, bay: QuestionBay, timeSec: number): void {
-  const m = bay.monster;
-  if (m.defeated && m.hurtTimer <= 0) return;
-
-  const strike = m.counterAttackTimer > 0 ? Math.sin((m.counterAttackTimer / 0.36) * Math.PI) * 34 : 0;
-  const shake = m.hurtTimer > 0 ? Math.sin(m.hurtTimer * 95) * 9 : 0;
-  const mx = Math.round(center(m) + shake - strike);
+  const m: ExtendedMonster = bay.monster;
+  if (m.defeated && !m.deathPhase && m.hurtTimer <= 0) return;
+  const facing = m.facing ?? -1;
+  const time = timeSec + bay.index * 0.25;
+  const pose = typeof ctx.drawImage === 'function' ? monsterSheetPose(m.spriteId, time, m) : null;
+  const strike = m.counterAttackTimer > 0 && !m.deathPhase
+    ? [0, 12, 26, 10][clamp(Math.floor((0.36 - m.counterAttackTimer) * 4 / 0.36), 0, 3)] : 0;
+  const mx = Math.round(center(m) + facing * strike);
   const footY = Math.round(bottom(m));
-
-  const c = ctx as CanvasRenderingContext2D;
+  const active = !m.defeated && !m.hurtTimer && !m.counterAttackTimer && !m.deathPhase && !m.stunTimer;
+  const { lift, squash } = pose ? { lift: pose.lift, squash: 0 } : monsterHop(time, active);
+  const c = ctx;
   c.save();
-  if (m.defeated && m.hurtTimer > 0) {
+  if (m.defeated && !m.deathPhase && m.hurtTimer > 0) {
     c.globalAlpha = clamp(m.hurtTimer / 0.34, 0, 1);
   }
+  const radius = Math.round(m.width / 3) + squash - Math.round(lift * 0.55);
+  ctx.fillStyle = lift > 8 ? 'rgba(27,18,45,0.10)' : 'rgba(27,18,45,0.21)';
+  ctx.fillRect(mx - radius, footY, radius * 2, 4);
+  ctx.fillRect(mx - radius + 6, footY - 2, radius * 2 - 12, 2);
+  ctx.fillRect(mx - radius + 6, footY + 4, radius * 2 - 12, 2);
+  const visualH = monsterVisualHeight(m.width);
+  const top = footY - lift - visualH + squash;
+  if (pose || (m.deathPhase ?? 0) < 2) {
+    monster(ctx, m.spriteId, mx, footY - (pose ? 0 : lift), m.width, time,
+      !m.deathPhase && m.hurtTimer > 0 && Math.ceil(m.hurtTimer * 24) % 2 === 0,
+      m.deathPhase === 1 ? visualH - 20 : squash, facing, pose);
+  }
+  if (m.deathPhase) drawDefeat(ctx, m, mx, footY, time, !!pose);
+  else if (!m.defeated) combatSignals(ctx, m, mx, top, footY, time);
 
-  const top = drawHoppingMonster(
-    ctx, m.spriteId, mx, footY, m.width, timeSec + bay.index * 0.25,
-    !m.defeated && !m.hurtTimer && !m.counterAttackTimer,
-    m.hurtTimer > 0 && Math.ceil(m.hurtTimer * 24) % 2 === 0,
-  );
-
-  if (!m.defeated) {
-    const labelY = top - 16;
+  if (!m.defeated && !m.deathPhase) {
+    const labelY = top - (!m.shielded && (m.stunTimer ?? 0) > 0 ? 56 : m.shielded ? 24 : 16);
     const labelText = m.isBoss ? `BOSS · ${m.name}` : m.name;
     c.font = `800 11px ${FONT_STACK}`;
     const pillW = Math.min(186, Math.ceil(measureTextWidth(ctx, labelText, 11)) + 20);
@@ -860,7 +947,7 @@ function drawGoalFlagpole(ctx: Ctx, flag: Box, slideProgress: number, reached: b
     fillRoundedRect(ctx, poleX + 3, flagTopY, flagW, flagH, 4, reached ? '#10b981' : '#ef4444');
   }
 
-  drawFlatStar(ctx, poleX + 20, flagTopY + flagH / 2, 7, '#fef08a');
+  glint(ctx, poleX + 20, Math.round(flagTopY + flagH / 2), 7, '#fef08a');
 
   if (reached) {
     c.font = `800 12px ${FONT_STACK}`;
@@ -873,12 +960,14 @@ function drawGoalFlagpole(ctx: Ctx, flag: Box, slideProgress: number, reached: b
 }
 
 function drawHero(ctx: Ctx, world: CommonWorld): void {
-  const p = world.player;
+  const p: ExtendedPlayer = world.player;
   const px = Math.round(center(p));
   const footY = Math.round(bottom(p));
 
   const pose = playerPose(p);
-  drawFootShadow(ctx, px, world.groundY, footY, 22, 5);
+  const overPit = (world as ExtendedStage).dangerPits?.some(pit => px >= pit.x && px < pit.x + pit.width);
+  if (!overPit) drawFootShadow(ctx, px, world.groundY, footY, 22, 5);
+  if ((p.invincibleTimer ?? 0) > 0 && Math.floor(world.timeSec * 26) % 2 === 1) return;
   knight(
     ctx,
     world.playerAvatarId,
@@ -889,7 +978,8 @@ function drawHero(ctx: Ctx, world: CommonWorld): void {
     pose === 'skid' ? p.skidFacing ?? p.facing : p.facing,
     p.hurtTimer > 0 && Math.ceil(p.hurtTimer * 22) % 2 === 0,
     false,
-    p.animState === pose ? p.animFrame : undefined,
+    pose === 'attack' ? clamp(Math.floor((0.28 - p.attackTimer) * 4 / 0.28), 0, 3)
+      : p.animState === pose ? p.animFrame : undefined,
   );
 }
 
@@ -897,23 +987,16 @@ function drawDyingHero(ctx: Ctx, world: StageWorldState, death: PlayerDeathState
   const p = world.player;
   const frozen = death.phase === 'freeze';
   const t = death.bounceElapsedSec;
-  const shake = frozen && death.elapsedSec < 0.24 ? Math.round(Math.sin(death.elapsedSec * 68) * 3) : 0;
-  const px = Math.round(center(p)) + shake;
+  const px = Math.round(center(p));
   const footY = Math.round(bottom(p));
   const spin = -(0.22 + t * 5.4) * p.facing;
   const flash = frozen && death.elapsedSec < 0.11;
-  knight(ctx, world.playerAvatarId, px, footY, world.timeSec, 'die', p.facing, flash, false, 0, spin);
+  const frame = Math.min(3, Math.floor(death.elapsedSec / 0.18));
+  knight(ctx, world.playerAvatarId, px, footY, world.timeSec, 'die', p.facing, flash, false, frame, spin);
 
-  if (frozen || (t > 0.16 && t < 0.56)) {
-    // Follow the helmet with a short angular lag as the knight turns at the apex.
-    const angle = frozen ? spin : spin + 0.32 * p.facing;
-    const cx = px + Math.sin(angle) * 50;
-    const cy = footY - 39 - Math.cos(angle) * 50;
-    const orbit = death.elapsedSec * 13;
+  if (frozen) {
     for (const side of [-1, 1]) {
-      const x = cx + side * Math.cos(orbit) * (frozen ? 19 : 12);
-      const y = cy + side * Math.sin(orbit) * 7;
-      drawFlatStar(ctx, x, y, frozen ? 8 : 5, side === 1 ? '#fbbf24' : '#fef08a', orbit * side);
+      glint(ctx, px + side * 19, footY - 83 + bob[Math.floor(death.elapsedSec * 8) % 4], 6, '#ffce36');
     }
   }
 }
@@ -921,9 +1004,12 @@ function drawDyingHero(ctx: Ctx, world: StageWorldState, death: PlayerDeathState
 function drawProjectilesAndEffects(ctx: Ctx, world: StageWorldState, timeSec: number): void {
   for (const proj of world.projectiles) {
     if (!proj.active) continue;
-    drawFlatStar(ctx, proj.x - 10, proj.y + 3, 7, 'rgba(251, 191, 36, 0.45)', timeSec * 6);
-    drawFlatStar(ctx, proj.x, proj.y, 14, '#fbbf24', timeSec * 12);
-    drawFlatStar(ctx, proj.x, proj.y, 7, '#fef9c3', timeSec * 12);
+    const x = Math.round(proj.x);
+    const y = Math.round(proj.y);
+    const pulse = Math.floor(timeSec * 8) % 3;
+    glint(ctx, x - 10, y + 3, 7, 'rgba(251, 191, 36, 0.45)');
+    glint(ctx, x, y, 12 + pulse, '#fbbf24');
+    glint(ctx, x, y, 7, '#fef9c3');
   }
 
   drawParticles(ctx, world);
@@ -1124,7 +1210,8 @@ function drawPlatformsAndCoins(
   }
   for (const coin of world.coins) {
     if (!coin.collected && coin.x >= viewX - 16 && coin.x <= viewX + width + 16) {
-      drawCoin(ctx, coin.x, coin.y, timeSec);
+      const offset = Math.floor(Math.abs(coin.x - (world.coins[0]?.x ?? coin.x)) / 32);
+      drawCoin(ctx, coin.x, coin.y, timeSec, false, offset);
     }
   }
 }
@@ -1142,7 +1229,8 @@ export function renderStageWorld(
   const view = camera(world, width, height);
   const groundScreenY = world.groundY - view.y;
 
-  drawFlatPastelBackdrop(ctx, world.theme, view.x, groundScreenY, width, height);
+  const stage: ExtendedStage = world;
+  drawGround(ctx, world.theme, view.x, groundScreenY, width, height, world.timeSec, stage.dangerPits);
 
   const visible = (worldX: number, pad = 180) =>
     worldX >= view.x - pad && worldX <= view.x + width + pad;
@@ -1150,12 +1238,15 @@ export function renderStageWorld(
   const activeBay = world.bays[clamp(world.activeBayIndex, 0, Math.max(0, world.bays.length - 1))];
   const death = world.deathAnim;
   const aimedBlock = death ? null : findAimedActiveBlock(world, activeBay);
-  const sceneTime = world.timeSec - (death?.elapsedSec ?? 0);
+  const sceneTime = world.timeSec;
 
   // 2. World-space gameplay layer
   ctx.save();
   ctx.translate(-view.x, -view.y);
 
+  for (const pit of stage.dangerPits ?? []) {
+    if (visible(pit.warningSignX) || visible(pit.respawnX)) pitMarkers(ctx, pit, world.groundY, sceneTime);
+  }
   drawPlatformsAndCoins(ctx, world, world.theme, view.x, width, sceneTime);
 
   for (const bay of world.bays) {
@@ -1197,6 +1288,8 @@ export function renderStageWorld(
     );
   }
 
+  if (stage.treasureChest && visible(center(stage.treasureChest))) drawChest(ctx, stage.treasureChest, sceneTime);
+  drawBonusesAndHazards(ctx, stage, visible);
   if (!death) drawHero(ctx, world);
   drawProjectilesAndEffects(ctx, world, sceneTime);
   // Keep the falling hero in front of the runway, without a grounded shadow.
@@ -1327,13 +1420,19 @@ export function renderVillageWorld(
   if (width <= 0 || height <= 0) return;
   const view = camera(world, width, height);
   const groundScreenY = world.groundY - view.y;
-  drawFlatPastelBackdrop(ctx, 'village', view.x, groundScreenY, width, height);
+  drawGround(ctx, 'village', view.x, groundScreenY, width, height, world.timeSec);
 
   ctx.save();
   ctx.translate(-view.x, -view.y);
   drawPlatformsAndCoins(ctx, world, 'village', view.x, width);
   const npc = world.teacherNpc;
-  knight(ctx, 'teacher', center(npc), bottom(npc), world.timeSec, 'idle', 1, false, true);
+  const { facing, frame } = teacherGreeting(world);
+  const x = Math.round(center(npc));
+  const foot = Math.round(bottom(npc));
+  rect(ctx, 'rgba(24,16,40,0.22)', x - 22, foot, 44, 3);
+  rect(ctx, 'rgba(24,16,40,0.18)', x - 16, foot - 2, 32, 7);
+  knight(ctx, 'teacher', x, foot, world.timeSec, 'idle', facing, false, true, frame);
+  warning(ctx, x, foot - 105 + bob[Math.floor(world.timeSec * 4) % 4], true);
   drawHero(ctx, world);
   drawParticles(ctx, world);
   ctx.restore();
