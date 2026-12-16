@@ -29,8 +29,8 @@ export interface PodiumPlayerProps {
 }
 
 /**
- * Single champion standing directly on a carved stone ceremonial pedestal.
- * Interactive: click/tap/keyboard triggers a smooth pixel emote + brief RPG cheer.
+ * Dimensional medieval stone pedestal with grounded character, oversized carved
+ * rank numeral (42-56px), and compact RPG nameplate for readable player identity.
  */
 export function PodiumPlayer({
   entry,
@@ -46,6 +46,8 @@ export function PodiumPlayer({
   const tier = PODIUM_TIERS[place];
   const isFirst = place === 1;
   const isCrowned = isFirst && entry.totalScore > 0;
+  const activeAccent = isCrowned || !isFirst ? tier.accent : '#5B6882';
+  const activeBright = isCrowned || !isFirst ? tier.accentBright : '#ABB8CC';
   const scoreTone = place === 1 ? 'gold' : place === 2 ? 'silver' : 'bronze';
 
   const [emoteNonce, setEmoteNonce] = useState(0);
@@ -110,53 +112,88 @@ export function PodiumPlayer({
     }, ROYAL_HALL_TIMING.emoteSpeechMs);
   };
 
-  // Pedestal heights create clear ceremonial hierarchy without oversized cards
-  const plinthHeightClass = isFirst
+  // Clear ceremonial height hierarchy: 1st prominently elevated > 2nd > 3rd
+  const frontalHeightClass = isFirst
     ? compactMobile
-      ? 'h-10'
-      : 'h-14 sm:h-16'
+      ? 'h-[4.75rem]'
+      : 'h-[5.75rem] sm:h-[6.75rem]'
     : place === 2
       ? compactMobile
-        ? 'h-8'
-        : 'h-11 sm:h-12'
+        ? 'h-[3.75rem]'
+        : 'h-[4.25rem] sm:h-[4.75rem]'
       : compactMobile
-        ? 'h-7'
-        : 'h-9 sm:h-10';
+        ? 'h-[3.125rem]'
+        : 'h-[3.375rem] sm:h-[3.75rem]';
+
+  // Oversized 42-56px carved rank numerals with strong contrast
+  const rankNumberSizeClass = isFirst
+    ? compactMobile
+      ? 'text-[46px]'
+      : 'text-[50px] sm:text-[56px]'
+    : place === 2
+      ? compactMobile
+        ? 'text-[42px]'
+        : 'text-[44px] sm:text-[48px]'
+      : compactMobile
+        ? 'text-[40px]'
+        : 'text-[42px] sm:text-[44px]';
+
+  // Prominent 20-24px bold Vietnamese player name typography
+  const nameSizeClass = isFirst
+    ? compactMobile
+      ? 'text-[20px]'
+      : 'text-[21px] sm:text-[24px]'
+    : compactMobile
+      ? 'text-[17px]'
+      : 'text-[19px] sm:text-[21px]';
 
   const spriteSize = compactMobile ? tier.spriteSizeMobile : tier.spriteSizeDesktop;
-  // Subtle natural facing: #2 faces slightly right (toward center), #3 faces left toward center
   const defaultFacing: 1 | -1 = place === 3 ? -1 : 1;
 
   return (
     <div
       id={isMe ? 'current-player' : undefined}
-      className={`group relative flex min-w-0 flex-col items-center scroll-mt-20 ${
+      className={`group relative flex w-full max-w-[16.5rem] min-w-0 flex-col items-center scroll-mt-20 ${
         isFirst ? 'z-20' : 'z-10'
       }`}
     >
-      {/* Interactive Hero Stage Area */}
-      <div className="relative flex flex-col items-center">
+      {/* Interactive Hero Stage — grounded directly onto top stone surface */}
+      <div className="relative z-20 -mb-3 flex flex-col items-center sm:-mb-3.5">
+        {/* Restrained warm spotlight directly behind #1 champion */}
+        {isCrowned && (
+          <span
+            aria-hidden="true"
+            className={`pointer-events-none absolute bottom-1 left-1/2 -z-10 h-36 w-40 -translate-x-1/2 rounded-full ${
+              isCoronation && !reducedMotion ? 'animate-hall-coronation-aura' : ''
+            }`}
+            style={{
+              background:
+                'radial-gradient(ellipse 62% 68% at 50% 56%, rgba(228, 201, 146, 0.28) 0%, rgba(197, 163, 106, 0.12) 48%, rgba(20, 27, 45, 0) 78%)',
+            }}
+          />
+        )}
+
         {/* Transient RPG emote speech bubble on click/coronation */}
         {speechText && (
           <div
             role="status"
-            className="animate-hall-emote pointer-events-none absolute -top-9 left-1/2 z-30 whitespace-nowrap rounded-[2px] border border-[#C5A36A]/60 bg-[#141B2D]/95 px-2.5 py-1 font-heading text-[11px] font-bold text-[#F1ECE2] shadow-[0_4px_12px_rgba(6,10,20,0.6)]"
+            className="animate-hall-emote pointer-events-none absolute -top-9 left-1/2 z-30 whitespace-nowrap rounded-[2px] border border-[#C5A36A]/65 bg-[#12192B]/95 px-2.5 py-1 font-heading text-xs font-bold text-[#F1ECE2] shadow-[0_4px_12px_rgba(6,10,20,0.65)]"
           >
             {speechText}
           </div>
         )}
 
-        {/* Rank-up delta badge */}
+        {/* Rank-up delta indicator */}
         {rankDelta > 0 && (
           <span
             aria-label={`Tăng ${rankDelta} hạng`}
-            className="pointer-events-none absolute -top-2 right-0 z-20 rounded-[2px] border border-[#C5A36A]/60 bg-[#1B243A] px-1.5 py-0.5 font-pixel text-sm leading-none text-[#E4C992] tabular-nums"
+            className="pointer-events-none absolute -top-2 -right-2 z-20 rounded-[2px] border border-[#C5A36A]/65 bg-[#161F33] px-1.5 py-0.5 font-pixel text-base leading-none text-[#E4C992] tabular-nums"
           >
             +{rankDelta}
           </span>
         )}
 
-        {/* Crown floating above #1 ONLY when earned (totalScore > 0) */}
+        {/* Crown floating gently above #1 ONLY when earned (totalScore > 0) */}
         {isCrowned && (
           <div
             className={`mb-0.5 ${
@@ -167,11 +204,11 @@ export function PodiumPlayer({
                   : ''
             }`}
           >
-            <PixelCrownEmblem size={compactMobile ? 24 : 30} />
+            <PixelCrownEmblem size={compactMobile ? 26 : 32} />
           </div>
         )}
 
-        {/* Clickable / Keyboard-accessible Character Sprite (no square avatar frame) */}
+        {/* Clickable / Keyboard-accessible Character Sprite */}
         <button
           type="button"
           onClick={handleInteract}
@@ -182,13 +219,14 @@ export function PodiumPlayer({
           aria-label={`Hạng ${entry.position}: ${entry.displayName}, ${entry.totalScore.toLocaleString('vi-VN')} điểm. Nhấn để cổ vũ nhân vật.`}
           className="royal-focus-ring relative flex cursor-pointer items-end justify-center rounded-[2px] bg-transparent p-0 focus:outline-none"
         >
-          {/* Subtle floor halo under feet when hovered or crowned */}
+          {/* Grounded contact shadow anchoring character boots onto the top stone surface */}
           <span
             aria-hidden="true"
-            className="pointer-events-none absolute bottom-0 left-1/2 h-3 w-[76%] -translate-x-1/2 rounded-full transition-opacity duration-200"
+            className="pointer-events-none absolute bottom-0 left-1/2 h-3 w-[74%] -translate-x-1/2 rounded-full transition-opacity duration-200"
             style={{
-              background: `radial-gradient(ellipse at center, ${tier.accent}55 0%, transparent 72%)`,
-              opacity: hovered || isCoronation ? 0.95 : isCrowned ? 0.55 : 0.2,
+              background:
+                'radial-gradient(ellipse at center, rgba(6, 10, 20, 0.85) 0%, rgba(6, 10, 20, 0.45) 56%, transparent 78%)',
+              opacity: hovered ? 1 : 0.9,
             }}
           />
           <CharacterSprite
@@ -200,103 +238,171 @@ export function PodiumPlayer({
             animated={!reducedMotion}
             emoteNonce={emoteNonce}
             emoteKind={emoteKind}
+            shadowColor="rgba(6, 10, 20, 0.65)"
           />
         </button>
       </div>
 
-      {/* Stepped Stone Ceremonial Pedestal with Integrated Rank Plinth */}
-      <div className="w-full max-w-[14.5rem]">
-        {/* Top stone lip */}
+      {/* Dimensional Medieval Stone Pedestal */}
+      <div className="relative z-10 w-full">
+        {/* Top Stone Surface (trapezoidal 2.5D top plane with beveled leading edge) */}
         <div
-          className="mx-auto h-2 w-[96%] rounded-t-[2px]"
+          className="relative mx-auto h-4 w-[94%] sm:h-[1.25rem]"
           style={{
-            backgroundColor: tier.plinthTop,
-            borderTop: `2px solid ${isCrowned || place !== 1 ? tier.accent : '#4B5770'}`,
-            borderLeft: `1px solid ${tier.accentDeep}66`,
-            borderRight: `1px solid ${tier.accentDeep}66`,
-          }}
-        />
-        {/* Front stone riser with carved rank numeral */}
-        <div
-          className={`relative flex w-full items-center justify-center border-x border-b ${plinthHeightClass}`}
-          style={{
-            background: `linear-gradient(180deg, ${tier.plinthFront} 0%, ${tier.plinthShadow} 100%)`,
-            borderColor: `${tier.accentDeep}88`,
-            boxShadow: `inset 0 2px 0 rgba(241, 236, 226, 0.06), 0 6px 14px rgba(7, 11, 22, 0.45)`,
+            clipPath: 'polygon(6% 0%, 94% 0%, 100% 100%, 0% 100%)',
+            background: `linear-gradient(180deg, ${tier.plinthTopEdge} 0%, ${tier.plinthTop} 75%, ${tier.plinthFront} 100%)`,
           }}
         >
-          {/* Subtle engraved side lines */}
+          {/* Subtle top stone highlight band */}
           <span
             aria-hidden="true"
-            className="absolute inset-y-2 left-2 w-[2px] opacity-30"
-            style={{ backgroundColor: tier.accent }}
+            className="absolute inset-x-[7%] top-0 h-[2px] opacity-85"
+            style={{ backgroundColor: activeBright }}
           />
+          {/* Subtle material reflection under boots on hover */}
           <span
             aria-hidden="true"
-            className="absolute inset-y-2 right-2 w-[2px] opacity-30"
-            style={{ backgroundColor: tier.accent }}
-          />
-          <span
-            className={`font-pixel leading-none tracking-wider tabular-nums ${
-              isFirst ? 'text-3xl sm:text-4xl' : 'text-2xl sm:text-3xl'
-            }`}
+            className="pointer-events-none absolute inset-x-[22%] bottom-0.5 h-2 rounded-full transition-opacity duration-200"
             style={{
-              color: isCrowned || place !== 1 ? tier.accentBright : '#A0ACC2',
-              textShadow: '0 2px 0 #0D1322',
+              background: `radial-gradient(ellipse at center, ${activeAccent}45 0%, transparent 75%)`,
+              opacity: hovered || isCrowned ? 0.85 : 0.25,
+            }}
+          />
+        </div>
+
+        {/* Carved Stone Trim Lip separating top surface and frontal face */}
+        <div
+          className="relative h-1.5 w-full"
+          style={{
+            backgroundColor: activeAccent,
+            boxShadow: `inset 0 1px 0 ${activeBright}, inset 0 -1px 0 ${tier.accentDeep}, 0 2px 0 #0B101D`,
+          }}
+        />
+
+        {/* Frontal Carved Stone Face with Oversized Integrated Rank Numeral */}
+        <div
+          className={`relative flex w-full items-center justify-center overflow-hidden border-x-2 border-b-2 ${frontalHeightClass}`}
+          style={{
+            background: `linear-gradient(180deg, ${tier.plinthFront} 0%, ${tier.plinthFrontMid} 58%, ${tier.plinthShadow} 100%)`,
+            borderColor: '#0D1322',
+            boxShadow: `inset 2px 2px 0 rgba(241, 236, 226, 0.08), inset -2px -2px 0 rgba(7, 11, 22, 0.65)`,
+          }}
+        >
+          {/* Pixel-art carved masonry stone seams */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-x-0 top-1/2 h-[2px] bg-[#0D1322]/45"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-0 bottom-1/2 left-[22%] w-[2px] bg-[#0D1322]/35"
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 bottom-0 right-[24%] w-[2px] bg-[#0D1322]/35"
+          />
+
+          {/* Metallic vertical edge pilasters & pixel corner accents */}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-2 left-2 w-[3px] opacity-45"
+            style={{ backgroundColor: activeAccent }}
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-2 right-2 w-[3px] opacity-45"
+            style={{ backgroundColor: activeAccent }}
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1.5 left-1.5 size-1.5"
+            style={{ backgroundColor: activeBright, opacity: 0.7 }}
+          />
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1.5 right-1.5 size-1.5"
+            style={{ backgroundColor: activeBright, opacity: 0.7 }}
+          />
+
+          {/* Oversized Carved Rank Numeral (42-56px) */}
+          <span
+            className={`relative z-10 font-pixel leading-none tracking-wider tabular-nums select-none ${rankNumberSizeClass}`}
+            style={{
+              color: activeBright,
+              textShadow: `0 3px 0 #0B101D, 0 0 12px ${activeAccent}30`,
             }}
           >
             #{entry.position}
           </span>
         </div>
 
-        {/* Compact Player Readout anchored tightly below the pedestal */}
+        {/* Stepped Stone Base Plinth */}
         <div
-          className={`mt-2 flex flex-col items-center text-center ${
-            rankDelta > 0 ? 'animate-hall-rank-rise rounded-[2px] px-1 py-0.5' : ''
-          }`}
-        >
-          <div className="flex max-w-full items-center justify-center gap-1.5">
-            <h3
-              title={entry.displayName}
-              className={`line-clamp-2 min-w-0 font-sans leading-snug font-bold break-words text-[#F1ECE2] ${
-                isFirst ? 'text-sm sm:text-[15px]' : 'text-[13px] sm:text-sm'
-              }`}
-            >
-              {entry.displayName}
-            </h3>
-            {isMe && (
-              <span className="shrink-0 rounded-[2px] border border-[#C5A36A]/55 bg-[#C5A36A]/18 px-1.5 py-0.5 font-heading text-[10px] leading-none font-bold text-[#E4C992]">
-                Em
-              </span>
-            )}
-          </div>
+          className="mx-auto h-2 w-[103%] -translate-x-[1.5%] border-x-2 border-b-2 border-[#0B101D]"
+          style={{
+            background: `linear-gradient(180deg, ${tier.plinthTop} 0%, ${tier.plinthShadow} 100%)`,
+            boxShadow: `inset 0 1px 0 ${tier.stoneSeam}`,
+          }}
+        />
 
-          <PlayerTitle
-            rank={entry.rank}
-            size="sm"
-            className="mt-0.5 max-w-full justify-center"
-          />
+        {/* Grounded Podium Contact Shadow on Hall Floor */}
+        <div
+          aria-hidden="true"
+          className="mx-auto -mt-0.5 h-2.5 w-[106%] -translate-x-[3%] rounded-full"
+          style={{
+            background:
+              'radial-gradient(ellipse at center, rgba(6, 10, 20, 0.78) 0%, rgba(6, 10, 20, 0.35) 58%, transparent 80%)',
+          }}
+        />
+      </div>
 
-          <div className="mt-1 flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-0.5">
-            <ScoreDisplay
-              score={entry.totalScore}
-              tone={isCrowned || place !== 1 ? scoreTone : 'default'}
-              size={isFirst ? 'lg' : 'md'}
-              showCoin={isFirst && entry.totalScore > 0}
-            />
-            <span className="text-xs font-semibold text-[#A0ACC2] tabular-nums">
-              {entry.stagesCleared} ải
-            </span>
-          </div>
-
-          {isTied && (
-            <span className="mt-0.5 text-[11px] font-medium text-[#A0ACC2]">
-              Đồng điểm
+      {/* Compact RPG Nameplate beneath Pedestal — cleanly separated from background */}
+      <div
+        className={`relative z-10 mt-1.5 flex w-full flex-col items-center rounded-[2px] border-x border-b border-[#303B52]/80 bg-[#12192B]/94 px-2.5 py-2 text-center shadow-[0_6px_16px_rgba(6,10,20,0.45)] sm:px-3 sm:py-2.5 ${
+          rankDelta > 0 ? 'animate-hall-rank-rise' : ''
+        }`}
+        style={{
+          borderTop: `2px solid ${activeAccent}`,
+        }}
+      >
+        <div className="flex max-w-full items-center justify-center gap-1.5">
+          <h3
+            title={entry.displayName}
+            className={`line-clamp-2 min-w-0 font-sans leading-tight font-bold break-words text-[#F1ECE2] ${nameSizeClass}`}
+          >
+            {entry.displayName}
+          </h3>
+          {isMe && (
+            <span className="shrink-0 rounded-[2px] border border-[#C5A36A]/60 bg-[#C5A36A]/20 px-1.5 py-0.5 font-heading text-[10px] leading-none font-bold text-[#E4C992]">
+              Em
             </span>
           )}
         </div>
+
+        <PlayerTitle
+          rank={entry.rank}
+          size="sm"
+          className="mt-1 max-w-full justify-center"
+        />
+
+        <div className="mt-1.5 flex flex-wrap items-baseline justify-center gap-x-2.5 gap-y-0.5">
+          <ScoreDisplay
+            score={entry.totalScore}
+            tone={isCrowned || !isFirst ? scoreTone : 'default'}
+            size={isFirst ? 'xl' : 'lg'}
+            showCoin={isFirst && entry.totalScore > 0}
+          />
+          <span className="text-xs font-semibold text-[#A0ACC2] tabular-nums">
+            {entry.stagesCleared} ải
+          </span>
+        </div>
+
+        {isTied && (
+          <span className="mt-0.5 text-[11px] font-medium text-[#A0ACC2]">
+            Đồng điểm
+          </span>
+        )}
       </div>
     </div>
   );
 }
-

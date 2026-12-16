@@ -4,7 +4,7 @@ import { formatScoreVi, ROYAL_HALL_COLORS } from '@/components/leaderboard/royal
 export interface ScoreDisplayProps {
   score: number;
   tone?: 'gold' | 'silver' | 'bronze' | 'default';
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'sm' | 'md' | 'lg' | 'xl';
   showCoin?: boolean;
   className?: string;
 }
@@ -20,6 +20,7 @@ const SIZE_CLASSES: Record<NonNullable<ScoreDisplayProps['size']>, string> = {
   sm: 'text-xl',
   md: 'text-2xl',
   lg: 'text-[28px] sm:text-[30px]',
+  xl: 'text-[30px] sm:text-[32px]',
 };
 
 export function ScoreDisplay({
@@ -34,7 +35,9 @@ export function ScoreDisplay({
       className={`inline-flex items-baseline gap-1.5 font-pixel leading-none tracking-wide tabular-nums ${SIZE_CLASSES[size]} ${className}`}
       style={{ color: TONE_COLORS[tone] }}
     >
-      {showCoin && <PixelCoinPip size={size === 'lg' ? 15 : 13} className="self-center" />}
+      {showCoin && (
+        <PixelCoinPip size={size === 'xl' || size === 'lg' ? 16 : 13} className="self-center" />
+      )}
       <span>{formatScoreVi(score)}</span>
       <span className="sr-only"> điểm</span>
     </span>

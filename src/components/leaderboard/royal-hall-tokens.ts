@@ -92,8 +92,11 @@ export interface PodiumTierToken {
   accentBright: string;
   accentDeep: string;
   plinthTop: string;
+  plinthTopEdge: string;
   plinthFront: string;
+  plinthFrontMid: string;
   plinthShadow: string;
+  stoneSeam: string;
   spriteSizeDesktop: number;
   spriteSizeMobile: number;
   phaseOffset: number;
@@ -105,11 +108,14 @@ export const PODIUM_TIERS: Record<1 | 2 | 3, PodiumTierToken> = {
     accent: ROYAL_HALL_COLORS.antiqueGold,
     accentBright: ROYAL_HALL_COLORS.antiqueGoldBright,
     accentDeep: ROYAL_HALL_COLORS.antiqueGoldDeep,
-    plinthTop: '#38445E',
-    plinthFront: '#252F45',
-    plinthShadow: '#161E31',
-    spriteSizeDesktop: 112,
-    spriteSizeMobile: 88,
+    plinthTop: '#4A433D',
+    plinthTopEdge: '#665A4A',
+    plinthFront: '#312E3E',
+    plinthFrontMid: '#262638',
+    plinthShadow: '#181A2A',
+    stoneSeam: 'rgba(197, 163, 106, 0.22)',
+    spriteSizeDesktop: 120,
+    spriteSizeMobile: 94,
     phaseOffset: 0,
   },
   2: {
@@ -117,11 +123,14 @@ export const PODIUM_TIERS: Record<1 | 2 | 3, PodiumTierToken> = {
     accent: ROYAL_HALL_COLORS.silver,
     accentBright: ROYAL_HALL_COLORS.silverBright,
     accentDeep: ROYAL_HALL_COLORS.silverDeep,
-    plinthTop: '#313C54',
-    plinthFront: '#222B40',
-    plinthShadow: '#151C2E',
-    spriteSizeDesktop: 92,
-    spriteSizeMobile: 72,
+    plinthTop: '#3B4A66',
+    plinthTopEdge: '#526587',
+    plinthFront: '#28354F',
+    plinthFrontMid: '#202B42',
+    plinthShadow: '#151D30',
+    stoneSeam: 'rgba(171, 184, 204, 0.2)',
+    spriteSizeDesktop: 96,
+    spriteSizeMobile: 76,
     phaseOffset: 0.37,
   },
   3: {
@@ -129,11 +138,14 @@ export const PODIUM_TIERS: Record<1 | 2 | 3, PodiumTierToken> = {
     accent: ROYAL_HALL_COLORS.bronze,
     accentBright: ROYAL_HALL_COLORS.bronzeBright,
     accentDeep: ROYAL_HALL_COLORS.bronzeDeep,
-    plinthTop: '#2E374D',
-    plinthFront: '#20283B',
-    plinthShadow: '#141B2D',
-    spriteSizeDesktop: 84,
-    spriteSizeMobile: 68,
+    plinthTop: '#453939',
+    plinthTopEdge: '#5E4B45',
+    plinthFront: '#2F2836',
+    plinthFrontMid: '#242030',
+    plinthShadow: '#161726',
+    stoneSeam: 'rgba(166, 119, 82, 0.22)',
+    spriteSizeDesktop: 88,
+    spriteSizeMobile: 72,
     phaseOffset: 0.71,
   },
 };
