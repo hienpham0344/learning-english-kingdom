@@ -159,10 +159,20 @@ export function TeacherDashboard() {
     }
   };
 
-  const totalQuestions = useMemo(
-    () => stages.reduce((sum, st) => sum + (st.questions?.length ?? st.questionCount ?? 0), 0),
-    [stages],
-  );
+  const questionStats = useMemo(() => {
+    let total = 0;
+    let multipleChoice = 0;
+    let typing = 0;
+    for (const st of stages) {
+      const list = st.questions;
+      total += list ? list.length : (st.questionCount ?? 0);
+      for (const q of list ?? []) {
+        if (q.questionType === 'multiple_choice') multipleChoice += 1;
+        else if (q.questionType === 'typing') typing += 1;
+      }
+    }
+    return { total, multipleChoice, typing };
+  }, [stages]);
 
   const activeSessionName =
     leaderboard?.sessionName || settings?.sessionName || DEFAULT_SESSION_NAME;
@@ -208,7 +218,7 @@ export function TeacherDashboard() {
       variant="admin"
       maxWidth="admin"
       header={<TeacherHeader sessionName={activeSessionName} onLogout={handleLogout} />}
-      className="text-sm leading-[1.45] [&_.font-heading]:leading-[1.4] [&_h2]:leading-[1.4] [&_.rpg-parchment]:bg-[#f9efd8] [&_[role=alert]]:leading-[1.4]"
+      className="text-[15px] leading-[1.45] [&_.font-heading]:leading-[1.4] [&_h2]:leading-[1.4] [&_.rpg-parchment]:bg-[#f9efd8] [&_[role=alert]]:leading-[1.4]"
       toast={
         toast && (
           <PixelFrame
@@ -266,8 +276,14 @@ export function TeacherDashboard() {
                 </dd>
               </div>
               <div className="flex justify-between">
-                <dt>Câu hỏi</dt>
-                <dd className="font-bold">{totalQuestions}</dd>
+                <dt>Tổng câu hỏi</dt>
+                <dd className="font-bold">{questionStats.total}</dd>
+              </div>
+              <div className="flex justify-between text-xs text-[#5c351f]">
+                <dt>Trắc nghiệm · Gõ chữ</dt>
+                <dd className="font-bold">
+                  {questionStats.multipleChoice} · {questionStats.typing}
+                </dd>
               </div>
             </dl>
             <PixelButton

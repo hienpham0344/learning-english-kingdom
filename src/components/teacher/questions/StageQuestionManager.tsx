@@ -7,9 +7,12 @@ import {
   Check,
   Eye,
   EyeOff,
+  Keyboard,
+  LayoutGrid,
   Pencil,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -26,12 +29,13 @@ import {
 } from '@/components/pixel/PixelFrame';
 import { MONSTER_SPRITE_LIST } from '@/lib/constants';
 import { normalizeEnglishAnswer } from '@/lib/ranking';
-import type { MonsterSpriteId, QuestionItem, StageSummary } from '@/types/kingdom';
+import type { MonsterSpriteId, QuestionItem, QuestionType, StageSummary } from '@/types/kingdom';
 import {
   QUESTION_TYPES,
   SEEDED_CORE_STAGE_IDS,
   deleteQuestion,
   getFallbackMonsterSpriteUrl,
+  getMcChoiceStyle,
   getQuestionTypeBadgeVariant,
   getQuestionTypeLabelVi,
   getWorldMonsterSpriteUrl,
@@ -46,7 +50,7 @@ interface ManagerProps extends QuestionBankActions {
   selectedStage?: TeacherStageWithQuestions;
   isLoadingStages: boolean;
   onSelectStage: (id: string) => void;
-  onAddQuestion: () => void;
+  onAddQuestion: (initialType?: QuestionType) => void;
   onEditQuestion: (question: QuestionItem) => void;
   onImport: () => void;
   onRequestAiGenerate?: () => void;
@@ -114,35 +118,98 @@ export function QuestionDetails({
   index: number;
   actions?: ReactNode;
 }) {
-  const answer = normalizeEnglishAnswer(question.correctAnswer);
+  const normalizedAnswer = normalizeEnglishAnswer(question.correctAnswer);
+  const aliases =
+    question.questionType === 'typing' && Array.isArray(question.acceptedAnswers)
+      ? question.acceptedAnswers.filter(Boolean)
+      : [];
+
   return (
-    <article className="space-y-2 py-4 wrap-anywhere">
+    <article className="space-y-3 py-4 wrap-anywhere">
       <div className="flex flex-wrap items-center gap-2">
-        <strong>#{index + 1}</strong>
-        <PixelBadge variant={getQuestionTypeBadgeVariant(question.questionType)}>
+        <span className="inline-flex min-w-8 items-center justify-center rounded-[2px] border-2 border-[#1b120c] bg-[#fff8e7] px-2 py-0.5 font-heading text-xs font-extrabold text-[#2a170e]">
+          #{index + 1}
+        </span>
+        <PixelBadge variant={getQuestionTypeBadgeVariant(question.questionType)} size="sm">
           {getQuestionTypeLabelVi(question.questionType)}
         </PixelBadge>
-        <span>{question.points} điểm</span>
+        <span className="rounded-[2px] border border-[#c8a97e] bg-[#fff8e7] px-2 py-0.5 font-heading text-xs font-bold text-[#6d4224]">
+          {question.points} điểm
+        </span>
         {actions && <div className="ml-auto flex gap-2">{actions}</div>}
       </div>
-      <p className="whitespace-pre-wrap text-base font-bold leading-[1.45]">{question.prompt}</p>
-      {question.questionType === 'multiple_choice' && (
-        <ul className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,13rem),1fr))] gap-1">
-          {question.options?.map((option, i) => {
-            const correct = normalizeEnglishAnswer(option) === answer;
+
+      <p className="whitespace-pre-wrap text-base font-bold leading-[1.45] text-[#1c130d]">
+        {question.prompt}
+      </p>
+
+      {/* Blooket-colored A/B/C/D Choice Chips */}
+      {question.questionType === 'multiple_choice' && question.options?.length ? (
+        <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+          {question.options.map((option, i) => {
+            const style = getMcChoiceStyle(i);
+            const isCorrect = normalizeEnglishAnswer(option) === normalizedAnswer;
             return (
-              <li key={i} className={correct ? 'font-bold text-emerald-900' : ''}>
-                {String.fromCharCode(65 + i)}. {option}{' '}
-                {correct && <Check className="inline" size={16} />}
+              <li
+                key={i}
+                className={`flex items-center gap-2 rounded-[2px] border-2 px-2.5 py-2 text-sm leading-[1.35] ${
+                  isCorrect ? `${style.chipCorrectClass} font-extrabold` : `${style.chipClass} font-semibold`
+                }`}
+              >
+                <span
+                  className={`flex size-6 shrink-0 items-center justify-center rounded-[2px] border border-[#1b120c] font-heading text-xs font-black ${style.letterBg}`}
+                >
+                  {style.letter}
+                </span>
+                <span className="min-w-0 flex-1 wrap-anywhere">{option}</span>
+                {isCorrect && (
+                  <span className="inline-flex shrink-0 items-center gap-0.5 rounded-[2px] border border-[#065f46] bg-[#065f46] px-1.5 py-0.5 font-heading text-[11px] font-extrabold text-[#ecfdf5]">
+                    <Check size={12} strokeWidth={3} aria-hidden="true" />
+                    Đúng
+                  </span>
+                )}
               </li>
             );
           })}
         </ul>
+      ) : null}
+
+      {/* Typing Exact Answer + Accepted Alias Pills */}
+      {question.questionType === 'typing' && (
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="inline-flex items-center gap-1.5 rounded-[2px] border-2 border-[#065f46] bg-[#d1fae5] px-3 py-1 text-sm font-extrabold text-[#022c22] shadow-[inset_1px_1px_0_#ffffff,0_2px_0_#065f46]">
+              <Keyboard size={15} aria-hidden="true" />
+              Đáp án gõ chính xác: <span className="font-mono text-base">{question.correctAnswer}</span>
+            </span>
+          </div>
+          {aliases.length > 0 && (
+            <div className="flex flex-wrap items-center gap-1.5 text-xs font-bold text-[#065f46]">
+              <span className="text-[#5c351f]">Chấp nhận thêm:</span>
+              {aliases.map((alias, idx) => (
+                <span
+                  key={`${alias}-${idx}`}
+                  className="rounded-[2px] border border-[#047857] bg-[#ecfdf5] px-2 py-0.5 font-mono text-xs font-bold text-[#022c22]"
+                >
+                  {alias}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
       )}
-      <p className="text-emerald-900">
-        Đáp án đúng · <strong>{question.correctAnswer}</strong>
-      </p>
-      {question.explanationVi && <p className="text-[#5c4028]">{question.explanationVi}</p>}
+
+      {/* Word Order / Fill Blank Answer Strip */}
+      {(question.questionType === 'word_order' || question.questionType === 'fill_blank') && (
+        <div className="inline-flex flex-wrap items-center gap-1.5 rounded-[2px] border-2 border-[#065f46] bg-[#ecfdf5] px-3 py-1 text-sm font-bold text-[#065f46]">
+          <span>Đáp án đúng:</span>
+          <strong className="text-[#022c22]">{question.correctAnswer}</strong>
+        </div>
+      )}
+
+      {question.explanationVi && (
+        <p className="text-sm leading-[1.45] text-[#5c4028]">{question.explanationVi}</p>
+      )}
     </article>
   );
 }
@@ -296,20 +363,21 @@ function StageDetail({
   onEditStage,
   onAddQuestion,
   onEditQuestion,
+  onImport,
   onDelete,
 }: {
   stage: TeacherStageWithQuestions;
   busy: boolean;
   onEditStage: () => void;
   onDelete: (question: QuestionItem) => void;
-} & Pick<ManagerProps, 'onAddQuestion' | 'onEditQuestion'>) {
+} & Pick<ManagerProps, 'onAddQuestion' | 'onEditQuestion' | 'onImport'>) {
   const [search, setSearch] = useState('');
   const [type, setType] = useState('all');
   const needle = search.trim().toLowerCase();
   const questions = stage.questions.filter(
     (q) =>
       (type === 'all' || q.questionType === type) &&
-      [q.prompt, q.correctAnswer, q.explanationVi].some((value) =>
+      [q.prompt, q.correctAnswer, q.explanationVi, ...(q.acceptedAnswers ?? [])].some((value) =>
         value?.toLowerCase().includes(needle),
       ),
   );
@@ -320,23 +388,40 @@ function StageDetail({
         title={stage.title}
         description={stage.description}
         className="wrap-anywhere"
+        actions={
+          <PixelButton
+            variant="gold"
+            size="lg"
+            disabled={busy}
+            onClick={() => onAddQuestion()}
+            className="w-full sm:w-auto"
+          >
+            <Plus size={19} strokeWidth={2.8} aria-hidden="true" />
+            Tạo câu hỏi
+          </PixelButton>
+        }
       />
-      <div className="flex flex-wrap items-center gap-2">
-        <PixelBadge variant={stage.isPublished ? 'emerald' : 'slate'}>
-          {stage.isPublished ? 'Đang mở' : 'Đang ẩn'}
-        </PixelBadge>
-        <span className="wrap-anywhere">
-          {stage.monsterName} · {stage.questions.length || stage.questionCount} câu
-        </span>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <PixelBadge variant={stage.isPublished ? 'emerald' : 'slate'}>
+            {stage.isPublished ? 'Đang mở' : 'Đang ẩn'}
+          </PixelBadge>
+          <span className="wrap-anywhere text-sm font-bold text-[#4a3321]">
+            {stage.monsterName} · {stage.questions.length || stage.questionCount} câu hỏi
+          </span>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <PixelButton variant="wood" size="sm" disabled={busy} onClick={onEditStage}>
+            <Pencil size={15} aria-hidden="true" /> Sửa ải
+          </PixelButton>
+          {!stage.isRoyalArena && (
+            <PixelButton variant="tile" size="sm" disabled={busy} onClick={onImport}>
+              <Upload size={15} aria-hidden="true" /> Nhập từ Word / Excel
+            </PixelButton>
+          )}
+        </div>
       </div>
-      <div className="flex flex-wrap gap-2">
-        <PixelButton variant="wood" disabled={busy} onClick={onEditStage}>
-          <Pencil size={16} /> Sửa ải
-        </PixelButton>
-        <PixelButton variant="gold" disabled={busy} onClick={onAddQuestion}>
-          <Plus size={17} /> Thêm Câu Hỏi
-        </PixelButton>
-      </div>
+
       {stage.questions.length > 4 && (
         <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,15rem),1fr))] gap-3">
           <PixelField htmlFor="question-search" label="Tìm trong ải">
@@ -345,7 +430,7 @@ function StageDetail({
               type="search"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Đề bài, đáp án, lời giải…"
+              placeholder="Đề bài, đáp án, đáp án phụ, lời giải…"
             />
           </PixelField>
           <PixelField htmlFor="question-filter" label="Dạng câu hỏi">
@@ -354,7 +439,7 @@ function StageDetail({
               value={type}
               onChange={(e) => setType(e.target.value)}
             >
-              <option value="all">Tất cả</option>
+              <option value="all">Tất cả dạng</option>
               {QUESTION_TYPES.map((value) => (
                 <option key={value} value={value}>
                   {getQuestionTypeLabelVi(value)}
@@ -364,44 +449,110 @@ function StageDetail({
           </PixelField>
         </div>
       )}
-      <div className="max-h-[60dvh] overflow-y-auto divide-y-2 divide-[#c8a97e]/50 border-t-2 border-[#c8a97e] pr-2">
-        {questions.length === 0 && (
-          <p className="py-4">
-            {stage.questions.length
-              ? 'Không có câu hỏi nào khớp bộ lọc.'
-              : stage.isRoyalArena
-                ? `Ải Chung Kết tự rút câu hỏi từ ${stage.questionCount} câu của các ải đang mở.`
-                : 'Ải này chưa có câu hỏi nào.'}
-          </p>
-        )}
-        {questions.map((question, index) => (
-          <QuestionDetails
-            key={question.id}
-            question={question}
-            index={index}
-            actions={
-              <>
-                <PixelButton
-                  size="sm"
-                  variant="tile"
-                  disabled={busy}
-                  onClick={() => onEditQuestion(question)}
-                >
-                  Sửa
-                </PixelButton>
-                <PixelButton
-                  size="sm"
-                  variant="crimson"
-                  disabled={busy}
-                  onClick={() => onDelete(question)}
-                >
-                  Xóa
-                </PixelButton>
-              </>
-            }
-          />
-        ))}
-      </div>
+
+      {/* Blooket-style Inviting Empty State when stage has 0 questions */}
+      {stage.questions.length === 0 ? (
+        stage.isRoyalArena ? (
+          <div className="rounded-[2px] border-2 border-[#c8a064] bg-[#fff8e7] p-5 text-base leading-[1.45] text-[#3f2614]">
+            Ải Chung Kết tự rút câu hỏi từ <strong>{stage.questionCount} câu</strong> của các ải
+            đang mở. Giáo viên cũng có thể bấm <strong>+ Tạo câu hỏi</strong> để thêm câu hỏi riêng
+            nếu muốn.
+          </div>
+        ) : (
+          <div className="space-y-4 rounded-[2px] border-[3px] border-[#1b120c] bg-[#fff8e7] p-5 shadow-[inset_2px_2px_0_#ffffff,inset_-2px_-2px_0_#d4b483,0_3px_0_#1b120c]">
+            <div className="space-y-1">
+              <div className="flex flex-wrap items-center gap-2">
+                <PixelBadge variant="gold" size="sm" icon={<Sparkles size={13} />}>
+                  Bắt đầu soạn bộ câu hỏi
+                </PixelBadge>
+              </div>
+              <h3 className="font-heading text-lg font-extrabold leading-[1.35] text-[#1c130d]">
+                Ải này chưa có câu hỏi — chọn nhanh một dạng giống Blooket!
+              </h3>
+              <p className="text-base leading-[1.45] text-[#4a3321]">
+                Chọn dạng câu hỏi trước để mở trình soạn trực quan với bản xem trước màn hình học
+                sinh.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onAddQuestion('multiple_choice')}
+                className="flex cursor-pointer flex-col gap-2 rounded-[2px] border-2 border-[#1b120c] bg-[#1e40af] p-4 text-left text-[#eff6ff] shadow-[inset_2px_2px_0_#60a5fa,inset_-2px_-2px_0_#172554,0_3px_0_#1b120c] transition-transform duration-75 hover:bg-[#1d4ed8] active:translate-y-[2px] disabled:opacity-55"
+              >
+                <span className="inline-flex items-center gap-2 font-heading text-base font-extrabold">
+                  <LayoutGrid size={19} aria-hidden="true" />
+                  Tạo câu hỏi A/B/C/D
+                </span>
+                <span className="text-sm leading-[1.4] text-[#dbeafe]">
+                  4 ô đáp án màu sắc — bấm dấu ✓ chọn đáp án đúng ngay.
+                </span>
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => onAddQuestion('typing')}
+                className="flex cursor-pointer flex-col gap-2 rounded-[2px] border-2 border-[#1b120c] bg-[#065f46] p-4 text-left text-[#ecfdf5] shadow-[inset_2px_2px_0_#34d399,inset_-2px_-2px_0_#022c22,0_3px_0_#1b120c] transition-transform duration-75 hover:bg-[#047857] active:translate-y-[2px] disabled:opacity-55"
+              >
+                <span className="inline-flex items-center gap-2 font-heading text-base font-extrabold">
+                  <Keyboard size={19} aria-hidden="true" />
+                  Tạo câu hỏi Gõ chữ &ldquo;apple&rdquo;
+                </span>
+                <span className="text-sm leading-[1.4] text-[#d1fae5]">
+                  Học sinh phải tự gõ đúng từ/cụm từ và kiểm tra khớp trực tiếp.
+                </span>
+              </button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t-2 border-[#c8a97e] pt-3">
+              <PixelButton variant="tile" size="sm" disabled={busy} onClick={() => onAddQuestion()}>
+                <Plus size={15} aria-hidden="true" /> Xem tất cả 4 dạng câu hỏi
+              </PixelButton>
+              <PixelButton variant="wood" size="sm" disabled={busy} onClick={onImport}>
+                <Upload size={15} aria-hidden="true" /> Nhập từ Word / Excel
+              </PixelButton>
+            </div>
+          </div>
+        )
+      ) : (
+        <div className="max-h-[60dvh] divide-y-2 divide-[#c8a97e]/50 overflow-y-auto border-t-2 border-[#c8a97e] pr-2">
+          {questions.length === 0 && (
+            <p className="py-4 text-base font-medium text-[#5c351f]">
+              Không có câu hỏi nào khớp bộ lọc hiện tại.
+            </p>
+          )}
+          {questions.map((question, index) => (
+            <QuestionDetails
+              key={question.id}
+              question={question}
+              index={index}
+              actions={
+                <>
+                  <PixelButton
+                    size="sm"
+                    variant="tile"
+                    disabled={busy}
+                    onClick={() => onEditQuestion(question)}
+                  >
+                    Sửa
+                  </PixelButton>
+                  <PixelButton
+                    size="sm"
+                    variant="crimson"
+                    disabled={busy}
+                    onClick={() => onDelete(question)}
+                  >
+                    Xóa
+                  </PixelButton>
+                </>
+              }
+            />
+          ))}
+        </div>
+      )}
     </>
   );
 }
@@ -491,10 +642,10 @@ export function StageQuestionManager({
   }
 
   return (
-    <div className="grid grid-cols-1 @[820px]/workspace:grid-cols-12 gap-5 items-start">
+    <div className="grid grid-cols-1 items-start gap-5 @[820px]/workspace:grid-cols-12">
       <PixelFrame
         variant="parchment"
-        className="@[820px]/workspace:col-span-4 min-w-0 space-y-3 p-4 text-[#241307]"
+        className="min-w-0 space-y-3 p-4 text-[#241307] @[820px]/workspace:col-span-4"
       >
         <div className="flex items-center justify-between gap-2">
           <h2 className="text-lg font-bold">Danh sách ải</h2>
@@ -508,12 +659,12 @@ export function StageQuestionManager({
             <RefreshCw size={17} />
           </PixelButton>
         </div>
-        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-2">
+        <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,11rem),1fr))] gap-2">
           <PixelButton variant="gold" disabled={busy} onClick={() => setEditor({})}>
             <Plus size={17} /> Tạo Ải Mới
           </PixelButton>
-          <PixelButton variant="royal" disabled={busy} onClick={onImport}>
-            <Upload size={16} /> Nhập Hàng Loạt
+          <PixelButton variant="tile" disabled={busy} onClick={onImport}>
+            <Upload size={16} /> Nhập Word / Excel
           </PixelButton>
         </div>
         {!stages.length && (
@@ -617,11 +768,11 @@ export function StageQuestionManager({
         </ol>
         {onRequestAiGenerate && (
           <PixelButton className="w-full" variant="wood" onClick={onRequestAiGenerate}>
-            Soạn ải mới
+            Soạn ải nhanh bằng AI
           </PixelButton>
         )}
       </PixelFrame>
-      <div ref={detailRef} className="@[820px]/workspace:col-span-8 min-w-0 scroll-mt-20">
+      <div ref={detailRef} className="min-w-0 scroll-mt-20 @[820px]/workspace:col-span-8">
         <PixelFrame variant="parchment" className="space-y-4 p-4 text-[#241307] sm:p-5">
           {selectedStage ? (
             <StageDetail
@@ -631,6 +782,7 @@ export function StageQuestionManager({
               onEditStage={() => setEditor({ stage: selectedStage })}
               onAddQuestion={onAddQuestion}
               onEditQuestion={onEditQuestion}
+              onImport={onImport}
               onDelete={(question) => setRemoval({ question })}
             />
           ) : (

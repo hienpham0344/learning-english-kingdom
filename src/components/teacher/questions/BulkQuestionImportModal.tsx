@@ -55,8 +55,25 @@ const SAMPLES = [
   { name: 'Word', text: SAMPLE_WORD_MCQ },
   { name: 'CSV', text: 'prompt,answer,options\nShe ___ to school.,goes,go|goes|went|going' },
   {
-    name: 'JSON',
-    text: '[{"prompt":"Sắp xếp câu","correctAnswer":"I love my school.","questionType":"word_order"}]',
+    name: 'JSON (Gõ chữ + Sắp xếp)',
+    text: JSON.stringify(
+      [
+        {
+          questionType: 'typing',
+          prompt: 'Quả táo trong tiếng Anh là gì?',
+          correctAnswer: 'apple',
+          acceptedAnswers: ['an apple'],
+          explanationVi: '“apple” nghĩa là quả táo.',
+        },
+        {
+          questionType: 'word_order',
+          prompt: 'Sắp xếp câu',
+          correctAnswer: 'I love my school.',
+        },
+      ],
+      null,
+      2,
+    ),
   },
 ];
 
@@ -234,7 +251,7 @@ export function BulkQuestionImportModal({
       open
       size="xl"
       variant="parchment"
-      title="Nhập Hàng Loạt"
+      title="Nhập từ Word / Excel"
       onClose={isImporting ? undefined : onClose}
       className="text-sm leading-[1.45] text-[#241307] [&_.font-heading]:leading-[1.4]"
       footer={
@@ -387,12 +404,52 @@ export function BulkQuestionImportModal({
                 </p>
               ))}
               {questions.map((item, index) => (
-                <article key={index} className="space-y-1 py-3">
-                  <PixelBadge variant={getQuestionTypeBadgeVariant(item.questionType)}>
+                <article key={index} className="space-y-1.5 py-3">
+                  <PixelBadge variant={getQuestionTypeBadgeVariant(item.questionType)} size="sm">
                     #{index + 1} · {getQuestionTypeLabelVi(item.questionType)}
                   </PixelBadge>
-                  <p>{item.prompt}</p>
-                  <strong className="text-emerald-900">Đáp án · {item.correctAnswer}</strong>
+                  <p className="font-bold text-[#1c130d]">{item.prompt}</p>
+                  {item.questionType === 'multiple_choice' && item.options?.length ? (
+                    <div className="flex flex-wrap gap-1.5 text-xs">
+                      {item.options.map((option, optIdx) => {
+                        const isCorrect =
+                          normalizeEnglishAnswer(option) ===
+                          normalizeEnglishAnswer(item.correctAnswer);
+                        return (
+                          <span
+                            key={optIdx}
+                            className={`rounded-[2px] border px-2 py-0.5 font-bold ${
+                              isCorrect
+                                ? 'border-[#065f46] bg-[#d1fae5] text-[#022c22]'
+                                : 'border-[#c8a97e] bg-[#fff8e7] text-[#4a3321]'
+                            }`}
+                          >
+                            {String.fromCharCode(65 + optIdx)}. {option}
+                            {isCorrect ? ' ✓' : ''}
+                          </span>
+                        );
+                      })}
+                    </div>
+                  ) : null}
+                  <p className="font-bold text-emerald-900">
+                    {item.questionType === 'typing' ? 'Gõ chính xác · ' : 'Đáp án · '}
+                    <span className={item.questionType === 'typing' ? 'font-mono' : ''}>
+                      {item.correctAnswer}
+                    </span>
+                  </p>
+                  {item.questionType === 'typing' && item.acceptedAnswers?.length ? (
+                    <div className="flex flex-wrap items-center gap-1 text-xs">
+                      <span className="font-bold text-[#5c351f]">Chấp nhận thêm:</span>
+                      {item.acceptedAnswers.map((alias, aliasIdx) => (
+                        <span
+                          key={`${alias}-${aliasIdx}`}
+                          className="rounded-[2px] border border-[#047857] bg-[#ecfdf5] px-1.5 py-0.5 font-mono font-bold text-[#022c22]"
+                        >
+                          {alias}
+                        </span>
+                      ))}
+                    </div>
+                  ) : null}
                 </article>
               ))}
             </div>

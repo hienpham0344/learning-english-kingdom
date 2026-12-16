@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import type { QuestionItem } from '@/types/kingdom';
+import type { QuestionItem, QuestionType } from '@/types/kingdom';
 import type { QuestionBankActions, TeacherStageWithQuestions } from './types';
 import { StageQuestionManager } from './questions/StageQuestionManager';
 import { QuestionEditorDrawer } from './questions/QuestionEditorDrawer';
@@ -17,6 +17,10 @@ interface QuestionBankImportTabProps extends QuestionBankActions {
   onOpenStageLibrary?: () => void;
 }
 
+interface CreateQuestionRequest {
+  initialType: QuestionType | null;
+}
+
 export function QuestionBankImportTab({
   mode = 'library',
   stages,
@@ -29,7 +33,7 @@ export function QuestionBankImportTab({
 }: QuestionBankImportTabProps) {
   const [selectedStageId, setSelectedStageId] = useState(preselectedStageId);
   const [editingQuestion, setEditingQuestion] = useState<QuestionItem | null>(null);
-  const [creatingQuestion, setCreatingQuestion] = useState(false);
+  const [createRequest, setCreateRequest] = useState<CreateQuestionRequest | null>(null);
   const [bulkImportOpen, setBulkImportOpen] = useState(mode === 'import');
   const selectedStage = stages.find((stage) => stage.id === selectedStageId) ?? stages[0];
 
@@ -38,9 +42,19 @@ export function QuestionBankImportTab({
     setBulkImportOpen(mode === 'import');
   }, [mode, preselectedStageId]);
 
+  function openCreateQuestion(initialType?: QuestionType) {
+    setEditingQuestion(null);
+    setCreateRequest({ initialType: initialType ?? null });
+  }
+
+  function openEditQuestion(question: QuestionItem) {
+    setCreateRequest(null);
+    setEditingQuestion(question);
+  }
+
   function closeQuestion() {
     setEditingQuestion(null);
-    setCreatingQuestion(false);
+    setCreateRequest(null);
   }
 
   function closeImport() {
@@ -56,19 +70,25 @@ export function QuestionBankImportTab({
         isLoadingStages={isLoadingStages}
         selectedStage={selectedStage}
         onSelectStage={setSelectedStageId}
-        onAddQuestion={() => setCreatingQuestion(true)}
-        onEditQuestion={setEditingQuestion}
+        onAddQuestion={openCreateQuestion}
+        onEditQuestion={openEditQuestion}
         onImport={() => {
           onRequestImportForStage?.(selectedStage?.id);
           setBulkImportOpen(true);
         }}
         onRequestAiGenerate={onRequestAiGenerate}
       />
-      {selectedStage && (creatingQuestion || editingQuestion) && (
+      {selectedStage && (createRequest || editingQuestion) && (
         <QuestionEditorDrawer
+          key={
+            editingQuestion
+              ? `edit-${editingQuestion.id}`
+              : `new-${selectedStage.id}-${createRequest?.initialType ?? 'chooser'}`
+          }
           {...actions}
           stage={selectedStage}
           question={editingQuestion}
+          initialType={createRequest?.initialType ?? null}
           onClose={closeQuestion}
         />
       )}
