@@ -195,7 +195,12 @@ export function StageSelectMap({
   const [top3Open, setTop3Open] = useState(false);
 
   const orderedStages = useMemo(
-    () => [...stages].sort((a, b) => a.sortOrder - b.sortOrder),
+    () =>
+      [...stages].sort(
+        (a, b) =>
+          (Number(Boolean(a.isRoyalArena)) - Number(Boolean(b.isRoyalArena))) ||
+          (a.sortOrder - b.sortOrder),
+      ),
     [stages],
   );
   const unlocked = orderedStages.filter((stage) => stage.isPublished !== false);

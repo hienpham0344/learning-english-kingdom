@@ -80,7 +80,7 @@ function buildLengthCue(question: QuestionItem): string | null {
     return `${wordCount} từ · ${charCount} ký tự`;
   }
   const allSameWords = candidates.every((entry) => entry.split(' ').length === wordCount);
-  return allSameWords ? `${wordCount} từ` : 'Gõ đáp án chính xác';
+  return allSameWords ? `${wordCount} từ` : null;
 }
 
 function redactLeakedAnswers(text: string, question: QuestionItem): string {
@@ -101,25 +101,29 @@ function redactLeakedAnswers(text: string, question: QuestionItem): string {
   return sanitized;
 }
 
-function buildSafeInlineTip(question: QuestionItem, aiReply: string | null): string {
+function buildSafeInlineTip(
+  question: QuestionItem,
+  aiReply: string | null,
+): string | null {
   if (aiReply && aiReply.trim()) {
     return redactLeakedAnswers(aiReply.trim(), question);
   }
   const rawExplanation = (question.explanationVi || '').trim();
-  if (rawExplanation) {
+  if (
+    rawExplanation &&
+    !/đáp án\s+(chính xác|đúng)\s+là/i.test(rawExplanation)
+  ) {
     const redacted = redactLeakedAnswers(rawExplanation, question);
     if (redacted === rawExplanation) {
       return rawExplanation;
     }
   }
-  return 'Kiểm tra lại chính tả từng chữ cái rồi thử gõ lại nhé!';
+  return null;
 }
 
 export function TypingAnswerPanel({
   open,
   question,
-  questionNumber,
-  totalQuestions,
   isBoss = false,
   heartsLeft,
   feedback,
@@ -129,7 +133,6 @@ export function TypingAnswerPanel({
   onAskAi,
 }: TypingAnswerPanelProps) {
   const [inputValue, setInputValue] = useState('');
-  const [emptyNotice, setEmptyNotice] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const composingRef = useRef<boolean>(false);
 
@@ -138,13 +141,11 @@ export function TypingAnswerPanel({
   // Clear input when switching to a different question
   useEffect(() => {
     setInputValue('');
-    setEmptyNotice(false);
   }, [questionId]);
 
   // Auto-focus when panel opens
   useEffect(() => {
     if (!open) return;
-    setEmptyNotice(false);
     const frameId = window.requestAnimationFrame(() => {
       inputRef.current?.focus({ preventScroll: true });
     });
@@ -178,11 +179,9 @@ export function TypingAnswerPanel({
     if (composingRef.current) return;
     const trimmed = inputValue.trim();
     if (!trimmed) {
-      setEmptyNotice(true);
       inputRef.current?.focus({ preventScroll: true });
       return;
     }
-    setEmptyNotice(false);
     onSubmit(trimmed);
   };
 
@@ -271,18 +270,12 @@ export function TypingAnswerPanel({
               size="sm"
               icon={<PixelKeyboardGlyph />}
             >
-              NHẬP ĐÁP ÁN · GÕ CHỮ
+              Điền chữ
             </PixelBadge>
 
             {isBoss && (
               <PixelBadge variant="crimson" size="sm">
                 TRÙM
-              </PixelBadge>
-            )}
-
-            {totalQuestions > 0 && (
-              <PixelBadge variant="wood" size="sm">
-                Câu {questionNumber}/{totalQuestions}
               </PixelBadge>
             )}
 
@@ -327,10 +320,7 @@ export function TypingAnswerPanel({
                 id="student-typing-answer-input"
                 type="text"
                 value={inputValue}
-                onChange={(e) => {
-                  setInputValue(e.target.value);
-                  if (emptyNotice) setEmptyNotice(false);
-                }}
+                onChange={(e) => setInputValue(e.target.value)}
                 onCompositionStart={() => {
                   composingRef.current = true;
                 }}
@@ -343,22 +333,10 @@ export function TypingAnswerPanel({
                 autoCapitalize="none"
                 spellCheck={false}
                 enterKeyHint="send"
-                placeholder="Gõ đáp án của bạn rồi nhấn Enter..."
+                placeholder="Nhập đáp án..."
                 className="w-full rounded-[2px] border-[3px] border-[#1b120c] bg-white px-3.5 py-2.5 text-[18px] leading-[1.35] font-bold text-[#1b120c] shadow-[inset_2px_2px_0_#d4b483] placeholder:text-[#78716c] focus:border-[#2563eb] focus:shadow-[inset_2px_2px_0_#bfdbfe,0_0_0_2px_#fbbf24] focus:outline-none sm:text-[20px]"
               />
-              <p className="mt-1 text-xs font-bold text-[#6b4220]">
-                Không phân biệt chữ hoa/thường · Tự động bỏ khoảng trắng thừa
-              </p>
             </div>
-
-            {emptyNotice && (
-              <div
-                role="alert"
-                className="rounded-[2px] border-2 border-[#b45309] bg-[#fef3c7] px-3 py-1.5 text-xs font-extrabold text-[#78350f]"
-              >
-                Em hãy gõ đáp án vào ô trống trước khi nhấn Trả lời nhé!
-              </div>
-            )}
 
             {/* Inline error feedback on wrong attempt (NEVER reveals exact answer while hearts > 0) */}
             {feedback && heartsLeft > 0 && (
@@ -367,23 +345,12 @@ export function TypingAnswerPanel({
                 aria-live="polite"
                 className="space-y-1.5 rounded-[2px] border-[2px] border-[#881337] bg-[#fff1f2] px-3 py-2 text-sm text-[#4c0519] shadow-[inset_1px_1px_0_#fecdd3]"
               >
-                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-extrabold text-[#9f1239]">
-                    Chưa khớp &ldquo;{feedback.wrongAnswer}&rdquo; · -1 tim
+                    Chưa đúng &ldquo;{feedback.wrongAnswer}&rdquo; · -1 tim
                   </span>
-                  <span className="rounded-[2px] border border-[#be123c] bg-[#ffe4e6] px-1.5 py-0.5 text-xs font-extrabold text-[#9f1239] tabular-nums">
-                    Còn {heartsLeft} tim
-                  </span>
-                </div>
 
-                {safeTip && (
-                  <p className="text-[14px] leading-[1.45] font-semibold wrap-anywhere text-[#2e1d12]">
-                    {safeTip}
-                  </p>
-                )}
-
-                {onAskAi && !feedback.aiReply && (
-                  <div className="pt-0.5">
+                  {onAskAi && !feedback.aiReply && (
                     <PixelButton
                       type="button"
                       silent
@@ -400,7 +367,13 @@ export function TypingAnswerPanel({
                         ? 'Cô Giáo AI đang gợi ý...'
                         : 'Hỏi Cô Giáo AI'}
                     </PixelButton>
-                  </div>
+                  )}
+                </div>
+
+                {safeTip && (
+                  <p className="text-[14px] leading-[1.45] font-semibold wrap-anywhere text-[#2e1d12]">
+                    {safeTip}
+                  </p>
                 )}
               </div>
             )}
@@ -412,6 +385,7 @@ export function TypingAnswerPanel({
                 silent
                 variant="emerald"
                 size="md"
+                disabled={!inputValue.trim()}
                 className="flex-1"
               >
                 <span>Trả lời</span>

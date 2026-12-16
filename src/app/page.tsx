@@ -183,7 +183,11 @@ export default function HomePage() {
     const all = kingdomState?.stages ?? [];
     const pub = all.filter((s) => s.isPublished !== false);
     const list = pub.length > 0 ? pub : all;
-    return [...list].sort((a, b) => a.sortOrder - b.sortOrder);
+    return [...list].sort(
+      (a, b) =>
+        (Number(Boolean(a.isRoyalArena)) - Number(Boolean(b.isRoyalArena))) ||
+        (a.sortOrder - b.sortOrder),
+    );
   }, [kingdomState?.stages]);
 
   const nextStage = useMemo(() => {

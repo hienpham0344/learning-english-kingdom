@@ -1259,4 +1259,45 @@ describe('Typing question bay, pedestal, resolution, and rendering', () => {
     const solvedSnap = renderSnap();
     expect(solvedSnap.labels.some((l) => l.text === '✓ ĐÃ MỞ')).toBe(true);
   });
+
+  it('spawns exact 2 and 3 choice blocks for 2-option and 3-option multiple_choice questions without fake distractors', () => {
+    const mcQuestions: QuestionItem[] = [
+      {
+        id: 'q-mc-2opt',
+        stageId: stages[0].id,
+        questionType: 'multiple_choice',
+        prompt: 'The sun rises in the East.',
+        options: ['True', 'False'],
+        correctAnswer: 'True',
+        explanationVi: '',
+        points: 100,
+      },
+      {
+        id: 'q-mc-3opt',
+        stageId: stages[0].id,
+        questionType: 'multiple_choice',
+        prompt: 'She ___ to school every morning.',
+        options: ['go', 'goes', 'going'],
+        correctAnswer: 'goes',
+        explanationVi: '',
+        points: 100,
+      },
+    ];
+
+    const world = createStageWorld({
+      stage: stages[0],
+      questions: mcQuestions,
+      playerAvatarId: AVATAR_OPTIONS[0].id,
+      playerName: 'Linh',
+    });
+
+    expect(world.bays).toHaveLength(2);
+    expect(world.bays[0].blocks).toHaveLength(2);
+    expect(world.bays[0].blocks.map((b) => b.label)).toEqual(['True', 'False']);
+    expect(world.bays[0].blocks.filter((b) => b.isCorrect).map((b) => b.label)).toEqual(['True']);
+
+    expect(world.bays[1].blocks).toHaveLength(3);
+    expect(world.bays[1].blocks.map((b) => b.label)).toEqual(['go', 'goes', 'going']);
+    expect(world.bays[1].blocks.filter((b) => b.isCorrect).map((b) => b.label)).toEqual(['goes']);
+  });
 });

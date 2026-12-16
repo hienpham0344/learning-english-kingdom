@@ -98,6 +98,40 @@ interface HintBubbleState {
   loadingAi: boolean;
 }
 
+const SAFE_WRONG_BLOCK_HINT =
+  'Em đọc kỹ lại câu hỏi rồi chọn khối đáp án khác nhé!';
+
+export function buildSafeWrongBlockHint(question: QuestionItem): string {
+  const raw = (question.explanationVi || '').trim();
+  if (!raw) return SAFE_WRONG_BLOCK_HINT;
+  if (/đáp án\s+(chính xác|đúng)\s+là/i.test(raw)) {
+    return SAFE_WRONG_BLOCK_HINT;
+  }
+
+  const targets = [question.correctAnswer, ...(question.acceptedAnswers ?? [])]
+    .map((entry) => entry.trim().replace(/\s+/g, ' '))
+    .filter(Boolean);
+
+  for (const target of targets) {
+    const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+    if (target.length === 1) {
+      if (new RegExp(`["'“‘]${escaped}["'”’]`, 'i').test(raw)) {
+        return SAFE_WRONG_BLOCK_HINT;
+      }
+      continue;
+    }
+    const isAsciiWord = /^[A-Za-z0-9'\s-]+$/.test(target);
+    const pattern = isAsciiWord
+      ? new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i')
+      : new RegExp(escaped, 'i');
+    if (pattern.test(raw)) {
+      return SAFE_WRONG_BLOCK_HINT;
+    }
+  }
+
+  return raw;
+}
+
 interface FeedbackToastState {
   id: number;
   tone: 'correct' | 'combo' | 'step' | 'wrong';
@@ -1487,9 +1521,7 @@ export function SideScrollerLevel({
                 setHintBubble({
                   questionId: ev.question.id,
                   wrongAnswer: ev.submittedAnswer || '(Chưa đúng)',
-                  tipText:
-                    ev.question.explanationVi ||
-                    'Em đọc kỹ câu hỏi rồi nhảy húc khối đáp án khác nhé!',
+                  tipText: buildSafeWrongBlockHint(ev.question),
                   isAi: false,
                   loadingAi: false,
                 });

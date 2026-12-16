@@ -327,7 +327,7 @@ function buildBayBlocks(
   let options: string[];
   if (question.questionType === 'multiple_choice') {
     const raw = (question.options ?? []).map((s) => s.trim()).filter(Boolean);
-    if (raw.length >= 4) {
+    if (raw.length >= 2) {
       options = raw.slice(0, 5);
     } else {
       const padded = buildFillBlankOptions(question, allQuestions, bayIndex);

@@ -3,6 +3,8 @@ import { NextRequest } from 'next/server';
 import { POST as saveQuestion } from '@/app/api/teacher/stages/route';
 import { POST as generateStage } from '@/app/api/teacher/ai-generate/route';
 import { POST as importQuestions } from '@/app/api/teacher/import/route';
+import { GET as getStageQuestions } from '@/app/api/stages/[stageId]/questions/route';
+import { POST as completeBattle } from '@/app/api/battle/complete/route';
 import * as auth from '@/lib/server/teacher-auth';
 import {
   buildFallbackWrongAnswerReply,
@@ -557,11 +559,116 @@ describe('Typing in teacher APIs and AI services', () => {
       const response = await saveQuestion(post({ action, stageId: 'fruit', questionId, question }));
       expect(response.status).toBe(200);
       expect((await response.json()).question.acceptedAnswers).toEqual(['Quả táo']);
-      const [strings, ...params] = sql.mock.calls.at(-1)!;
-      expect(strings.join('')).toContain('accepted_answers');
-      expect(params).toContain('["Quả táo"]');
-      if (action === 'update_question') expect(strings.join('')).toContain('DELETE FROM ai_explanation_cache');
+    const [strings, ...params] = sql.mock.calls.at(-1)!;
+    expect(strings.join('')).toContain('accepted_answers');
+    expect(params).toContain('["Quả táo"]');
+    if (action === 'update_question') expect(strings.join('')).toContain('DELETE FROM ai_explanation_cache');
     }
+  });
+
+  it('guards unpublished stages in GET /api/stages/[stageId]/questions and POST /api/battle/complete', async () => {
+    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    vi.spyOn(db, 'getKingdomSettings').mockResolvedValue({
+      id: 1,
+      active_session_id: '11111111-1111-4111-8111-111111111111',
+      session_name: 'Phiên test',
+      npc_name: 'Cô Giáo',
+      npc_greeting: 'Xin chào',
+      npc_avatar_url: '',
+      teacher_pin: '2026',
+    });
+    vi.spyOn(db, 'getPublishedRegularQuestionCount').mockResolvedValue(10);
+
+    // 1. GET /api/stages/[stageId]/questions returns 404 when unpublished
+    const sqlUnpublishedGet = vi.fn().mockResolvedValueOnce([
+      {
+        id: 'hidden-stage',
+        slug: 'hidden-stage',
+        title: 'Hidden',
+        monster_name: 'Golem',
+        monster_sprite: 'chalk-golem',
+        description: '',
+        is_royal_arena: false,
+        is_published: false,
+        sort_order: 7,
+        question_count: 2,
+      },
+    ]);
+    vi.spyOn(db, 'getSql').mockReturnValue(
+      sqlUnpublishedGet as unknown as ReturnType<typeof getSql>,
+    );
+    const getRes = await getStageQuestions(
+      new NextRequest('http://localhost/api/stages/hidden-stage/questions'),
+      { params: Promise.resolve({ stageId: 'hidden-stage' }) },
+    );
+    expect(getRes.status).toBe(404);
+    expect(sqlUnpublishedGet.mock.calls[0][0].join('')).toContain(
+      's.is_published = TRUE',
+    );
+
+    // 2. POST /api/battle/complete returns 404 for unpublished stage
+    const sqlUnpublishedComplete = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          session_id: '11111111-1111-4111-8111-111111111111',
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: 'hidden-stage', is_royal_arena: false, is_published: false },
+      ]);
+    vi.spyOn(db, 'getSql').mockReturnValue(
+      sqlUnpublishedComplete as unknown as ReturnType<typeof getSql>,
+    );
+    const completeHiddenRes = await completeBattle(
+      post({
+        playerToken: 'tok-1',
+        stageId: 'hidden-stage',
+        answers: [],
+        heartsLeft: 5,
+        maxCombo: 0,
+      }),
+    );
+    expect(completeHiddenRes.status).toBe(404);
+    expect(sqlUnpublishedComplete.mock.calls[1][0].join('')).toContain(
+      'is_published = TRUE',
+    );
+
+    // 3. POST /api/battle/complete Royal Arena question query filters s.is_published = TRUE
+    const qUuid = '12345678-1234-4567-8123-123456789abc';
+    const sqlRoyalComplete = vi
+      .fn()
+      .mockResolvedValueOnce([
+        {
+          id: '22222222-2222-4222-8222-222222222222',
+          session_id: '11111111-1111-4111-8111-111111111111',
+        },
+      ])
+      .mockResolvedValueOnce([
+        { id: 'royal-arena-boss', is_royal_arena: true, is_published: true },
+      ])
+      .mockResolvedValueOnce([])
+      .mockResolvedValueOnce([{ best_score: 0 }])
+      .mockResolvedValueOnce([{ best_score: 0, stars: 0, cleared: false }])
+      .mockResolvedValueOnce([{ total_score: 0 }]);
+    vi.spyOn(db, 'getSql').mockReturnValue(
+      sqlRoyalComplete as unknown as ReturnType<typeof getSql>,
+    );
+    vi.spyOn(db, 'getSessionLeaderboardEntries').mockResolvedValue([]);
+    const royalRes = await completeBattle(
+      post({
+        playerToken: 'tok-1',
+        stageId: 'royal-arena-boss',
+        answers: [{ questionId: qUuid, answer: 'apple' }],
+        heartsLeft: 0,
+        maxCombo: 0,
+      }),
+    );
+    expect(royalRes.status).toBe(200);
+    expect(sqlRoyalComplete.mock.calls[2][0].join('')).toContain(
+      's.is_published = TRUE',
+    );
   });
 
   it('passes typing through both bulk APIs and inserts its normalized alternatives', async () => {

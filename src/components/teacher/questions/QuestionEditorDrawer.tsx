@@ -309,7 +309,7 @@ export function QuestionEditorDrawer({
       options,
       correctAnswer: resolvedCorrectAnswer,
       acceptedAnswers: resolvedAcceptedAnswers,
-      explanationVi: explanationVi.trim() || `Đáp án chính xác là "${resolvedCorrectAnswer}".`,
+      explanationVi: explanationVi.trim(),
       points,
     };
 

@@ -53,13 +53,14 @@ export async function POST(request: NextRequest) {
     const sessionId = String(playerRow.session_id);
 
     const stageRows = await sql`
-      SELECT id, is_royal_arena
+      SELECT id, is_royal_arena, is_published
       FROM stages
-      WHERE id = ${stageId} OR slug = ${stageId}
+      WHERE (id = ${stageId} OR slug = ${stageId})
+        AND is_published = TRUE
       LIMIT 1
     `;
     const stageRow = stageRows[0];
-    if (!stageRow) {
+    if (!stageRow || stageRow.is_published === false) {
       return NextResponse.json(
         { error: 'Không tìm thấy ải quái vật.' },
         { status: 404 },
@@ -95,6 +96,7 @@ export async function POST(request: NextRequest) {
           FROM questions q
           JOIN stages s ON s.id = q.stage_id
           WHERE q.id = ANY(${validIds}::uuid[])
+            AND s.is_published = TRUE
             AND s.is_royal_arena = FALSE
         `) as Record<string, unknown>[];
       }

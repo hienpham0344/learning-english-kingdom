@@ -54,7 +54,8 @@ export async function GET(
           ) qc ON qc.stage_id = s.id
           LEFT JOIN stage_progress sp
             ON sp.stage_id = s.id AND sp.player_id = ${player.id}::uuid
-          WHERE s.id = ${cleanStageId} OR s.slug = ${cleanStageId}
+          WHERE (s.id = ${cleanStageId} OR s.slug = ${cleanStageId})
+            AND s.is_published = TRUE
           LIMIT 1
         `
       : await sql`
@@ -70,7 +71,8 @@ export async function GET(
             FROM questions
             GROUP BY stage_id
           ) qc ON qc.stage_id = s.id
-          WHERE s.id = ${cleanStageId} OR s.slug = ${cleanStageId}
+          WHERE (s.id = ${cleanStageId} OR s.slug = ${cleanStageId})
+            AND s.is_published = TRUE
           LIMIT 1
         `;
 
@@ -87,6 +89,12 @@ export async function GET(
       stageRow as Record<string, unknown>,
       royalQuestionCount,
     );
+    if (!stage.isPublished) {
+      return NextResponse.json(
+        { error: 'Không tìm thấy ải quái vật yêu cầu.' },
+        { status: 404 },
+      );
+    }
 
     const questionRows = stage.isRoyalArena
       ? await sql`
