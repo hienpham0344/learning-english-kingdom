@@ -38,8 +38,8 @@ import {
   playSwordHit,
   playVictoryFanfare,
   toggleSoundMuted,
-} from '@/lib/sound-8bit';
-import { speakEnglish, stopSpeaking } from '@/lib/tts';
+} from '@/lib/audio/sound-8bit';
+import { speakEnglish, stopSpeaking } from '@/lib/audio/tts';
 import type {
   AiExplainResponse,
   BattleAnswerSubmission,

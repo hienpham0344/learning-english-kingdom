@@ -1,9 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getKingdomSettings, getSql } from '@/lib/db';
+import { getKingdomSettings, getSql } from '@/lib/server/db';
 import {
   attachTeacherSessionCookie,
   requireTeacherAuth,
-} from '@/lib/teacher-auth';
+} from '@/lib/server/teacher-auth';
 import type {
   AiProvider,
   TeacherSettingsPublic,

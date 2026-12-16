@@ -6,9 +6,9 @@ import {
   mapQuestionRow,
   mapStageSummaryRow,
   slugifyStageId,
-} from '@/lib/db';
+} from '@/lib/server/db';
 import { parseImportedQuestions } from '@/lib/import-parser';
-import { requireTeacherAuth } from '@/lib/teacher-auth';
+import { requireTeacherAuth } from '@/lib/server/teacher-auth';
 import type {
   ImportQuestionsRequest,
   MonsterSpriteId,

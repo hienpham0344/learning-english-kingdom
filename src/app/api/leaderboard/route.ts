@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import {
   getKingdomSettings,
   getSessionLeaderboardEntries,
-} from '@/lib/db';
+} from '@/lib/server/db';
 import type { LeaderboardResponse } from '@/types/kingdom';
 
 export const dynamic = 'force-dynamic';

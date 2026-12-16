@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { generateStageQuestionsWithAi } from '@/lib/ai-service';
+import { generateStageQuestionsWithAi } from '@/lib/server/ai-service';
 import { MONSTER_SPRITES } from '@/lib/constants';
 import {
   ensureSchemaAndSeed,
@@ -7,8 +7,8 @@ import {
   mapQuestionRow,
   mapStageSummaryRow,
   slugifyStageId,
-} from '@/lib/db';
-import { requireTeacherAuth } from '@/lib/teacher-auth';
+} from '@/lib/server/db';
+import { requireTeacherAuth } from '@/lib/server/teacher-auth';
 import type {
   AiGenerateQuestionsRequest,
   MonsterSpriteId,

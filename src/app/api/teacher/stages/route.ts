@@ -7,8 +7,8 @@ import {
   mapQuestionRow,
   mapStageSummaryRow,
   slugifyStageId,
-} from '@/lib/db';
-import { requireTeacherAuth } from '@/lib/teacher-auth';
+} from '@/lib/server/db';
+import { requireTeacherAuth } from '@/lib/server/teacher-auth';
 import type {
   MonsterSpriteId,
   QuestionItem,

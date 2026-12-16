@@ -6,7 +6,7 @@ import {
   getSessionLeaderboardEntries,
   getSql,
   mapQuestionRow,
-} from '@/lib/db';
+} from '@/lib/server/db';
 import { isAnswerCorrect, scoreBattleRun } from '@/lib/ranking';
 import type {
   BattleCompleteRequest,

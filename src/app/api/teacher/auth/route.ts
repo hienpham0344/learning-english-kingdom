@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getKingdomSettings } from '@/lib/db';
+import { getKingdomSettings } from '@/lib/server/db';
 import {
   attachTeacherSessionCookie,
   clearTeacherSessionCookie,
   isTeacherAuthenticated,
   safeComparePin,
-} from '@/lib/teacher-auth';
+} from '@/lib/server/teacher-auth';
 
 export const dynamic = 'force-dynamic';
 

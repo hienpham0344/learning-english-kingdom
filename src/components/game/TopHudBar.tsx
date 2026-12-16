@@ -19,7 +19,7 @@ import {
   isSoundMuted,
   playClick,
   toggleSoundMuted,
-} from '@/lib/sound-8bit';
+} from '@/lib/audio/sound-8bit';
 import type { PlayerProfile } from '@/types/kingdom';
 
 interface TopHudBarProps {

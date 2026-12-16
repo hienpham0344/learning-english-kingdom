@@ -2,7 +2,7 @@
 
 import React from 'react';
 import { Award, Crown, Shield, Swords } from 'lucide-react';
-import { playClick } from '@/lib/sound-8bit';
+import { playClick } from '@/lib/audio/sound-8bit';
 import type { RoyalRankInfo } from '@/types/kingdom';
 
 export type PixelFrameVariant =

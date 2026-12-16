@@ -5,7 +5,7 @@ import {
   getKingdomSettings,
   getPlayerProfileInSession,
   getSql,
-} from '@/lib/db';
+} from '@/lib/server/db';
 
 export const dynamic = 'force-dynamic';
 

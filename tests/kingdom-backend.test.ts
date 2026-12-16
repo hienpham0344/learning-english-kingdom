@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildFallbackWrongAnswerReply,
   generateFallbackQuestionsForTopic,
-} from '@/lib/ai-service';
-import { ensureSchemaAndSeed, getKingdomSettings, getSql } from '@/lib/db';
+} from '@/lib/server/ai-service';
+import { ensureSchemaAndSeed, getKingdomSettings, getSql } from '@/lib/server/db';
 import { parseImportedQuestions } from '@/lib/import-parser';
 import {
   assignLeaderboardRanks,
@@ -19,7 +19,7 @@ import {
   createTeacherSessionToken,
   safeComparePin,
   verifyTeacherSessionToken,
-} from '@/lib/teacher-auth';
+} from '@/lib/server/teacher-auth';
 
 describe('6-Tier Royal Rank System', () => {
   it('assigns King, Prime Minister, General only when score > 0 and falls back by score outside Top 6', () => {

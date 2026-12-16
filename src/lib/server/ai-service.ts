@@ -1,8 +1,8 @@
 import { DEFAULT_NPC_NAME } from '@/lib/constants';
-import { getKingdomSettings, getSql, loadEnvLocalIfNeeded } from '@/lib/db';
+import { getKingdomSettings, getSql, loadEnvLocalIfNeeded } from '@/lib/server/db';
 import type { ParsedImportQuestion } from '@/lib/import-parser';
 import { normalizeEnglishAnswer } from '@/lib/ranking';
-import { SEED_STAGES } from '@/lib/seed-data';
+import { SEED_STAGES } from '@/lib/server/seed-data';
 import type {
   AiExplainResponse,
   AiGenerateQuestionsRequest,

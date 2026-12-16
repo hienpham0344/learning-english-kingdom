@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import { NextRequest, NextResponse } from 'next/server';
-import { getKingdomSettings, loadEnvLocalIfNeeded } from '@/lib/db';
+import { getKingdomSettings, loadEnvLocalIfNeeded } from '@/lib/server/db';
 
 export const TEACHER_COOKIE_NAME = 'pt_teacher_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;

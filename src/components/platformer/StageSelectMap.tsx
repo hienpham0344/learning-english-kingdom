@@ -20,7 +20,7 @@ import {
   getMonsterSpriteUrl,
 } from '@/lib/constants';
 import { playPortalSfx } from '@/lib/platformer';
-import { playClick } from '@/lib/sound-8bit';
+import { playClick } from '@/lib/audio/sound-8bit';
 import type {
   LeaderboardEntry,
   LeaderboardResponse,

@@ -1,4 +1,4 @@
-import { isSoundMuted } from '@/lib/sound-8bit';
+import { isSoundMuted } from '@/lib/audio/sound-8bit';
 
 type Note = [hz: number, delay: number, duration: number, endHz?: number, wave?: OscillatorType];
 let audio: AudioContext | undefined;

@@ -6,7 +6,7 @@ import {
   getPublishedRegularQuestionCount,
   getSql,
   mapStageSummaryRow,
-} from '@/lib/db';
+} from '@/lib/server/db';
 import type { KingdomStateResponse } from '@/types/kingdom';
 
 export const dynamic = 'force-dynamic';

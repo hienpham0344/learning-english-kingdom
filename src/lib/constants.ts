@@ -14,7 +14,6 @@ export const DEFAULT_NPC_GREETING =
   'Chào mừng các hiệp sĩ lớp 6 đến với Tiểu Vương Quốc Phước Tân! Hãy chinh phục từng ải quái vật để giành ngôi Quốc Vương nhé!';
 
 export const NPC_TEACHER_SPRITE = '/sprites/npc-teacher.png';
-export const KINGDOM_BANNER_SPRITE = '/sprites/kingdom-banner.png';
 
 export const AVATAR_OPTIONS: AvatarOption[] = [
   {

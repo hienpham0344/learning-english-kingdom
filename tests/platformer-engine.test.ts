@@ -30,7 +30,7 @@ import { knight, type Pose } from '@/lib/platformer/pixel-sprites';
 import { drawTerrain } from '@/lib/platformer/pixel-tiles';
 import { analyzeActor, composeActorFrame, getActorFrame } from '@/lib/platformer/sprite-cache';
 import * as worldAssets from '@/lib/platformer/world-assets';
-import { playMarioDeath } from '@/lib/sound-8bit';
+import { playMarioDeath } from '@/lib/audio/sound-8bit';
 import type { QuestionItem, StageSummary } from '@/types/kingdom';
 
 const stages: StageSummary[] = MONSTER_SPRITE_LIST.map(({ id, nameVi }, i) => ({

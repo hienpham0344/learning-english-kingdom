@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { explainWrongAnswer } from '@/lib/ai-service';
-import { getKingdomSettings, getSql, mapQuestionRow } from '@/lib/db';
+import { explainWrongAnswer } from '@/lib/server/ai-service';
+import { getKingdomSettings, getSql, mapQuestionRow } from '@/lib/server/db';
 import type { AiExplainRequest } from '@/types/kingdom';
 
 export const dynamic = 'force-dynamic';

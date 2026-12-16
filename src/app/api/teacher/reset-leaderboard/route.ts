@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { getKingdomSettings, getSql } from '@/lib/db';
-import { requireTeacherAuth } from '@/lib/teacher-auth';
+import { getKingdomSettings, getSql } from '@/lib/server/db';
+import { requireTeacherAuth } from '@/lib/server/teacher-auth';
 
 export const dynamic = 'force-dynamic';
 

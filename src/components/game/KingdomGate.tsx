@@ -11,7 +11,7 @@ import {
   NPC_TEACHER_SPRITE,
 } from '@/lib/constants';
 import { renderTitleBackgroundPreview } from '@/lib/platformer';
-import { playClick, playComboUp } from '@/lib/sound-8bit';
+import { playClick, playComboUp } from '@/lib/audio/sound-8bit';
 import type { PlayerProfile } from '@/types/kingdom';
 
 export const PLAYER_TOKEN_STORAGE_KEY = 'pt_player_token';

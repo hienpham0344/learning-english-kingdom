@@ -12,7 +12,7 @@ import {
   DEFAULT_SEED_NPC_GREETING,
   DEFAULT_SEED_NPC_NAME,
   SEED_STAGES,
-} from '@/lib/seed-data';
+} from '@/lib/server/seed-data';
 import type {
   AiProvider,
   LeaderboardEntry,
