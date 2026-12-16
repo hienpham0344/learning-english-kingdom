@@ -5,6 +5,7 @@ import Link from 'next/link';
 import {
   ArrowLeft,
   Crown,
+  Keyboard,
   Play,
   Sparkles,
   Trophy,
@@ -28,6 +29,11 @@ import {
   tapStageCanvasBlock,
   type StageWorldState,
 } from '@/lib/platformer';
+import {
+  isPlayerNearTypingPedestal,
+  resolveTypingBay,
+  tapStageTypingPedestal,
+} from '@/lib/platformer/stage-world';
 import {
   SOUND_MUTE_EVENT,
   isSoundMuted,
@@ -58,6 +64,10 @@ import {
   PixelStars,
 } from '@/components/pixel/PixelFrame';
 import { TouchGamepad } from '@/components/platformer/TouchGamepad';
+import {
+  TypingAnswerPanel,
+  type TypingWrongFeedback,
+} from '@/components/platformer/TypingAnswerPanel';
 
 export interface SideScrollerLevelProps {
   stage: StageSummary;
@@ -98,6 +108,10 @@ interface FeedbackToastState {
 interface WordOrderHudState {
   chunks: string[];
   step: number;
+}
+
+interface TypingFeedbackState extends TypingWrongFeedback {
+  questionId: string;
 }
 
 const MAX_HEARTS = 5;
@@ -277,8 +291,16 @@ export function SideScrollerLevel({
   const [teacherImgFailed, setTeacherImgFailed] = useState<boolean>(false);
 
   const [hintBubble, setHintBubble] = useState<HintBubbleState | null>(null);
+  const [isTypingOpen, setIsTypingOpen] = useState<boolean>(false);
+  const [nearTypingBayIndex, setNearTypingBayIndex] = useState<number | null>(
+    null,
+  );
+  const [typingFeedback, setTypingFeedback] =
+    useState<TypingFeedbackState | null>(null);
   const isExplanationModalOpen = Boolean(hintBubble) && runStatus === 'playing';
-  const isModalOpen = isExternalModalOpen || isExplanationModalOpen;
+  const isTypingPanelOpen = isTypingOpen && runStatus === 'playing';
+  const isModalOpen =
+    isExternalModalOpen || isExplanationModalOpen || isTypingPanelOpen;
   const [finalResult, setFinalResult] = useState<BattleCompleteResponse | null>(
     null,
   );
@@ -299,6 +321,12 @@ export function SideScrollerLevel({
   runStatusRef.current = runStatus;
   const isModalOpenRef = useRef<boolean>(isModalOpen);
   isModalOpenRef.current = isModalOpen;
+  const isTypingActiveRef = useRef<boolean>(isTypingPanelOpen);
+  isTypingActiveRef.current = isTypingPanelOpen;
+  const nearTypingBayIndexRef = useRef<number | null>(null);
+  const autoOpenedTypingBaysRef = useRef<Set<number>>(new Set());
+  const typingFeedbackRef = useRef<TypingFeedbackState | null>(null);
+  typingFeedbackRef.current = typingFeedback;
 
   const questionsRef = useRef<QuestionItem[]>([]);
   questionsRef.current = questions;
@@ -344,9 +372,72 @@ export function SideScrollerLevel({
     jumpQueuedRef.current = false;
   }, []);
 
+  const stopWorldMotionForTyping = useCallback(() => {
+    clearMovementInputs();
+    const world = worldRef.current;
+    if (world) {
+      world.autoBonkBlockId = null;
+      world.player.vx = 0;
+    }
+  }, [clearMovementInputs]);
+
   useEffect(() => {
     if (isModalOpen) clearMovementInputs();
   }, [clearMovementInputs, isModalOpen]);
+
+  const openTypingPanel = useCallback(
+    (bayIndex?: number) => {
+      if (runStatusRef.current !== 'playing' || isExternalModalOpen) return;
+      const world = worldRef.current;
+      if (!world) return;
+      const targetIdx = bayIndex ?? world.activeBayIndex;
+      const bay = world.bays[targetIdx];
+      if (!bay || bay.completed || bay.question.questionType !== 'typing') {
+        return;
+      }
+
+      isTypingActiveRef.current = true;
+      isModalOpenRef.current = true;
+      stopWorldMotionForTyping();
+      autoOpenedTypingBaysRef.current.add(bay.index);
+      setTypingFeedback((prev) =>
+        prev && prev.questionId === bay.question.id ? prev : null,
+      );
+      setIsTypingOpen(true);
+      playClick();
+    },
+    [isExternalModalOpen, stopWorldMotionForTyping],
+  );
+
+  const openTypingPanelRef = useRef(openTypingPanel);
+  openTypingPanelRef.current = openTypingPanel;
+
+  const closeTypingPanel = useCallback(
+    (options?: { restoreFocus?: boolean }) => {
+      isTypingActiveRef.current = false;
+      isModalOpenRef.current =
+        isExternalModalOpen || Boolean(hintBubbleRef.current);
+      setIsTypingOpen(false);
+      stopWorldMotionForTyping();
+      aiAbortRef.current?.abort();
+      aiSeqRef.current += 1;
+      setTypingFeedback((prev) =>
+        prev ? { ...prev, loadingAi: false } : null,
+      );
+      if (options?.restoreFocus !== false) {
+        window.requestAnimationFrame(() => {
+          containerRef.current?.focus({ preventScroll: true });
+        });
+      }
+    },
+    [isExternalModalOpen, stopWorldMotionForTyping],
+  );
+
+  useEffect(() => {
+    if (isExternalModalOpen && isTypingOpen) {
+      closeTypingPanel({ restoreFocus: false });
+    }
+  }, [closeTypingPanel, isExternalModalOpen, isTypingOpen]);
 
   const dismissHintBubble = useCallback(() => {
     aiAbortRef.current?.abort();
@@ -452,6 +543,12 @@ export function SideScrollerLevel({
       clearMovementInputs();
       dismissHintBubble();
       stopSpeaking();
+      isTypingActiveRef.current = false;
+      nearTypingBayIndexRef.current = null;
+      autoOpenedTypingBaysRef.current = new Set();
+      setIsTypingOpen(false);
+      setNearTypingBayIndex(null);
+      setTypingFeedback(null);
 
       const world = createStageWorld({
         stage,
@@ -673,16 +770,221 @@ export function SideScrollerLevel({
     }
   }, [initRunWithQuestions, loadStageQuestions]);
 
-  const handleSpeakCurrentQuestion = useCallback(() => {
-    if (runStatusRef.current !== 'playing' || isModalOpenRef.current) return;
-    const q =
-      currentQuestionRef.current ??
-      questionsRef.current[activeBayIndexRef.current] ??
-      null;
-    if (!q) return;
+  const handleSpeakCurrentQuestion = useCallback(
+    (allowWhileTyping = false) => {
+      if (runStatusRef.current !== 'playing') return;
+      if (isModalOpenRef.current && !(allowWhileTyping && isTypingActiveRef.current)) {
+        return;
+      }
+      const q =
+        currentQuestionRef.current ??
+        questionsRef.current[activeBayIndexRef.current] ??
+        null;
+      if (!q) return;
+      playClick();
+      speakEnglish(q.ttsText || q.prompt);
+    },
+    [],
+  );
+
+  const handleAskTypingTeacherAi = useCallback(async () => {
+    if (runStatusRef.current !== 'playing' || isExternalModalOpen) return;
+    const currentFeedback = typingFeedbackRef.current;
+    if (!currentFeedback || currentFeedback.loadingAi || currentFeedback.aiReply) {
+      return;
+    }
     playClick();
-    speakEnglish(q.ttsText || q.prompt);
-  }, []);
+
+    aiAbortRef.current?.abort();
+    const controller = new AbortController();
+    aiAbortRef.current = controller;
+    const reqSeq = aiSeqRef.current + 1;
+    aiSeqRef.current = reqSeq;
+
+    setTypingFeedback((prev) =>
+      prev && prev.questionId === currentFeedback.questionId
+        ? { ...prev, loadingAi: true }
+        : prev,
+    );
+
+    try {
+      const res = await fetch('/api/ai/explain', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal,
+        body: JSON.stringify({
+          questionId: currentFeedback.questionId,
+          wrongAnswer: currentFeedback.wrongAnswer || '(Chưa đúng)',
+          playerToken: player.playerToken,
+        }),
+      });
+
+      const data = (await res.json().catch(() => ({}))) as Partial<
+        AiExplainResponse
+      > & { error?: string };
+
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        reqSeq !== aiSeqRef.current
+      ) {
+        return;
+      }
+
+      if (!res.ok || !data.reply) {
+        throw new Error(
+          data.error || 'Cô Giáo AI đang bận, em thử kiểm tra chính tả nhé!',
+        );
+      }
+
+      setTypingFeedback((prev) =>
+        prev && prev.questionId === currentFeedback.questionId
+          ? {
+              ...prev,
+              aiReply: data.reply!,
+              loadingAi: false,
+            }
+          : prev,
+      );
+    } catch (err) {
+      if (
+        !mountedRef.current ||
+        controller.signal.aborted ||
+        reqSeq !== aiSeqRef.current ||
+        (err instanceof DOMException && err.name === 'AbortError')
+      ) {
+        return;
+      }
+      setTypingFeedback((prev) =>
+        prev && prev.questionId === currentFeedback.questionId
+          ? { ...prev, loadingAi: false }
+          : prev,
+      );
+    }
+  }, [isExternalModalOpen, player.playerToken]);
+
+  const handleSubmitTypingAnswer = useCallback(
+    (rawInput: string) => {
+      if (runStatusRef.current !== 'playing') return;
+      const world = worldRef.current;
+      if (!world) return;
+
+      const bay = world.bays.find((b) => !b.completed);
+      if (!bay || bay.question.questionType !== 'typing') return;
+
+      const trimmed = rawInput.trim();
+      if (!trimmed) return;
+
+      const result = resolveTypingBay(world, trimmed, bay.index);
+      const ev = result.event;
+      if (!ev) return;
+
+      if (ev.isCorrect && ev.bayCompleted) {
+        if (ev.firstTryCorrect) {
+          comboRef.current += 1;
+          maxComboRef.current = Math.max(maxComboRef.current, comboRef.current);
+        }
+        const basePts = ev.question.points || 100;
+        const comboBonus =
+          ev.firstTryCorrect && comboRef.current >= 2
+            ? Math.min(comboRef.current - 1, 5) * 20
+            : 0;
+        const earnedPts = basePts + comboBonus;
+        scoreRef.current += earnedPts;
+
+        setCombo(comboRef.current);
+        setScore(scoreRef.current);
+        triggerScorePulse();
+
+        activeBayIndexRef.current = result.activeBayIndex;
+        setActiveBayIndex(result.activeBayIndex);
+        clearedBaysCountRef.current = result.clearedBaysCount;
+        setClearedBaysCount(result.clearedBaysCount);
+        currentQuestionRef.current =
+          world.bays[result.activeBayIndex]?.question ?? null;
+        nearTypingBayIndexRef.current = null;
+        setNearTypingBayIndex(null);
+        syncBayHud(world, result.activeBayIndex);
+
+        playSwordHit();
+        if (ev.firstTryCorrect && comboRef.current >= 2) {
+          playComboUp();
+          triggerFeedbackToast(
+            'combo',
+            `COMBO x${comboRef.current}! +${earnedPts} đ`,
+            'Chính xác! Cổng ải đã mở!',
+          );
+        } else {
+          triggerFeedbackToast(
+            'correct',
+            `CHÍNH XÁC! +${earnedPts} đ`,
+            'Cổng thành phía trước đã mở!',
+          );
+        }
+
+        // Record the student's ACTUAL trimmed typed string so /api/battle/complete re-grades authentically
+        answersMapRef.current.set(ev.question.id, {
+          questionId: ev.question.id,
+          answer: trimmed,
+        });
+
+        setTypingFeedback(null);
+        dismissHintBubble();
+        closeTypingPanel({ restoreFocus: true });
+        return;
+      }
+
+      const newHearts = Math.max(0, heartsRef.current - 1);
+      heartsRef.current = newHearts;
+      comboRef.current = 0;
+
+      setHearts(newHearts);
+      setCombo(0);
+      syncBayHud(world, activeBayIndexRef.current);
+      triggerFeedbackToast(
+        'wrong',
+        'Chưa đúng! -1 tim',
+        newHearts <= 0
+          ? 'Em đã hết tim!'
+          : `"${trimmed}" chưa khớp — thử gõ lại nhé!`,
+      );
+
+      if (newHearts <= 0) {
+        isTypingActiveRef.current = false;
+        isModalOpenRef.current = false;
+        setIsTypingOpen(false);
+        setTypingFeedback(null);
+        clearMovementInputs();
+        dismissHintBubble();
+        stopSpeaking();
+        startPlayerDeath(world);
+        playMarioDeath();
+        deathSubmittedRef.current = false;
+        runStatusRef.current = 'dying';
+        setRunStatus('dying');
+        return;
+      }
+
+      playHurt();
+      aiAbortRef.current?.abort();
+      aiSeqRef.current += 1;
+      setTypingFeedback((prev) => ({
+        questionId: ev.question.id,
+        wrongAnswer: trimmed,
+        shakeSeq: (prev?.shakeSeq ?? 0) + 1,
+        aiReply: null,
+        loadingAi: false,
+      }));
+    },
+    [
+      clearMovementInputs,
+      closeTypingPanel,
+      dismissHintBubble,
+      syncBayHud,
+      triggerFeedbackToast,
+      triggerScorePulse,
+    ],
+  );
 
   const handleAskTeacherAi = useCallback(async () => {
     if (runStatusRef.current !== 'playing' || isExternalModalOpen) return;
@@ -787,6 +1089,8 @@ export function SideScrollerLevel({
       e.key === 'Ư';
 
     const onKeyDown = (e: KeyboardEvent) => {
+      // CRITICAL: Synchronous typing isolation before ANY movement/hotkey or preventDefault()
+      if (isTypingActiveRef.current) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (isExternalModalOpen || isEditableElement(e.target)) return;
 
@@ -869,6 +1173,27 @@ export function SideScrollerLevel({
 
       if (
         !e.repeat &&
+        (e.key === 'Enter' ||
+          e.code === 'KeyE' ||
+          e.key === 'e' ||
+          e.key === 'E')
+      ) {
+        const world = worldRef.current;
+        const activeBay = world?.bays.find((b) => !b.completed);
+        if (
+          world &&
+          activeBay &&
+          activeBay.question.questionType === 'typing' &&
+          isPlayerNearTypingPedestal(world, activeBay)
+        ) {
+          e.preventDefault();
+          openTypingPanel(activeBay.index);
+          return;
+        }
+      }
+
+      if (
+        !e.repeat &&
         (e.code === 'KeyR' || e.key === 'r' || e.key === 'R')
       ) {
         e.preventDefault();
@@ -947,6 +1272,7 @@ export function SideScrollerLevel({
     handleSpeakCurrentQuestion,
     onExitToMap,
     onNextStage,
+    openTypingPanel,
     pendingSync,
   ]);
 
@@ -995,8 +1321,10 @@ export function SideScrollerLevel({
       const ctx = canvas.getContext('2d');
 
       if (world && ctx) {
-        if (isModalOpenRef.current) {
+        if (isModalOpenRef.current || isTypingActiveRef.current) {
           clearMovementInputs();
+          world.autoBonkBlockId = null;
+          world.player.vx = 0;
         } else if (runStatusRef.current === 'dying') {
           // logicalW/H are CSS pixels, independent of the backing canvas's device pixel ratio.
           const view = camera(world, logicalW, logicalH);
@@ -1033,6 +1361,24 @@ export function SideScrollerLevel({
           if (stepEvents.clearedBaysCount !== clearedBaysCountRef.current) {
             clearedBaysCountRef.current = stepEvents.clearedBaysCount;
             setClearedBaysCount(stepEvents.clearedBaysCount);
+          }
+
+          if (stepEvents.nearTypingBayIndex !== nearTypingBayIndexRef.current) {
+            nearTypingBayIndexRef.current = stepEvents.nearTypingBayIndex;
+            setNearTypingBayIndex(stepEvents.nearTypingBayIndex);
+          }
+
+          if (
+            stepEvents.nearTypingBayIndex !== null &&
+            !isTypingActiveRef.current &&
+            !isModalOpenRef.current &&
+            !autoOpenedTypingBaysRef.current.has(stepEvents.nearTypingBayIndex)
+          ) {
+            const typingBay = world.bays[stepEvents.nearTypingBayIndex];
+            const ped = typingBay?.typingPedestal;
+            if (ped && world.player.x + world.player.width / 2 >= ped.x - 28) {
+              openTypingPanelRef.current(typingBay.index);
+            }
           }
 
           if (stepEvents.coinsCollectedDelta > 0) {
@@ -1190,7 +1536,13 @@ export function SideScrollerLevel({
   ]);
 
   const handleCanvasTap = (e: React.MouseEvent<HTMLCanvasElement>) => {
-    if (runStatusRef.current !== 'playing' || isModalOpenRef.current) return;
+    if (
+      runStatusRef.current !== 'playing' ||
+      isModalOpenRef.current ||
+      isTypingActiveRef.current
+    ) {
+      return;
+    }
     const world = worldRef.current;
     const canvas = canvasRef.current;
     if (!world || !canvas) return;
@@ -1198,6 +1550,19 @@ export function SideScrollerLevel({
     const rect = canvas.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
+
+    const tappedTypingBay = tapStageTypingPedestal(
+      world,
+      x,
+      y,
+      rect.width,
+      rect.height,
+    );
+    if (tappedTypingBay) {
+      openTypingPanel(tappedTypingBay.index);
+      return;
+    }
+
     const tapped = tapStageCanvasBlock(world, x, y, rect.width, rect.height);
     if (tapped) {
       playClick();
@@ -1223,11 +1588,13 @@ export function SideScrollerLevel({
     null;
 
   const questionModeLabel =
-    activeQuestion?.questionType === 'word_order'
-      ? `GHÉP CÂU (1 → ${wordOrderHud?.chunks.length || 4})`
-      : activeQuestion?.questionType === 'fill_blank'
-        ? 'ĐIỀN TỪ ĐÚNG'
-        : 'CHỌN ĐÁP ÁN';
+    activeQuestion?.questionType === 'typing'
+      ? 'GÕ ĐÁP ÁN'
+      : activeQuestion?.questionType === 'word_order'
+        ? `GHÉP CÂU (1 → ${wordOrderHud?.chunks.length || 4})`
+        : activeQuestion?.questionType === 'fill_blank'
+          ? 'ĐIỀN TỪ ĐÚNG'
+          : 'CHỌN ĐÁP ÁN';
 
   const wordOrderLine =
     activeQuestion?.questionType === 'word_order' &&
@@ -1295,7 +1662,8 @@ export function SideScrollerLevel({
   return (
     <div
       ref={containerRef}
-      className="relative h-dvh w-screen overflow-hidden bg-[#bae6fd] select-none"
+      tabIndex={-1}
+      className="relative h-dvh w-screen overflow-hidden bg-[#bae6fd] select-none focus:outline-none"
     >
       {/* Full-screen 100vw x 100dvh Continuous 2D Pixel Platformer Canvas */}
       <canvas
@@ -1383,6 +1751,7 @@ export function SideScrollerLevel({
           </div>
 
           {(runStatus === 'playing' || runStatus === 'dying') &&
+            !isTypingPanelOpen &&
             ((activeQuestion && !activeBayCompleted) || feedbackToast) && (
               <PixelFrame
                 variant="parchment"
@@ -1404,7 +1773,29 @@ export function SideScrollerLevel({
                           TRÙM
                         </PixelBadge>
                       )}
-                      {wordOrderLine ? (
+                      {activeQuestion.questionType === 'typing' ? (
+                        <button
+                          type="button"
+                          disabled={runStatus !== 'playing' || isModalOpen}
+                          onClick={(e) => {
+                            e.currentTarget.blur();
+                            openTypingPanel(activeBayIndex);
+                          }}
+                          className={`relative flex h-6 cursor-pointer items-center justify-center gap-1 rounded-[2px] px-2 text-xs font-extrabold after:absolute after:-inset-y-3 after:inset-x-0 ${
+                            nearTypingBayIndex === activeBayIndex
+                              ? 'rpg-btn-emerald'
+                              : 'rpg-btn-gold'
+                          }`}
+                        >
+                          <Keyboard size={14} strokeWidth={2.5} />
+                          <span>Gõ đáp án</span>
+                          {nearTypingBayIndex === activeBayIndex && (
+                            <kbd className="hidden text-[11px] sm:inline">
+                              [Enter]
+                            </kbd>
+                          )}
+                        </button>
+                      ) : wordOrderLine ? (
                         <div className="order-last w-full rounded-[2px] border border-[#047857] bg-[#ecfdf5] px-1.5 text-[13px] leading-[1.35] font-bold wrap-anywhere text-[#241307] sm:order-none sm:min-w-0 sm:flex-1 sm:text-sm">
                           Đã ghép: {wordOrderLine}
                         </div>
@@ -1496,8 +1887,33 @@ export function SideScrollerLevel({
         )}
       </ModalShell>
 
+      <TypingAnswerPanel
+        open={isTypingPanelOpen}
+        question={
+          activeQuestion?.questionType === 'typing' && !activeBayCompleted
+            ? activeQuestion
+            : null
+        }
+        questionNumber={displayQuestionNum}
+        totalQuestions={totalQuestions}
+        isBoss={activeBayIsBoss}
+        heartsLeft={hearts}
+        feedback={
+          typingFeedback &&
+          activeQuestion &&
+          typingFeedback.questionId === activeQuestion.id
+            ? typingFeedback
+            : null
+        }
+        onSubmit={handleSubmitTypingAnswer}
+        onClose={() => closeTypingPanel({ restoreFocus: true })}
+        onSpeakPrompt={() => handleSpeakCurrentQuestion(true)}
+        onAskAi={handleAskTypingTeacherAi}
+      />
+
       <TouchGamepad
         disabled={runStatus !== 'playing' || isModalOpen}
+        hidden={isTypingPanelOpen}
         onLeftChange={(pressed) => {
           touchLeftRef.current = pressed;
         }}
