@@ -125,15 +125,17 @@ describe('provider requests', () => {
     expect(objects).toBeGreaterThanOrEqual(2);
   });
 
-  it.each([400, 422])('retries a gateway %i once in json_object mode and accepts fenced JSON', async (status) => {
+  it.each([400, 422])('retries HTTP %i in json_object mode even if body cancellation hangs', async (status) => {
     const timeout = vi.spyOn(AbortSignal, 'timeout');
     const json = JSON.stringify({ questions: [blank] });
+    const cancel = vi.fn(() => new Promise<void>(() => {}));
     const fetchImpl = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(null, { status }))
+      .mockResolvedValueOnce(new Response(new ReadableStream({ cancel }), { status }))
       .mockResolvedValueOnce(completion('  ```json\n' + json + '\n```  '));
     const result = await harness.generateStageQuestionsHardened(request, { configOverride: openAi, fetchImpl });
     expect(result.source).toBe('ai');
     expect(timeout).toHaveBeenCalledExactlyOnceWith(45_000);
+    expect(cancel).toHaveBeenCalledOnce();
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     const [first, retry] = fetchImpl.mock.calls.map(([url, init]) => {
       expect(url).toBe('https://gateway.example/v1/chat/completions');
@@ -299,6 +301,27 @@ describe('validated questions', () => {
     const result = await generate([{ ...blank, prompt: 'I __ to school.' }]);
     expect(result.source).toBe('ai');
     expect(result.questions[0]).toMatchObject(blank);
+  });
+
+  it.each([
+    ['She __goes__ to school.', 'goes'],
+    ['She ___goes___ to school.', 'goes'],
+    ['She ___ to ___ school.', 'goes'],
+    ['She ___ to __school__.', 'goes'],
+  ])('rejects malformed blanks or underscore-wrapped words in "%s"', async (prompt, correctAnswer) => {
+    const result = await generate([{ ...blank, prompt, correctAnswer }]);
+    expect(result.source).toBe('fallback');
+    expect(result.questions.map((question) => question.prompt)).not.toContain('She ___goes___ to school.');
+  });
+
+  it('preserves valid fill_blank sentences when the target preposition or first verb repeats elsewhere', async () => {
+    const result = await generate([
+      { ...blank, prompt: 'There is a sofa ___ the room in my house.', correctAnswer: 'in' },
+      { ...blank, prompt: 'She goes where he goes.', correctAnswer: 'goes' },
+    ]);
+    expect(result.source).toBe('ai');
+    expect(result.questions[0]).toMatchObject({ prompt: 'There is a sofa ___ the room in my house.', correctAnswer: 'in' });
+    expect(result.questions[1]).toMatchObject({ prompt: 'She ___ where he goes.', correctAnswer: 'goes' });
   });
 
   it('rejects absent answers, substrings, missing multi-word blanks and invalid word counts', async () => {

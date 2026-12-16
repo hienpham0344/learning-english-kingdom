@@ -150,7 +150,7 @@ async function requestQuestions(
     },
   });
   if (response.status === 400 || response.status === 422) {
-    await response.body?.cancel();
+    void response.body?.cancel()?.catch(() => {});
     response = await post({ type: 'json_object' });
   }
   if (!response.ok) throw new Error(`OpenAI HTTP ${response.status}`);
@@ -211,8 +211,9 @@ function normalizeQuestion(
       if (words.length < 3 || words.length > 8) return null;
     } else {
       if (words.length > 2) return null;
-      prompt = prompt.replace(/_{2,}/g, '___');
-      if (!prompt.includes('___')) {
+      const standaloneBlank = /(?<![\p{L}\p{M}\p{N}_])___(?![\p{L}\p{M}\p{N}_])/gu;
+      prompt = prompt.replace(/(?<![\p{L}\p{M}\p{N}_])_{2,}(?![\p{L}\p{M}\p{N}_])/gu, '___');
+      if (!prompt.match(standaloneBlank)) {
         if (words.length !== 1) return null;
         const answer = correctAnswer.toLowerCase();
         let blanked = false;
@@ -226,8 +227,8 @@ function normalizeQuestion(
             return word;
           },
         );
-        if (!prompt.includes('___')) return null;
       }
+      if ((prompt.match(standaloneBlank)?.length ?? 0) !== 1 || /_[^_\s]+_/u.test(prompt)) return null;
     }
   }
 

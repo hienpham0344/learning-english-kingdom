@@ -218,7 +218,7 @@ async function requestTutor(
     json_schema: { name: 'tutor_explanation_payload', strict: true, schema: OPENAI_TUTOR_JSON_SCHEMA },
   });
   if (response.status === 400 || response.status === 422) {
-    await response.body?.cancel();
+    void response.body?.cancel()?.catch(() => {});
     response = await send({ type: 'json_object' });
   }
   if (!response.ok) throw new Error(`OpenAI HTTP ${response.status}`);
