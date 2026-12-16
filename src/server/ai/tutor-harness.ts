@@ -11,6 +11,7 @@ import { buildFallbackWrongAnswerReply } from './fallback';
 type AiConfig = aiConfig.ResolvedAiConfig;
 export interface TutorDependencies {
   fetchImpl?: typeof fetch;
+  timeoutMs?: number;
   configOverride?: AiConfig;
   sqlOverride?: (
     strings: TemplateStringsArray,
@@ -22,6 +23,7 @@ export interface TutorDependencies {
   };
 }
 
+export const DEFAULT_TUTOR_AI_TIMEOUT_MS = 15_000;
 export const MAX_TUTOR_REPLY_LENGTH = 420;
 
 export function sanitizeNpcName(rawNpcName?: string | null): string {
@@ -170,9 +172,10 @@ async function requestTutor(
   config: AiConfig,
   { systemInstruction, userPrompt }: ReturnType<typeof buildPrompts>,
   fetchImpl: typeof fetch,
+  timeoutMs = DEFAULT_TUTOR_AI_TIMEOUT_MS,
 ): Promise<string> {
   // One deadline covers both attempts on gateways without JSON Schema support.
-  const signal = AbortSignal.timeout(4500);
+  const signal = AbortSignal.timeout(timeoutMs);
   const baseUrl = config.baseUrl.replace(/\/+$/, '');
   if (config.provider === 'gemini') {
     const response = await fetchImpl(`${baseUrl}/models/${encodeURIComponent(config.model)}:generateContent`, {
@@ -214,7 +217,7 @@ async function requestTutor(
     type: 'json_schema',
     json_schema: { name: 'tutor_explanation_payload', strict: true, schema: OPENAI_TUTOR_JSON_SCHEMA },
   });
-  if (response.status === 400) {
+  if (response.status === 400 || response.status === 422) {
     await response.body?.cancel();
     response = await send({ type: 'json_object' });
   }
@@ -315,8 +318,9 @@ export async function explainWrongAnswerHardened(
   let reply: string | null;
   try {
     const prompts = buildPrompts(question, sanitized, npcName);
-    const output = await requestTutor(config, prompts, deps.fetchImpl ?? fetch);
-    reply = composeReply(tutorPayload.parse(JSON.parse(output)));
+    const output = await requestTutor(config, prompts, deps.fetchImpl ?? fetch, deps.timeoutMs);
+    const json = output.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
+    reply = composeReply(tutorPayload.parse(JSON.parse(json)));
   } catch {
     return fallback(sanitized || '(chưa trả lời)');
   }

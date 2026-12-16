@@ -15,6 +15,7 @@ export interface StageHarnessDeps {
   timeoutMs?: number;
 }
 
+export const DEFAULT_STAGE_AI_TIMEOUT_MS = 45_000;
 const DEFAULT_TYPES: QuestionType[] = ['multiple_choice', 'fill_blank', 'word_order'];
 
 const SYSTEM_INSTRUCTION = `You write Grade 6 English questions for Vietnam's SGK Global Success, CEFR A1-A2.
@@ -94,7 +95,7 @@ async function requestQuestions(
   config: ResolvedStageAiConfig,
   prompt: string,
   types: QuestionType[],
-  { fetchImpl = fetch, timeoutMs = 12000 }: StageHarnessDeps,
+  { fetchImpl = fetch, timeoutMs = DEFAULT_STAGE_AI_TIMEOUT_MS }: StageHarnessDeps,
 ): Promise<string> {
   const baseUrl = config.baseUrl.replace(/\/+$/, '');
   const headers = { 'Content-Type': 'application/json' };
@@ -148,7 +149,7 @@ async function requestQuestions(
       schema: responseSchema(types, true),
     },
   });
-  if (response.status === 400) {
+  if (response.status === 400 || response.status === 422) {
     await response.body?.cancel();
     response = await post({ type: 'json_object' });
   }
@@ -210,7 +211,7 @@ function normalizeQuestion(
       if (words.length < 3 || words.length > 8) return null;
     } else {
       if (words.length > 2) return null;
-      prompt = prompt.replace(/_{4,}/g, '___');
+      prompt = prompt.replace(/_{2,}/g, '___');
       if (!prompt.includes('___')) {
         if (words.length !== 1) return null;
         const answer = correctAnswer.toLowerCase();

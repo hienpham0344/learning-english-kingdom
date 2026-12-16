@@ -206,15 +206,18 @@ describe('Native structured output and prompts', () => {
     expect(prompt).toContain('<untrusted_student_answer>quả táo &lt;3&gt;</untrusted_student_answer>');
   });
 
-  it('sends strict OpenAI JSON Schema and retries HTTP 400 once using JSON object mode', async () => {
+  it.each([400, 422])('sends strict OpenAI JSON Schema and retries HTTP %i once in JSON object mode', async status => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
     const deps = offline();
-    deps.fetchImpl.mockResolvedValueOnce(new Response(null, { status: 400 }));
+    deps.fetchImpl.mockResolvedValueOnce(new Response(null, { status }));
     const result = await explainWrongAnswerHardened(params, deps);
     expect(result).toEqual({ reply: expected, source: 'ai', npcName: 'Cô Mai' });
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(15_000);
     expect(deps.fetchImpl).toHaveBeenCalledTimes(2);
     for (const [url, init] of deps.fetchImpl.mock.calls) {
       expect(url).toBe('https://offline.invalid/v1/chat/completions');
       expect(init?.signal).toBeInstanceOf(AbortSignal);
+      expect(init?.signal).toBe(timeout.mock.results[0].value);
     }
     const body = requestBody(deps);
     expect(body.temperature).toBe(0.35);
@@ -238,7 +241,19 @@ describe('Native structured output and prompts', () => {
     expect(requestBody(deps, 1)).toEqual({ ...body, response_format: { type: 'json_object' } });
   });
 
-  it.each([['openai', 400, 2], ['openai', 401, 1], ['openai', 429, 1], ['openai', 503, 1], ['gemini', 400, 1]] as const)(
+  it('passes a custom tutor timeout to fetch', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    const deps = offline();
+    const result = await explainWrongAnswerHardened(params, { ...deps, timeoutMs: 1234 });
+    expect(result.source).toBe('ai');
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(1234);
+    expect(deps.fetchImpl.mock.calls[0][1]?.signal).toBe(timeout.mock.results[0].value);
+  });
+
+  it.each([
+    ['openai', 400, 2], ['openai', 422, 2], ['openai', 401, 1],
+    ['openai', 429, 1], ['openai', 503, 1], ['gemini', 400, 1],
+  ] as const)(
     'falls back on %s HTTP %d after %d attempt(s)', async (provider, status, count) => {
       const deps = offline(provider);
       deps.fetchImpl.mockImplementation(async () => new Response(null, { status }));
@@ -267,6 +282,7 @@ describe('Validation and cache integrity', () => {
 
   it.each([
     'not JSON', '{}', { ...payload, flaggedOffTopicOrInjection: 'false' },
+    '```json\n' + JSON.stringify({ ...payload, flaggedOffTopicOrInjection: true }) + '\n```',
     { ...payload, extra: 'untrusted' }, { ...payload, mistakeExplanationVi: 123 },
     { ...payload, encouragementVi: '** **' }, { ...payload, mistakeExplanationVi: '<i></i>' },
     { ...payload, memoryTipVi: 'https://offline.invalid' },
@@ -275,6 +291,17 @@ describe('Validation and cache integrity', () => {
     deps.fetchImpl.mockResolvedValueOnce(completion(invalid));
     expect((await explainWrongAnswerHardened(params, deps)).source).toBe('fallback');
     expect(deps.sqlOverride).toHaveBeenCalledTimes(1);
+  });
+
+  it('parses fenced JSON and caches only the validated reply', async () => {
+    const deps = offline();
+    deps.fetchImpl.mockResolvedValueOnce(completion('  ```json\n' + JSON.stringify(payload) + '\n```  '));
+    const result = await explainWrongAnswerHardened(params, deps);
+    expect(result).toMatchObject({ source: 'ai', reply: expected });
+    expect(deps.sqlOverride).toHaveBeenCalledTimes(2);
+    const [read, write] = deps.sqlOverride.mock.calls;
+    expect(read.slice(1)).toEqual([question.id, 'goed']);
+    expect(write.slice(1)).toEqual([question.id, 'goed', expected, 'openai']);
   });
 
   it('strips formatting, HTML, URLs and newlines and caches only the final plain text', async () => {

@@ -125,16 +125,19 @@ describe('provider requests', () => {
     expect(objects).toBeGreaterThanOrEqual(2);
   });
 
-  it('retries a gateway 400 once in json_object mode and accepts fenced JSON', async () => {
+  it.each([400, 422])('retries a gateway %i once in json_object mode and accepts fenced JSON', async (status) => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
     const json = JSON.stringify({ questions: [blank] });
     const fetchImpl = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(null, { status: 400 }))
+      .mockResolvedValueOnce(new Response(null, { status }))
       .mockResolvedValueOnce(completion('  ```json\n' + json + '\n```  '));
     const result = await harness.generateStageQuestionsHardened(request, { configOverride: openAi, fetchImpl });
     expect(result.source).toBe('ai');
+    expect(timeout).toHaveBeenCalledExactlyOnceWith(45_000);
     expect(fetchImpl).toHaveBeenCalledTimes(2);
     const [first, retry] = fetchImpl.mock.calls.map(([url, init]) => {
       expect(url).toBe('https://gateway.example/v1/chat/completions');
+      expect(init?.signal).toBe(timeout.mock.results[0].value);
       return JSON.parse(String(init?.body));
     });
     expect(first.response_format.type).toBe('json_schema');
@@ -143,6 +146,7 @@ describe('provider requests', () => {
 
   it.each([
     [openAi, 400, 2],
+    [openAi, 422, 2],
     [openAi, 500, 1],
     [gemini, 400, 1],
     [gemini, 500, 1],
@@ -289,6 +293,12 @@ describe('validated questions', () => {
       expect.objectContaining({ prompt: 'We ___ every day.', correctAnswer: 'play tennis' }),
       expect.objectContaining({ prompt: 'The cat sits on a ___.', correctAnswer: 'mat' }),
     ]);
+  });
+
+  it('keeps a fill_blank question with a two-underscore blank', async () => {
+    const result = await generate([{ ...blank, prompt: 'I __ to school.' }]);
+    expect(result.source).toBe('ai');
+    expect(result.questions[0]).toMatchObject(blank);
   });
 
   it('rejects absent answers, substrings, missing multi-word blanks and invalid word counts', async () => {
