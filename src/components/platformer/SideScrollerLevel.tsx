@@ -63,6 +63,7 @@ import {
   PixelHearts,
   PixelStars,
 } from '@/components/pixel/PixelFrame';
+import { ChapterEntranceScreen } from '@/components/platformer/ChapterEntranceScreen';
 import { TouchGamepad } from '@/components/platformer/TouchGamepad';
 import {
   TypingAnswerPanel,
@@ -269,6 +270,7 @@ export function SideScrollerLevel({
   onBattleSynced,
 }: SideScrollerLevelProps) {
   const [runStatus, setRunStatus] = useState<RunStatus>('loading');
+  const [entrancePhase, setEntrancePhase] = useState<'entering' | 'exiting' | 'hidden'>('entering');
   const [loadError, setLoadError] = useState<string | null>(null);
   const [questions, setQuestions] = useState<QuestionItem[]>([]);
 
@@ -361,6 +363,7 @@ export function SideScrollerLevel({
   const battleAbortRef = useRef<AbortController | null>(null);
   const aiAbortRef = useRef<AbortController | null>(null);
   const aiSeqRef = useRef<number>(0);
+  const entranceTimerRef = useRef<number | null>(null);
 
   const clearMovementInputs = useCallback(() => {
     keyLeftRef.current = false;
@@ -520,9 +523,48 @@ export function SideScrollerLevel({
       if (feedbackTimerRef.current !== null) {
         window.clearTimeout(feedbackTimerRef.current);
       }
+      if (entranceTimerRef.current !== null) {
+        window.clearTimeout(entranceTimerRef.current);
+      }
       stopSpeaking();
     };
   }, []);
+
+  useEffect(() => {
+    if (entranceTimerRef.current !== null) {
+      window.clearTimeout(entranceTimerRef.current);
+      entranceTimerRef.current = null;
+    }
+
+    if (runStatus === 'loading') {
+      setEntrancePhase('entering');
+      return;
+    }
+
+    if (runStatus === 'playing') {
+      const prefersReduced =
+        typeof window !== 'undefined' &&
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+      if (prefersReduced) {
+        setEntrancePhase('hidden');
+        return;
+      }
+
+      setEntrancePhase((prev) => {
+        if (prev === 'hidden') return 'hidden';
+        entranceTimerRef.current = window.setTimeout(() => {
+          entranceTimerRef.current = null;
+          setEntrancePhase('hidden');
+        }, 280);
+        return 'exiting';
+      });
+      return;
+    }
+
+    setEntrancePhase('hidden');
+  }, [runStatus]);
 
   useEffect(() => {
     setTeacherImgFailed(false);
@@ -1569,8 +1611,8 @@ export function SideScrollerLevel({
     }
   };
 
-  const handleToggleSound = (e: React.MouseEvent<HTMLButtonElement>) => {
-    e.currentTarget.blur();
+  const handleToggleSound = (e?: React.MouseEvent<HTMLButtonElement>) => {
+    e?.currentTarget.blur();
     const nextMuted = toggleSoundMuted();
     setMuted(nextMuted);
   };
@@ -1659,6 +1701,8 @@ export function SideScrollerLevel({
     </div>
   );
 
+  const showCombatHud = runStatus !== 'loading' && runStatus !== 'error';
+
   return (
     <div
       ref={containerRef}
@@ -1674,7 +1718,12 @@ export function SideScrollerLevel({
         style={{ imageRendering: 'pixelated' }}
       />
 
-      <header className="fixed inset-x-0 top-0 z-30 pointer-events-none px-2 pt-2 sm:px-4">
+      {showCombatHud && (
+        <header
+          className={`fixed inset-x-0 top-0 z-30 pointer-events-none px-2 pt-2 transition-opacity duration-200 sm:px-4 ${
+            entrancePhase === 'entering' ? 'opacity-0' : 'opacity-100'
+          }`}
+        >
         <div className="mx-auto w-full max-w-4xl flex flex-col gap-1.5">
           <div className="rpg-wood-slim pointer-events-auto grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 rounded-[2px] px-2.5 py-1.5 sm:px-3.5">
             <div className="min-w-0 flex items-center gap-1.5 sm:gap-3 overflow-hidden">
@@ -1832,7 +1881,8 @@ export function SideScrollerLevel({
               </PixelFrame>
             )}
         </div>
-      </header>
+        </header>
+      )}
 
       <ModalShell
         open={isExplanationModalOpen}
@@ -1911,41 +1961,41 @@ export function SideScrollerLevel({
         onAskAi={handleAskTypingTeacherAi}
       />
 
-      <TouchGamepad
-        disabled={runStatus !== 'playing' || isModalOpen}
-        hidden={isTypingPanelOpen}
-        onLeftChange={(pressed) => {
-          touchLeftRef.current = pressed;
-        }}
-        onRightChange={(pressed) => {
-          touchRightRef.current = pressed;
-        }}
-        onJumpPress={() => {
-          if (!touchJumpHeldRef.current) {
-            jumpQueuedRef.current = true;
-          }
-          touchJumpHeldRef.current = true;
-        }}
-        onJumpRelease={() => {
-          touchJumpHeldRef.current = false;
-        }}
-      />
+      {showCombatHud && (
+        <TouchGamepad
+          disabled={runStatus !== 'playing' || isModalOpen}
+          hidden={isTypingPanelOpen}
+          onLeftChange={(pressed) => {
+            touchLeftRef.current = pressed;
+          }}
+          onRightChange={(pressed) => {
+            touchRightRef.current = pressed;
+          }}
+          onJumpPress={() => {
+            if (!touchJumpHeldRef.current) {
+              jumpQueuedRef.current = true;
+            }
+            touchJumpHeldRef.current = true;
+          }}
+          onJumpRelease={() => {
+            touchJumpHeldRef.current = false;
+          }}
+        />
+      )}
 
-      {/* 16-bit RPG Loading Overlay */}
-      {runStatus === 'loading' && (
-        <div className="fixed inset-0 z-40 flex items-center justify-center bg-[#0f172a]/70 px-4">
-          <div className="relative border-4 border-[#1e0f07] bg-[#4a2511] p-1.5 shadow-[0_8px_0_#090d16]">
-            <PixelCornerRivets />
-            <div className="border-2 border-[#d97706] bg-[#fff8e7] px-6 py-4 text-center shadow-[inset_2px_2px_0_#ffffff]">
-              <p className="text-xs font-extrabold tracking-wider text-[#b45309] uppercase">
-                {stage.title}
-              </p>
-              <p className="mt-1 text-sm font-extrabold text-[#1c130c]">
-                Đang mở cổng ải Vương Quốc...
-              </p>
-            </div>
-          </div>
-        </div>
+      {/* RPG Chapter Entrance & Non-blocking Transition */}
+      {(runStatus === 'loading' ||
+        runStatus === 'error' ||
+        entrancePhase !== 'hidden') && (
+        <ChapterEntranceScreen
+          stage={stage}
+          player={player}
+          exiting={runStatus === 'playing' && entrancePhase === 'exiting'}
+          errorBackdropOnly={runStatus === 'error'}
+          muted={muted}
+          onToggleSound={() => handleToggleSound()}
+          onExitToMap={onExitToMap}
+        />
       )}
 
       <ModalShell
