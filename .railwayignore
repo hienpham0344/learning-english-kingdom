@@ -6,3 +6,7 @@ coverage
 *.tsbuildinfo
 .vercel
 .agents
+.github
+tests
+test-results
+playwright-report

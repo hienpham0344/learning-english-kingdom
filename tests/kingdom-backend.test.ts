@@ -684,7 +684,9 @@ describe('Keyless AI Fallback Engine & Teacher Auth Signing', () => {
   });
 });
 
-describe('Live Neon Postgres Schema & Grade-6 Seed Verification', () => {
+describe.runIf(Boolean(process.env.DATABASE_URL?.trim()))(
+  'Live Neon Postgres Schema & Grade-6 Seed Verification',
+  () => {
   it('seeds all 6 Grade-6 Global Success stages and >= 50 curated questions in Neon', async () => {
     await ensureSchemaAndSeed();
     const settings = await getKingdomSettings();
