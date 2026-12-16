@@ -1,18 +1,19 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { MONSTER_SPRITES } from '@/lib/constants';
+import { validateQuestionPayload } from '@/lib/question-validation';
 import {
   ensureSchemaAndSeed,
   getPublishedRegularQuestionCount,
   getSql,
   mapQuestionRow,
   mapStageSummaryRow,
+  serializeAcceptedAnswers,
   slugifyStageId,
 } from '@/lib/server/db';
 import { requireTeacherAuth } from '@/lib/server/teacher-auth';
 import type {
   MonsterSpriteId,
   QuestionItem,
-  QuestionType,
   StageSummary,
 } from '@/types/kingdom';
 
@@ -231,46 +232,14 @@ export async function POST(request: NextRequest) {
         );
       }
 
-      const prompt = String(qInput.prompt ?? '').trim();
-      const correctAnswer = String(qInput.correctAnswer ?? '').trim();
-      if (!prompt || !correctAnswer) {
-        return NextResponse.json(
-          { error: 'Vui lòng nhập đầy đủ nội dung câu hỏi và đáp án đúng.' },
-          { status: 400 },
-        );
+      const result = validateQuestionPayload(qInput);
+      if (!result.ok) {
+        return NextResponse.json({ error: result.error }, { status: 400 });
       }
-
-      const rawType = String(qInput.questionType ?? 'multiple_choice').trim();
-      const questionType: QuestionType =
-        rawType === 'fill_blank' || rawType === 'word_order'
-          ? rawType
-          : 'multiple_choice';
-
-      let options: string[] | null = null;
-      if (questionType === 'multiple_choice') {
-        const rawOpts = Array.isArray(qInput.options)
-          ? qInput.options.map((o) => String(o).trim()).filter(Boolean)
-          : [];
-        if (rawOpts.length < 2) {
-          return NextResponse.json(
-            { error: 'Câu hỏi trắc nghiệm cần ít nhất 2 lựa chọn.' },
-            { status: 400 },
-          );
-        }
-        options = rawOpts;
-      } else if (questionType === 'word_order' && Array.isArray(qInput.options)) {
-        const rawOpts = qInput.options
-          .map((o) => (typeof o === 'string' ? o.trim() : ''))
-          .filter(Boolean);
-        if (rawOpts.length >= 2) options = rawOpts;
-      }
-
-      const ttsText = String(qInput.ttsText ?? '').trim() || correctAnswer;
-      const explanationVi =
-        String(qInput.explanationVi ?? '').trim() || `Đáp án đúng là "${correctAnswer}".`;
-
-      const points = Math.max(10, Number(qInput.points ?? 100) || 100);
+      const { questionType, prompt, options, correctAnswer, ttsText, explanationVi, points } =
+        result.data;
       const optionsJson = options ? JSON.stringify(options) : null;
+      const acceptedAnswersJson = serializeAcceptedAnswers(result.data);
 
       if (action === 'update_question') {
         const questionId = String(body.questionId ?? qInput.id ?? '').trim();
@@ -290,6 +259,7 @@ export async function POST(request: NextRequest) {
                 tts_text = ${ttsText},
                 options = ${optionsJson}::jsonb,
                 correct_answer = ${correctAnswer},
+                accepted_answers = ${acceptedAnswersJson}::jsonb,
                 explanation_vi = ${explanationVi},
                 points = ${points}
             WHERE id = ${questionId}::uuid AND stage_id = ${stageId}
@@ -318,6 +288,7 @@ export async function POST(request: NextRequest) {
           tts_text,
           options,
           correct_answer,
+          accepted_answers,
           explanation_vi,
           points
         )
@@ -328,6 +299,7 @@ export async function POST(request: NextRequest) {
           ${ttsText},
           ${optionsJson}::jsonb,
           ${correctAnswer},
+          ${acceptedAnswersJson}::jsonb,
           ${explanationVi},
           ${points}
         )

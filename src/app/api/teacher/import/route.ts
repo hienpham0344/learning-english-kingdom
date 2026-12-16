@@ -5,6 +5,7 @@ import {
   getSql,
   mapQuestionRow,
   mapStageSummaryRow,
+  serializeAcceptedAnswers,
   slugifyStageId,
 } from '@/lib/server/db';
 import { parseImportedQuestions } from '@/lib/import-parser';
@@ -130,6 +131,7 @@ export async function POST(request: NextRequest) {
           tts_text,
           options,
           correct_answer,
+          accepted_answers,
           explanation_vi,
           points
         )
@@ -140,6 +142,7 @@ export async function POST(request: NextRequest) {
           ${q.ttsText},
           ${optionsJson}::jsonb,
           ${q.correctAnswer},
+          ${serializeAcceptedAnswers(q)}::jsonb,
           ${q.explanationVi},
           ${q.points}
         )

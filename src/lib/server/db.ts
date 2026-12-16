@@ -161,11 +161,14 @@ async function runSchemaAndSeedInternal(): Promise<void> {
       tts_text TEXT,
       options JSONB,
       correct_answer TEXT NOT NULL,
+      accepted_answers JSONB,
       explanation_vi TEXT NOT NULL,
       points INT NOT NULL DEFAULT 100,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     )
   `;
+
+  await sql`ALTER TABLE questions ADD COLUMN IF NOT EXISTS accepted_answers JSONB`;
 
   await sql`
     CREATE INDEX IF NOT EXISTS idx_questions_stage_id ON questions (stage_id)
@@ -280,6 +283,7 @@ async function runSchemaAndSeedInternal(): Promise<void> {
             tts_text,
             options,
             correct_answer,
+            accepted_answers,
             explanation_vi,
             points
           )
@@ -290,6 +294,7 @@ async function runSchemaAndSeedInternal(): Promise<void> {
             ${q.ttsText},
             ${optionsJson}::jsonb,
             ${q.correctAnswer},
+            ${serializeAcceptedAnswers(q)}::jsonb,
             ${q.explanationVi},
             ${q.points}
           )
@@ -381,24 +386,35 @@ export async function getKingdomSettings(): Promise<KingdomSettingsRow> {
   };
 }
 
-export function parseOptionsColumn(raw: unknown): string[] | null {
-  if (!raw) {
-    return null;
-  }
-  if (Array.isArray(raw)) {
-    return raw.map((item) => String(item));
-  }
+export function serializeAcceptedAnswers(
+  question: Pick<QuestionItem, 'questionType' | 'acceptedAnswers'>,
+): string | null {
+  return question.questionType === 'typing' && question.acceptedAnswers?.length
+    ? JSON.stringify(question.acceptedAnswers)
+    : null;
+}
+
+function parseArrayColumn(raw: unknown): unknown[] | null {
   if (typeof raw === 'string') {
     try {
-      const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed)) {
-        return parsed.map((item) => String(item));
-      }
+      raw = JSON.parse(raw);
     } catch {
       return null;
     }
   }
-  return null;
+  return Array.isArray(raw) ? raw : null;
+}
+
+export function parseOptionsColumn(raw: unknown): string[] | null {
+  return parseArrayColumn(raw)?.map(String) ?? null;
+}
+
+function parseAcceptedAnswersColumn(raw: unknown): string[] | null {
+  const answers = parseArrayColumn(raw)
+    ?.filter((item): item is string => typeof item === 'string')
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return answers?.length ? answers : null;
 }
 
 export function mapQuestionRow(
@@ -407,7 +423,7 @@ export function mapQuestionRow(
 ): QuestionItem {
   const questionType = String(row.question_type) as QuestionType;
   const correctAnswer = String(row.correct_answer ?? '');
-  const options = parseOptionsColumn(row.options);
+  const options = questionType === 'typing' ? null : parseOptionsColumn(row.options);
 
   const item: QuestionItem = {
     id: String(row.id),
@@ -417,6 +433,8 @@ export function mapQuestionRow(
     ttsText: row.tts_text != null ? String(row.tts_text) : null,
     options,
     correctAnswer,
+    acceptedAnswers:
+      questionType === 'typing' ? parseAcceptedAnswersColumn(row.accepted_answers) : null,
     explanationVi: String(row.explanation_vi ?? ''),
     points: Number(row.points ?? 100),
   };

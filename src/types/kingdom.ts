@@ -1,4 +1,4 @@
-export type QuestionType = 'multiple_choice' | 'fill_blank' | 'word_order';
+export type QuestionType = 'multiple_choice' | 'fill_blank' | 'word_order' | 'typing';
 
 export type RoyalRankId =
   | 'king'
@@ -99,6 +99,7 @@ export interface QuestionItem {
   ttsText?: string | null;
   options?: string[] | null;
   correctAnswer: string;
+  acceptedAnswers?: string[] | null;
   explanationVi: string;
   points: number;
   letterTiles?: string[];
@@ -192,6 +193,7 @@ export interface AiGenerateQuestionsRequest {
   monsterSprite: string;
   description?: string;
   questionCount: number;
+  questionTypes?: QuestionType[];
 }
 
 export interface ImportQuestionsRequest {

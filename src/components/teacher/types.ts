@@ -51,7 +51,7 @@ export function getFallbackTeacherSpriteUrl(): string {
   return NPC_TEACHER_SPRITE;
 }
 
-export const QUESTION_TYPES = ['multiple_choice', 'fill_blank', 'word_order'] as const;
+export const QUESTION_TYPES = ['multiple_choice', 'fill_blank', 'word_order', 'typing'] as const;
 
 export interface QuestionBankActions {
   onRefreshStages: () => Promise<void>;
@@ -66,6 +66,8 @@ export function getQuestionTypeLabelVi(type: QuestionType): string {
       return 'Từ vựng · Ghép chữ';
     case 'word_order':
       return 'Sắp xếp câu';
+    case 'typing':
+      return 'Nhập đáp án';
     default:
       return type;
   }
@@ -79,6 +81,8 @@ export function getQuestionTypeBadgeVariant(type: QuestionType): PixelBadgeVaria
       return 'emerald';
     case 'word_order':
       return 'gold';
+    case 'typing':
+      return 'slate';
   }
 }
 

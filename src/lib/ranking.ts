@@ -4,7 +4,7 @@ import {
   calculateRoyalRank,
   resolveRoyalRank,
 } from '@/lib/constants';
-import type { QuestionItem, RoyalRankInfo } from '@/types/kingdom';
+import type { QuestionItem, QuestionType, RoyalRankInfo } from '@/types/kingdom';
 
 export { ROYAL_RANKS, ROYAL_RANK_LIST, calculateRoyalRank, resolveRoyalRank };
 
@@ -119,10 +119,43 @@ export function buildUnikeyTelexCandidates(raw: string): string[] {
   return Array.from(candidates).filter(Boolean);
 }
 
+export function normalizeTypingAnswer(raw: string): string {
+  return raw
+    .normalize('NFC')
+    .replace(/[‘’]/g, "'")
+    .replace(/[“”]/g, '"')
+    .trim()
+    .replace(/\s+/g, ' ')
+    .toLowerCase();
+}
+
+type GradingQuestion = Pick<QuestionItem, 'questionType' | 'correctAnswer' | 'acceptedAnswers'>;
+
+export function isAnswerCorrect(question: GradingQuestion, submitted: string): boolean;
 export function isAnswerCorrect(
-  question: Pick<QuestionItem, 'questionType' | 'correctAnswer'>,
+  questionType: QuestionType,
+  studentAnswer: string,
+  correctAnswer: string,
+  acceptedAnswers?: string[] | null,
+): boolean;
+export function isAnswerCorrect(
+  questionOrType: GradingQuestion | QuestionType,
   submitted: string,
+  correctAnswer = '',
+  acceptedAnswers?: string[] | null,
 ): boolean {
+  const question = typeof questionOrType === 'string'
+    ? { questionType: questionOrType, correctAnswer, acceptedAnswers }
+    : questionOrType;
+
+  if (question.questionType === 'typing') {
+    const answer = normalizeTypingAnswer(submitted);
+    if (!answer) return false;
+    return [question.correctAnswer, ...(question.acceptedAnswers ?? [])].some(
+      (target) => normalizeTypingAnswer(target) === answer,
+    );
+  }
+
   const target = normalizeEnglishAnswer(question.correctAnswer);
   if (!target) {
     return false;
@@ -138,7 +171,7 @@ export function isAnswerCorrect(
   }
 
   // For fill_blank and word_order, also tolerate Unikey Telex vowel transformations
-  if (question.questionType !== 'multiple_choice') {
+  if (question.questionType === 'fill_blank' || question.questionType === 'word_order') {
     const candidates = buildUnikeyTelexCandidates(submitted);
     if (candidates.includes(target)) {
       return true;

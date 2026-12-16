@@ -1,7 +1,8 @@
 import { DEFAULT_NPC_NAME } from '@/lib/constants';
 import { getKingdomSettings, getSql, loadEnvLocalIfNeeded } from '@/lib/server/db';
 import type { ParsedImportQuestion } from '@/lib/import-parser';
-import { normalizeEnglishAnswer } from '@/lib/ranking';
+import { isQuestionType, normalizeAcceptedAnswers } from '@/lib/question-validation';
+import { normalizeEnglishAnswer, normalizeTypingAnswer } from '@/lib/ranking';
 import { SEED_STAGES } from '@/lib/server/seed-data';
 import type {
   AiExplainResponse,
@@ -142,14 +143,17 @@ export function buildFallbackWrongAnswerReply(
   wrongAnswer: string,
 ): string {
   const cleanWrong = (wrongAnswer || '').trim();
+  const action = question.questionType === 'typing' ? 'nhập' : 'chọn';
   const intro = cleanWrong
-    ? `Đừng buồn nhé hiệp sĩ nhỏ! Em vừa chọn "${cleanWrong}", nhưng đáp án chính xác là "${question.correctAnswer}".`
+    ? `Đừng buồn nhé hiệp sĩ nhỏ! Em vừa ${action} "${cleanWrong}", nhưng đáp án chính xác là "${question.correctAnswer}".`
     : `Cố lên nhé hiệp sĩ nhỏ! Đáp án chính xác của câu này là "${question.correctAnswer}".`;
 
   const coreExplanation = (question.explanationVi || '').trim();
 
   let memoryTip = '';
-  if (question.questionType === 'fill_blank') {
+  if (question.questionType === 'typing') {
+    memoryTip = 'Mẹo nhớ nhanh: Em hãy kiểm tra lại chính tả, dấu thanh và dấu câu nhé!';
+  } else if (question.questionType === 'fill_blank') {
     memoryTip = `Mẹo nhớ nhanh: Hãy đọc to từ "${question.correctAnswer}" (${question.correctAnswer.length} chữ cái) 2 lần để nhớ mặt chữ thật chắc nhé!`;
   } else if (question.questionType === 'word_order') {
     memoryTip =
@@ -257,8 +261,14 @@ export async function explainWrongAnswer(params: {
 }): Promise<AiExplainResponse> {
   const config = await resolveActiveAiConfig();
   const npcName = params.npcName || config.npcName || DEFAULT_NPC_NAME;
-  const wrongNorm =
-    normalizeEnglishAnswer(params.wrongAnswer || '').slice(0, 120) || '__empty__';
+  const isTyping = params.question.questionType === 'typing';
+  const wrongAnswer = isTyping ? normalizeTypingAnswer(params.wrongAnswer) : params.wrongAnswer;
+  const correctAnswer = isTyping
+    ? normalizeTypingAnswer(params.question.correctAnswer)
+    : params.question.correctAnswer;
+  const wrongNorm = isTyping
+    ? `typing:${wrongAnswer.slice(0, 120)}`
+    : normalizeEnglishAnswer(wrongAnswer || '').slice(0, 120) || '__empty__';
 
   const canUseDbCache =
     Boolean(process.env.DATABASE_URL) && UUID_REGEX.test(params.question.id);
@@ -291,11 +301,17 @@ export async function explainWrongAnswer(params: {
       const userPrompt = [
         `Câu hỏi: ${params.question.prompt}`,
         `Loại câu: ${params.question.questionType}`,
-        params.question.options?.length
+        isTyping
+          ? 'Học sinh tự nhập đáp án. Bỏ qua hoa thường và khoảng trắng thừa, giữ dấu thanh và dấu câu.'
+          : '',
+        !isTyping && params.question.options?.length
           ? `Các lựa chọn: ${params.question.options.join(' | ')}`
           : '',
-        `Học sinh trả lời sai: "${params.wrongAnswer || '(bỏ trống)'}"`,
-        `Đáp án đúng: "${params.question.correctAnswer}"`,
+        `Học sinh trả lời sai: "${wrongAnswer || '(bỏ trống)'}"`,
+        `Đáp án đúng: "${correctAnswer}"`,
+        isTyping && params.question.acceptedAnswers?.length
+          ? `Các đáp án khác được chấp nhận: ${params.question.acceptedAnswers.map(normalizeTypingAnswer).join(' | ')}`
+          : '',
         `Gợi ý sư phạm gốc: ${params.question.explanationVi}`,
       ]
         .filter(Boolean)
@@ -911,6 +927,7 @@ function extractCustomVocabFromTopic(
 
 function buildCustomVocabQuestions(
   pairs: Array<{ english: string; meaningVi: string }>,
+  questionTypes: QuestionType[],
 ): ParsedImportQuestion[] {
   const fallbackDistractors = [
     'calculator',
@@ -924,10 +941,14 @@ function buildCustomVocabQuestions(
   const generated: ParsedImportQuestion[] = [];
 
   pairs.forEach((pair, idx) => {
-    const mode = idx % 3;
-    const singleWord = !/\s/.test(pair.english);
-
-    if (mode === 0 || (!singleWord && mode === 1)) {
+    const defaults: QuestionType[] = [
+      'multiple_choice',
+      /\s/.test(pair.english) ? 'multiple_choice' : 'fill_blank',
+      'word_order',
+    ];
+    const types = questionTypes.length ? questionTypes : defaults;
+    const questionType = types[idx % types.length];
+    if (questionType === 'multiple_choice') {
       const distractors = [
         ...allWords.filter(
           (w) => normalizeEnglishAnswer(w) !== normalizeEnglishAnswer(pair.english),
@@ -946,14 +967,19 @@ function buildCustomVocabQuestions(
         explanationVi: `"${pair.english}" có nghĩa tiếng Việt là "${pair.meaningVi}".`,
         points: 100,
       });
-    } else if (mode === 1 && singleWord) {
+    } else if (questionType === 'fill_blank' || questionType === 'typing') {
+      const typing = questionType === 'typing';
       generated.push({
-        questionType: 'fill_blank',
-        prompt: `Ghép chữ cái để viết từ Tiếng Anh có nghĩa là "${pair.meaningVi}":`,
+        questionType,
+        prompt: typing
+          ? `Nhập từ hoặc cụm từ tiếng Anh có nghĩa là "${pair.meaningVi}".`
+          : `Ghép chữ cái để viết từ Tiếng Anh có nghĩa là "${pair.meaningVi}":`,
         ttsText: pair.english,
         options: null,
         correctAnswer: pair.english,
-        explanationVi: `Từ cần ghép là "${pair.english}" (${pair.meaningVi}).`,
+        explanationVi: typing
+          ? `"${pair.english}" có nghĩa là "${pair.meaningVi}".`
+          : `Từ cần ghép là "${pair.english}" (${pair.meaningVi}).`,
         points: 100,
       });
     } else {
@@ -1057,11 +1083,38 @@ export function generateFallbackQuestionsForTopic(
 ): ParsedImportQuestion[] {
   const count = Math.min(15, Math.max(3, Math.floor(req.questionCount || 6)));
   const customPairs = extractCustomVocabFromTopic(req.topic || '');
-  const customQuestions =
-    customPairs.length > 0 ? buildCustomVocabQuestions(customPairs) : [];
+  const types = [...new Set(req.questionTypes)];
+  const customQuestions = buildCustomVocabQuestions(customPairs, types);
 
   const bank = selectTopicBank(`${req.topic || ''} ${req.stageTitle || ''}`);
   const merged = [...customQuestions, ...bank];
+
+  if (types.length) {
+    const pool = [...merged, ...Object.values(TOPIC_FALLBACK_BANKS).flat()];
+    const selected: ParsedImportQuestion[] = [];
+    const used = new Set<string>();
+    for (let i = 0; i < count; i++) {
+      const type = types[i % types.length];
+      const item = pool.find((q) =>
+        !used.has(q.prompt) &&
+        (q.questionType === type || (type === 'typing' && q.questionType !== 'word_order')),
+      );
+      if (!item) break;
+      used.add(item.prompt);
+      if (type === 'typing') {
+        selected.push({
+          ...item,
+          questionType: 'typing',
+          prompt: item.prompt.replace(/^Ghép chữ cái:/i, 'Nhập đáp án:'),
+          options: null,
+          acceptedAnswers: null,
+        });
+      } else {
+        selected.push(item);
+      }
+    }
+    return selected;
+  }
 
   // If count exceeds merged length, cycle cleanly from other banks
   if (merged.length < count) {
@@ -1082,7 +1135,10 @@ export function generateFallbackQuestionsForTopic(
   return merged.slice(0, count);
 }
 
-function sanitizeAiGeneratedQuestions(rawJsonText: string): ParsedImportQuestion[] {
+function sanitizeAiGeneratedQuestions(
+  rawJsonText: string,
+  questionTypes: QuestionType[],
+): ParsedImportQuestion[] {
   const cleanedJson = rawJsonText
     .replace(/^```json\s*/i, '')
     .replace(/^```\s*/i, '')
@@ -1102,15 +1158,11 @@ function sanitizeAiGeneratedQuestions(rawJsonText: string): ParsedImportQuestion
       continue;
     }
     const rec = item as Record<string, unknown>;
-    const rawType = String(rec.questionType ?? rec.question_type ?? '').trim();
-    if (
-      rawType !== 'multiple_choice' &&
-      rawType !== 'fill_blank' &&
-      rawType !== 'word_order'
-    ) {
+    const rawType = rec.questionType ?? rec.question_type;
+    const questionType = typeof rawType === 'string' ? rawType.trim() : rawType;
+    if (!isQuestionType(questionType) || !questionTypes.includes(questionType)) {
       continue;
     }
-    const questionType = rawType as QuestionType;
     const prompt = String(rec.prompt ?? '').trim();
     let correctAnswer = String(rec.correctAnswer ?? rec.correct_answer ?? '').trim();
     const explanationVi = String(
@@ -1122,6 +1174,7 @@ function sanitizeAiGeneratedQuestions(rawJsonText: string): ParsedImportQuestion
     }
 
     let options: string[] | null = null;
+    let acceptedAnswers: string[] | null = null;
     if (questionType === 'multiple_choice') {
       const rawOpts = Array.isArray(rec.options)
         ? rec.options.map((o) => String(o).trim()).filter(Boolean)
@@ -1148,6 +1201,13 @@ function sanitizeAiGeneratedQuestions(rawJsonText: string): ParsedImportQuestion
       if (correctAnswer.split(/\s+/).length < 3) {
         continue;
       }
+    } else if (questionType === 'typing') {
+      const result = normalizeAcceptedAnswers(
+        rec.acceptedAnswers ?? rec.accepted_answers,
+        correctAnswer,
+      );
+      if (!result.ok) continue;
+      acceptedAnswers = result.value;
     }
 
     valid.push({
@@ -1156,6 +1216,7 @@ function sanitizeAiGeneratedQuestions(rawJsonText: string): ParsedImportQuestion
       ttsText: rec.ttsText ? String(rec.ttsText) : correctAnswer,
       options,
       correctAnswer,
+      ...(questionType === 'typing' ? { acceptedAnswers } : {}),
       explanationVi:
         explanationVi || `Đáp án chính xác là "${correctAnswer}".`,
       points: 100,
@@ -1173,21 +1234,30 @@ export async function generateStageQuestionsWithAi(
 
   if (config.provider !== 'none') {
     try {
+      const types: QuestionType[] = req.questionTypes?.length
+        ? [...new Set(req.questionTypes)]
+        : ['multiple_choice', 'fill_blank', 'word_order'];
+      const typingField = types.includes('typing')
+        ? '\n      "acceptedAnswers": ["..."] (chỉ cho typing, tối đa 10 đáp án khác hợp lệ, có thể bỏ qua),'
+        : '';
+      const instruction = req.questionTypes?.length
+        ? `Chỉ tạo các dạng sau và phân bổ đều: ${types.join(', ')}.`
+        : 'Phối hợp cân đối cả 3 dạng multiple_choice, fill_blank và word_order.';
       const systemInstruction = `Bạn là chuyên gia biên soạn đề Tiếng Anh Lớp 6 theo SGK Global Success (Kết nối tri thức với cuộc sống) tại Việt Nam.
 Hãy trả về JSON hợp lệ theo cấu trúc:
 {
   "questions": [
     {
-      "questionType": "multiple_choice" | "fill_blank" | "word_order",
+      "questionType": ${types.map((type) => `"${type}"`).join(' | ')},
       "prompt": "...",
       "ttsText": "Câu tiếng Anh đầy đủ để đọc phát âm TTS",
       "options": ["...", "...", "...", "..."] (chỉ có khi multiple_choice, gồm đúng 4 lựa chọn không đánh dấu A/B/C/D, chứa đúng correctAnswer),
-      "correctAnswer": "..." (với fill_blank PHẢI là 1 từ tiếng Anh duy nhất không khoảng trắng; với word_order là câu tiếng Anh 4-7 từ không có dấu chấm cuối câu),
+      "correctAnswer": "..." (với fill_blank PHẢI là 1 từ tiếng Anh duy nhất không khoảng trắng; với word_order là câu tiếng Anh 4-7 từ không có dấu chấm cuối câu),${typingField}
       "explanationVi": "Giải thích sư phạm tiếng Việt ngắn gọn, ấm áp cho học sinh lớp 6"
     }
   ]
 }
-Phối hợp cân đối cả 3 dạng multiple_choice, fill_blank và word_order.`;
+${instruction}${types.includes('typing') ? ' Với typing, học sinh tự nhập đáp án, options là null. Giữ nguyên dấu thanh và dấu câu.' : ''}`;
 
       const userPrompt = `Tạo đúng ${count} câu hỏi Tiếng Anh lớp 6 cho ải "${req.stageTitle}" (Quái vật: ${req.monsterName}).
 Chủ đề / Từ vựng yêu cầu:
@@ -1200,7 +1270,7 @@ ${req.topic}`;
         12000,
         true,
       );
-      const valid = sanitizeAiGeneratedQuestions(rawJson);
+      const valid = sanitizeAiGeneratedQuestions(rawJson, types);
       if (valid.length >= Math.min(3, count)) {
         // Pad with topic fallback if AI returned slightly fewer than requested
         if (valid.length < count) {

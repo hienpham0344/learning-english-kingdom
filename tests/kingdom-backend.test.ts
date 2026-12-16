@@ -1,10 +1,19 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { NextRequest } from 'next/server';
+import { POST as saveQuestion } from '@/app/api/teacher/stages/route';
+import { POST as generateStage } from '@/app/api/teacher/ai-generate/route';
+import { POST as importQuestions } from '@/app/api/teacher/import/route';
+import * as auth from '@/lib/server/teacher-auth';
 import {
   buildFallbackWrongAnswerReply,
+  explainWrongAnswer,
   generateFallbackQuestionsForTopic,
+  generateStageQuestionsWithAi,
 } from '@/lib/server/ai-service';
-import { ensureSchemaAndSeed, getKingdomSettings, getSql } from '@/lib/server/db';
+import * as db from '@/lib/server/db';
+import { ensureSchemaAndSeed, getKingdomSettings, getSql, mapQuestionRow } from '@/lib/server/db';
 import { parseImportedQuestions } from '@/lib/import-parser';
+import { isQuestionType, normalizeAcceptedAnswers, validateQuestionPayload } from '@/lib/question-validation';
 import {
   assignLeaderboardRanks,
   buildLetterTiles,
@@ -12,6 +21,7 @@ import {
   computeAntiFarmBestScore,
   isAnswerCorrect,
   normalizeEnglishAnswer,
+  normalizeTypingAnswer,
   resolveRoyalRank,
   scoreBattleRun,
 } from '@/lib/ranking';
@@ -212,7 +222,203 @@ describe('Unikey-Safe Normalization & Tile/Token Builders', () => {
   });
 });
 
+describe('Typing normalization and grading', () => {
+  it.each([
+    ['apple', 'apple'],
+    ['Apple', 'apple'],
+    ['  apple   pie  ', 'apple pie'],
+    ['“it’s”', '"it\'s"'],
+    ['Quả\t  Táo'.normalize('NFD'), 'quả táo'],
+    ['qua tao', 'qua tao'],
+    ['Go,  go-go!', 'go, go-go!'],
+    ['', ''],
+    ['  \n\t', ''],
+  ])('normalizes %j to %j', (raw, expected) => {
+    expect(normalizeTypingAnswer(raw)).toBe(expected);
+  });
+
+  it.each([
+    ['apple', 'apple', true],
+    ['Apple', 'apple', true],
+    ['  apple  ', 'apple', true],
+    ['aple', 'apple', false],
+    ['applee', 'apple', false],
+    ['apple!', 'apple', false],
+    ['Quả   táo', 'quả táo', true],
+    ['qua tao', 'quả táo', false],
+    ['tooi', 'tôi', false],
+    ['schôl', 'school', false],
+    ['ưardrobe', 'wardrobe', false],
+    [' Ô   TÔ ', 'car', true],
+    ['ô tô'.normalize('NFD'), 'car', true],
+    ['o to', 'car', false],
+    ['', 'apple', false],
+    ['  ', '', false],
+  ] as const)('grades %j against %j with either signature', (submitted, correctAnswer, expected) => {
+    const questionType = 'typing';
+    const acceptedAnswers = [' ', 'Ô tô'];
+    expect(isAnswerCorrect({ questionType, correctAnswer, acceptedAnswers }, submitted)).toBe(expected);
+    expect(isAnswerCorrect(questionType, submitted, correctAnswer, acceptedAnswers)).toBe(expected);
+  });
+
+  it('requires a non-empty target and uses Telex candidates only for the two tile modes', () => {
+    expect(isAnswerCorrect('typing', 'apple', '', ['  '])).toBe(false);
+    expect(isAnswerCorrect('typing', 'apple', '  ', ['Apple'])).toBe(true);
+    expect(isAnswerCorrect('typing', 'Apple', 'apple')).toBe(true);
+    expect(isAnswerCorrect('fill_blank', 'schôl', 'school')).toBe(true);
+    expect(isAnswerCorrect('word_order', 'my schôl', 'My school')).toBe(true);
+    expect(isAnswerCorrect('multiple_choice', 'schôl', 'school')).toBe(false);
+    expect(isAnswerCorrect('multiple_choice', 'Úniform.', 'uniform')).toBe(true);
+    expect(isAnswerCorrect('fill_blank', 'pear', 'apple', ['pear'])).toBe(false);
+  });
+});
+
+describe('Teacher question validation', () => {
+  const base = { questionType: 'typing', prompt: '  Fruit? ', correctAnswer: ' Apple ' };
+
+  it('rejects missing and invalid types with a Vietnamese error', () => {
+    expect(validateQuestionPayload({ prompt: 'Fruit?', correctAnswer: 'apple' })).toEqual({
+      ok: false, error: expect.stringContaining('Loại câu hỏi'),
+    });
+    for (const questionType of [null, '', 'unknown', 'TYPING', 4, ['typing']]) {
+      expect(isQuestionType(questionType)).toBe(false);
+      expect(validateQuestionPayload({ ...base, questionType })).toMatchObject({
+        ok: false, error: expect.stringContaining('Loại câu hỏi'),
+      });
+    }
+  });
+
+  it('requires non-empty strings for the prompt and primary answer', () => {
+    for (const value of ['', ' \n', null, undefined, 1, {}]) {
+      expect(validateQuestionPayload({ ...base, prompt: value }).ok).toBe(false);
+      expect(validateQuestionPayload({ ...base, correctAnswer: value }).ok).toBe(false);
+    }
+  });
+
+  it('trims text, supplies defaults, and accepts only integer points from 10', () => {
+    expect(validateQuestionPayload(base)).toEqual({
+      ok: true,
+      data: {
+        questionType: 'typing', prompt: 'Fruit?', correctAnswer: 'Apple', points: 100,
+        options: null, acceptedAnswers: null, ttsText: null, explanationVi: '',
+      },
+    });
+    for (const points of [undefined, null, '']) {
+      expect(validateQuestionPayload({ ...base, points, ttsText: '  ' })).toMatchObject({
+        ok: true, data: { points: 100, ttsText: null },
+      });
+    }
+    for (const points of [10, 250]) {
+      expect(validateQuestionPayload({
+        ...base, points, ttsText: ' Apple ', explanationVi: ' Quả táo ',
+      })).toMatchObject({ ok: true, data: { points, ttsText: 'Apple', explanationVi: 'Quả táo' } });
+    }
+    for (const points of [9, 0, -10, 10.1, NaN, Infinity, true, {}]) {
+      expect(validateQuestionPayload({ ...base, points })).toMatchObject({
+        ok: false, error: expect.stringContaining('số nguyên'),
+      });
+    }
+  });
+
+  it('matches the correct choice by English normalization in 2–4 unique options', () => {
+    const multiple = { ...base, questionType: 'multiple_choice', acceptedAnswers: ['pear'] };
+    for (const size of [2, 3, 4]) {
+      const options = [' Ápple! ', 'pear', 'plum', 'kiwi'].slice(0, size);
+      expect(validateQuestionPayload({ ...multiple, options })).toMatchObject({
+        ok: true, data: { options: options.map((o) => o.trim()), acceptedAnswers: null },
+      });
+    }
+    for (const options of [
+      null, 'apple', ['apple', ' '], ['apple', 2], ['apple', ' APPLE! '],
+      ['pear', 'plum'], ['apple', 'pear', 'plum', 'kiwi', 'lime'],
+    ]) {
+      expect(validateQuestionPayload({ ...multiple, options }).ok).toBe(false);
+    }
+  });
+
+  it('trims, deduplicates and caps typing alternatives after excluding the primary answer', () => {
+    const extra = Array.from({ length: 12 }, (_, i) => `fruit ${i}`);
+    const acceptedAnswers = [
+      ' APPLE ', '   ', ' Quả táo ', 'QUẢ    TÁO'.normalize('NFD'), 'qua tao',
+      ' it’s ', "IT'S", ...extra,
+    ];
+    expect(validateQuestionPayload({ ...base, options: ['a', 'b'], acceptedAnswers })).toMatchObject({
+      ok: true,
+      data: { options: null, acceptedAnswers: ['Quả táo', 'qua tao', 'it’s', ...extra.slice(0, 7)] },
+    });
+    for (const raw of [undefined, null, [], ['', '   ', ' APPLE ']]) {
+      expect(normalizeAcceptedAnswers(raw, 'apple')).toEqual({ ok: true, value: null });
+    }
+    for (const raw of ['pear', {}, [1], [...extra, false]]) {
+      expect(validateQuestionPayload({ ...base, acceptedAnswers: raw })).toMatchObject({
+        ok: false, error: expect.stringContaining('đáp án thay thế'),
+      });
+    }
+  });
+
+  it('clears irrelevant fields for fill_blank and permits optional word_order tokens', () => {
+    const data = { ...base, acceptedAnswers: ['other'], options: ['the', ' apple ', ''] };
+    expect(validateQuestionPayload({ ...data, questionType: 'fill_blank' })).toMatchObject({
+      ok: true, data: { options: null, acceptedAnswers: null },
+    });
+    const wordOrder = { ...data, questionType: 'word_order' };
+    expect(validateQuestionPayload(wordOrder)).toMatchObject({
+      ok: true, data: { options: ['the', 'apple'], acceptedAnswers: null },
+    });
+    for (const options of [undefined, null, [], ['  ']]) {
+      expect(validateQuestionPayload({ ...wordOrder, options })).toMatchObject({
+        ok: true, data: { options: null, acceptedAnswers: null },
+      });
+    }
+    for (const options of ['apple', ['apple'], ['apple', '  ']]) {
+      expect(validateQuestionPayload({ ...wordOrder, options }).ok).toBe(false);
+    }
+  });
+});
+
+describe('Question row mapping', () => {
+  it('reads JSONB and JSON strings safely and never generates tiles for typing', () => {
+    const row = { question_type: 'typing', correct_answer: 'apple', options: ['a', 'b'] };
+    for (const value of [null, undefined, [], '[]', 'bad JSON', '{}', [null, 3, ' ']]) {
+      expect(mapQuestionRow({ ...row, accepted_answers: value }, true).acceptedAnswers).toBeNull();
+    }
+    const answers = [' Quả táo ', '', null, 42, 'trái táo'];
+    for (const value of [answers, JSON.stringify(answers)]) {
+      const item = mapQuestionRow({ ...row, accepted_answers: value }, true);
+      expect(item.acceptedAnswers).toEqual(['Quả táo', 'trái táo']);
+      expect(item.options).toBeNull();
+      expect(item).not.toHaveProperty('letterTiles');
+      expect(item).not.toHaveProperty('wordTokens');
+      expect(isAnswerCorrect(item, 'QUẢ   TÁO')).toBe(true);
+    }
+  });
+});
+
 describe('Word / Excel / JSON Import Parser', () => {
+  it('honors explicit typing and normalizes both JSON spellings for alternatives', () => {
+    const more = Array.from({ length: 12 }, (_, i) => `variant ${i}`);
+    const base = { questionType: 'typing', prompt: 'Fruit?', correctAnswer: 'Apple', options: ['a', 'b'] };
+    const parsed = parseImportedQuestions(JSON.stringify({ questions: [
+      { ...base, acceptedAnswers: ['apple', ' Quả táo ', 'QUẢ  TÁO', '', ...more] },
+      { ...base, accepted_answers: ['  táo  ', 'Táo', 'tao'] },
+      { ...base, acceptedAnswers: ['  ', ' APPLE '] },
+    ] }));
+    expect(parsed).toHaveLength(3);
+    expect(parsed[0]).toMatchObject({
+      questionType: 'typing', options: null, acceptedAnswers: ['Quả táo', ...more.slice(0, 9)],
+    });
+    expect(parsed[1].acceptedAnswers).toEqual(['táo', 'tao']);
+    expect(parsed[2].acceptedAnswers).toBeNull();
+    expect(parseImportedQuestions(JSON.stringify([{ ...base, acceptedAnswers: 'wrong' }]))).toEqual([]);
+  });
+
+  it('keeps word_order and fill_blank inference for Word and tab-separated prompts', () => {
+    const word = 'Câu 1: Sắp xếp câu sau.\nĐáp án: I walk to school';
+    const excel = 'She eats an ___.\tapple\nRearrange these words.\tI walk to school';
+    expect(parseImportedQuestions(word).map((q) => q.questionType)).toEqual(['word_order']);
+    expect(parseImportedQuestions(excel).map((q) => q.questionType)).toEqual(['fill_blank', 'word_order']);
+  });
+
   it('parses 4-column Excel TSV rows', () => {
     const tsv = [
       'prompt\tcorrectAnswer\toptions\texplanationVi',
@@ -282,6 +488,149 @@ Câu 2: My brother ___ cartoons every evening. A. watch B. watches C. watching D
     expect(parsed).toHaveLength(1);
     expect(parsed[0].questionType).toBe('word_order');
     expect(parsed[0].correctAnswer).toBe('She has brown curly hair');
+  });
+});
+
+describe('Typing in teacher APIs and AI services', () => {
+  const request = {
+    topic: 'apple: quả táo\npear: quả lê\nplum: quả mận',
+    stageTitle: 'Fruit', monsterName: 'Fruit', monsterSprite: 'chalk-golem', questionCount: 5,
+  };
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.unstubAllGlobals();
+    vi.unstubAllEnvs();
+  });
+
+  function mockSql(rows: Record<string, unknown>[] = []) {
+    const sql = vi.fn().mockResolvedValue(rows);
+    vi.spyOn(db, 'getSql').mockReturnValue(sql as unknown as ReturnType<typeof getSql>);
+    return sql;
+  }
+
+  function mockAi(content: string) {
+    vi.stubEnv('DATABASE_URL', 'offline');
+    vi.stubEnv('GEMINI_API_KEY', '');
+    vi.stubEnv('OPENAI_API_KEY', 'offline');
+    vi.spyOn(db, 'getKingdomSettings').mockRejectedValue(new Error('offline'));
+    const fetchMock = vi.fn().mockImplementation(async () =>
+      Response.json({ choices: [{ message: { content } }] }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  function post(body: unknown) {
+    return new NextRequest('http://localhost/', {
+      method: 'POST', body: JSON.stringify(body),
+    });
+  }
+
+  it('rejects invalid question types with HTTP 400 before any question writes', async () => {
+    vi.spyOn(auth, 'requireTeacherAuth').mockResolvedValue(null);
+    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    const sql = mockSql();
+    for (const action of ['add_question', 'update_question']) {
+      const question = { questionType: 'invalid', prompt: 'Fruit?', correctAnswer: 'apple' };
+      const response = await saveQuestion(post({ action, stageId: 'fruit', question }));
+      expect(response.status).toBe(400);
+      expect((await response.json()).error).toContain('Loại câu hỏi');
+    }
+    for (const questionTypes of [null, [], 'typing', ['typing', 'unknown']]) {
+      const response = await generateStage(post({ ...request, questionTypes }));
+      expect(response.status).toBe(400);
+    }
+    expect(sql).not.toHaveBeenCalled();
+  });
+
+  it('writes normalized JSONB for both teacher actions and clears the cache on update', async () => {
+    vi.spyOn(auth, 'requireTeacherAuth').mockResolvedValue(null);
+    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    const questionId = '12345678-1234-4567-8123-123456789abc';
+    const sql = mockSql([{ id: questionId, question_type: 'typing', accepted_answers: ['Quả táo'] }]);
+    for (const action of ['add_question', 'update_question']) {
+      const question = {
+        questionType: 'typing', prompt: 'Fruit?', correctAnswer: 'apple',
+        acceptedAnswers: [' Apple ', ' Quả táo ', 'QUẢ   TÁO'],
+      };
+      const response = await saveQuestion(post({ action, stageId: 'fruit', questionId, question }));
+      expect(response.status).toBe(200);
+      expect((await response.json()).question.acceptedAnswers).toEqual(['Quả táo']);
+      const [strings, ...params] = sql.mock.calls.at(-1)!;
+      expect(strings.join('')).toContain('accepted_answers');
+      expect(params).toContain('["Quả táo"]');
+      if (action === 'update_question') expect(strings.join('')).toContain('DELETE FROM ai_explanation_cache');
+    }
+  });
+
+  it('passes typing through both bulk APIs and inserts its normalized alternatives', async () => {
+    vi.spyOn(auth, 'requireTeacherAuth').mockResolvedValue(null);
+    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    const sql = mockSql([{ id: 'fruit', question_type: 'typing', accepted_answers: ['Quả táo'] }]);
+    const questions = ['Fruit?', 'Fruit 2?', 'Fruit 3?'].map((prompt) => ({
+      prompt, questionType: 'typing', correctAnswer: 'apple', acceptedAnswers: [' Quả táo ', 'Apple'],
+    }));
+    mockAi(JSON.stringify({ questions }));
+    const imported = await importQuestions(post({ stageId: 'fruit', rawText: JSON.stringify(questions) }));
+    const generated = await generateStage(post({ ...request, questionCount: 3, questionTypes: ['typing'] }));
+    expect(imported.status).toBe(200);
+    expect(generated.status).toBe(200);
+    expect((await generated.json()).source).toBe('ai');
+    const inserts = sql.mock.calls.filter(([strings]) => strings.join('').includes('INSERT INTO questions'));
+    expect(inserts).toHaveLength(6);
+    for (const [strings, ...params] of inserts) {
+      expect(strings.join('')).toContain('accepted_answers');
+      expect(params).toContain('typing');
+      expect(params).toContain('["Quả táo"]');
+    }
+  });
+
+  it('keeps the legacy default and honors requested types throughout the fallback bank', () => {
+    expect(generateFallbackQuestionsForTopic(request).some((q) => q.questionType === 'typing')).toBe(false);
+    const typed = generateFallbackQuestionsForTopic({
+      ...request, questionTypes: ['typing'], questionCount: 15,
+    });
+    expect(typed).toHaveLength(15);
+    expect(typed.slice(0, 3).map((q) => q.correctAnswer)).toEqual(['apple', 'pear', 'plum']);
+    expect(typed.every((q) => q.questionType === 'typing' && q.options === null)).toBe(true);
+    const mixed = generateFallbackQuestionsForTopic({ ...request, questionTypes: ['word_order', 'typing'] });
+    expect(mixed.map((q) => q.questionType)).toEqual(['word_order', 'typing', 'word_order', 'typing', 'word_order']);
+  });
+
+  it('filters AI output, preserves punctuation and pads with requested typing questions', async () => {
+    const questions = ['apple!', 'pear', 'plum'].map((correctAnswer) => ({
+      questionType: 'typing', prompt: 'Fruit?', correctAnswer, options: ['a', 'b'],
+      acceptedAnswers: [correctAnswer, ' Quả táo ', 'QUẢ   TÁO', ''],
+    }));
+    const fetchMock = mockAi(JSON.stringify({ questions: [
+      { ...questions[0], questionType: 'fill_blank' }, ...questions,
+    ] }));
+    const generated = await generateStageQuestionsWithAi({ ...request, questionTypes: ['typing'] });
+    expect(generated.source).toBe('ai');
+    expect(generated.questions).toHaveLength(5);
+    expect(generated.questions[0]).toMatchObject({ correctAnswer: 'apple!', acceptedAnswers: ['Quả táo'] });
+    expect(generated.questions.every((q) => q.questionType === 'typing' && q.options === null)).toBe(true);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).messages[0].content).toContain('acceptedAnswers');
+  });
+
+  it('keeps accents distinct in typing cache keys and normalizes the explanation prompt', async () => {
+    const sql = mockSql();
+    const fetchMock = mockAi('Thử lại nhé!');
+    const question = mapQuestionRow({
+      id: '12345678-1234-4567-8123-123456789abc', question_type: 'typing',
+      correct_answer: 'Ô  TÔ', accepted_answers: ['XE  HƠI'],
+    });
+    for (const wrongAnswer of [' Quả   Táo '.normalize('NFD'), 'qua tao']) {
+      await explainWrongAnswer({ question, wrongAnswer });
+    }
+    expect(sql.mock.calls.map((call) => call[2])).toEqual([
+      'typing:quả táo', 'typing:quả táo', 'typing:qua tao', 'typing:qua tao',
+    ]);
+    const prompt = JSON.parse(fetchMock.mock.calls[0][1].body).messages[1].content;
+    expect(prompt).toContain('quả táo');
+    expect(prompt).toContain('ô tô');
+    expect(prompt).toContain('xe hơi');
   });
 });
 

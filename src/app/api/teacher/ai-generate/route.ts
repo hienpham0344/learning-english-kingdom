@@ -1,11 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { generateStageQuestionsWithAi } from '@/lib/server/ai-service';
 import { MONSTER_SPRITES } from '@/lib/constants';
+import { isQuestionType } from '@/lib/question-validation';
 import {
   ensureSchemaAndSeed,
   getSql,
   mapQuestionRow,
   mapStageSummaryRow,
+  serializeAcceptedAnswers,
   slugifyStageId,
 } from '@/lib/server/db';
 import { requireTeacherAuth } from '@/lib/server/teacher-auth';
@@ -31,6 +33,17 @@ export async function POST(request: NextRequest) {
     if (!topic) {
       return NextResponse.json(
         { error: 'Vui lòng nhập chủ đề hoặc từ vựng để AI tạo đề.' },
+        { status: 400 },
+      );
+    }
+
+    const { questionTypes } = body;
+    if (
+      questionTypes !== undefined &&
+      (!Array.isArray(questionTypes) || !questionTypes.length || !questionTypes.every(isQuestionType))
+    ) {
+      return NextResponse.json(
+        { error: 'Vui lòng chọn ít nhất một loại câu hỏi hợp lệ.' },
         { status: 400 },
       );
     }
@@ -64,6 +77,7 @@ export async function POST(request: NextRequest) {
       monsterSprite,
       description,
       questionCount,
+      questionTypes,
     };
 
     const { questions: generatedList, source } =
@@ -116,6 +130,7 @@ export async function POST(request: NextRequest) {
           tts_text,
           options,
           correct_answer,
+          accepted_answers,
           explanation_vi,
           points
         )
@@ -126,6 +141,7 @@ export async function POST(request: NextRequest) {
           ${q.ttsText},
           ${optionsJson}::jsonb,
           ${q.correctAnswer},
+          ${serializeAcceptedAnswers(q)}::jsonb,
           ${q.explanationVi},
           ${q.points}
         )

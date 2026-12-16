@@ -1,3 +1,4 @@
+import { isQuestionType, normalizeAcceptedAnswers } from '@/lib/question-validation';
 import { normalizeEnglishAnswer } from '@/lib/ranking';
 import type { QuestionType } from '@/types/kingdom';
 
@@ -7,6 +8,7 @@ export interface ParsedImportQuestion {
   ttsText: string | null;
   options: string[] | null;
   correctAnswer: string;
+  acceptedAnswers?: string[] | null;
   explanationVi: string;
   points: number;
 }
@@ -118,17 +120,13 @@ function parseJsonImport(rawText: string): ParsedImportQuestion[] {
       ? rec.options.map((o) => String(o).trim()).filter(Boolean)
       : null;
 
-    const rawType = String(
-      rec.questionType ?? rec.question_type ?? rec.type ?? '',
-    ).trim();
+    const rawType = rec.questionType ?? rec.question_type ?? rec.type;
 
     let questionType: QuestionType;
-    if (
-      rawType === 'multiple_choice' ||
-      rawType === 'fill_blank' ||
-      rawType === 'word_order'
-    ) {
-      questionType = rawType;
+    if (rawType != null) {
+      const type = typeof rawType === 'string' ? rawType.trim() : rawType;
+      if (!isQuestionType(type)) continue;
+      questionType = type;
     } else if (rawOptions && rawOptions.length >= 2) {
       questionType = 'multiple_choice';
     } else if (correctAnswer.split(/\s+/).length >= 4) {
@@ -138,6 +136,7 @@ function parseJsonImport(rawText: string): ParsedImportQuestion[] {
     }
 
     let options: string[] | null = null;
+    let acceptedAnswers: string[] | null = null;
     if (questionType === 'multiple_choice') {
       if (rawOptions && rawOptions.length > 0) {
         correctAnswer = resolveLetterChoice(correctAnswer, rawOptions);
@@ -147,6 +146,13 @@ function parseJsonImport(rawText: string): ParsedImportQuestion[] {
       }
     } else if (questionType === 'word_order' && rawOptions && rawOptions.length > 1) {
       options = rawOptions;
+    } else if (questionType === 'typing') {
+      const result = normalizeAcceptedAnswers(
+        rec.acceptedAnswers ?? rec.accepted_answers,
+        correctAnswer,
+      );
+      if (!result.ok) continue;
+      acceptedAnswers = result.value;
     }
 
     const explanationVi =
@@ -168,6 +174,7 @@ function parseJsonImport(rawText: string): ParsedImportQuestion[] {
       ttsText,
       options,
       correctAnswer,
+      ...(questionType === 'typing' ? { acceptedAnswers } : {}),
       explanationVi,
       points: Math.max(10, Number(rec.points ?? 100) || 100),
     });
@@ -521,10 +528,7 @@ export function parseImportedQuestions(rawText: string): ParsedImportQuestion[] 
   // 1. JSON Array or { questions: [...] }
   if (trimmed.startsWith('[') || trimmed.startsWith('{')) {
     try {
-      const jsonParsed = parseJsonImport(trimmed);
-      if (jsonParsed.length > 0) {
-        return jsonParsed;
-      }
+      return parseJsonImport(trimmed);
     } catch {
       // Fall through to Word / TSV parsers
     }
