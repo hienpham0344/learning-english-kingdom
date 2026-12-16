@@ -2,6 +2,11 @@
   "name": "tieu-vuong-quoc-phuoc-tan",
   "version": "0.1.0",
   "private": true,
+  "homepage": "https://web-production-f4114d42.up.railway.app",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/hienpham0344/learning-english-kingdom.git"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build",

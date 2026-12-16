@@ -2,6 +2,12 @@
 
 Ứng dụng web học tập gamified theo chương trình **Tiếng Anh lớp 6 (Global Success)** dành cho **Trường THCS Phước Tân**, thiết kế theo phong cách **16-bit Pixel RPG** tiếng Việt. Học sinh hóa thân thành hiệp sĩ chinh phục các ải platformer 2D để luyện từ vựng – ngữ pháp, còn giáo viên có thể tổ chức thi đua trên lớp theo thời gian thực.
 
+### Truy cập trực tiếp (Live)
+- **Cổng Học sinh**: https://web-production-f4114d42.up.railway.app
+- **Bảng Vàng Hoàng Gia**: https://web-production-f4114d42.up.railway.app/leaderboard
+- **Cổng Giáo Viên**: https://web-production-f4114d42.up.railway.app/teacher
+- **Mã nguồn GitHub**: https://github.com/hienpham0344/learning-english-kingdom
+
 ---
 
 ## Tính năng chính
@@ -162,6 +168,6 @@ npm start          # Khởi chạy bản production sau khi build
 
 ## Triển khai
 
-Dự án đã có sẵn `.railwayignore` và tương thích trực tiếp với **Railway** hoặc **Vercel**:
+Dự án hiện được triển khai trên **Railway** tại https://web-production-f4114d42.up.railway.app (đã cấu hình sẵn `.railwayignore`) và cũng tương thích trực tiếp với **Vercel**:
 1. Kết nối repository và cấu hình các biến môi trường tối thiểu (`DATABASE_URL`, `TEACHER_PIN`, `TEACHER_SESSION_SECRET`).
 2. Lệnh build: `npm run build` — Lệnh chạy: `npm start`.
