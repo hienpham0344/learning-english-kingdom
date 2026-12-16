@@ -1,15 +1,15 @@
 import crypto from 'node:crypto';
-import { NextRequest, NextResponse } from 'next/server';
-import { getKingdomSettings, loadEnvLocalIfNeeded } from '@/lib/server/db';
+import type { NextResponse } from 'next/server';
+import { getAuthEnv } from '@/server/config/env';
 
 export const TEACHER_COOKIE_NAME = 'pt_teacher_session';
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
 function getSigningSecret(): string {
-  loadEnvLocalIfNeeded();
+  const env = getAuthEnv();
   return (
-    process.env.TEACHER_SESSION_SECRET ||
-    process.env.DATABASE_URL ||
+    env.TEACHER_SESSION_SECRET ||
+    env.DATABASE_URL ||
     'phuoc-tan-kingdom-teacher-secret-2026'
   );
 }
@@ -78,37 +78,6 @@ export function safeComparePin(submittedPin: string, actualPin: string): boolean
   return crypto.timingSafeEqual(a, b);
 }
 
-export async function isTeacherAuthenticated(
-  request: NextRequest,
-): Promise<boolean> {
-  const settings = await getKingdomSettings();
-  const currentPin = settings.teacher_pin || process.env.TEACHER_PIN || '2026';
-
-  const headerPin = request.headers.get('x-teacher-pin');
-  if (headerPin && safeComparePin(headerPin, currentPin)) {
-    return true;
-  }
-
-  const cookieToken = request.cookies.get(TEACHER_COOKIE_NAME)?.value;
-  return verifyTeacherSessionToken(cookieToken, currentPin);
-}
-
-export async function requireTeacherAuth(
-  request: NextRequest,
-): Promise<NextResponse | null> {
-  const ok = await isTeacherAuthenticated(request);
-  if (ok) {
-    return null;
-  }
-  return NextResponse.json(
-    {
-      authenticated: false,
-      error: 'Vui lòng đăng nhập mã PIN Giáo viên để thực hiện thao tác này.',
-    },
-    { status: 401 },
-  );
-}
-
 export function attachTeacherSessionCookie(
   response: NextResponse,
   currentPin: string,
@@ -119,7 +88,7 @@ export function attachTeacherSessionCookie(
     value: token,
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: getAuthEnv().NODE_ENV === 'production',
     path: '/',
     maxAge: Math.floor(SESSION_TTL_MS / 1000),
   });
@@ -132,7 +101,7 @@ export function clearTeacherSessionCookie(response: NextResponse): NextResponse 
     value: '',
     httpOnly: true,
     sameSite: 'lax',
-    secure: process.env.NODE_ENV === 'production',
+    secure: getAuthEnv().NODE_ENV === 'production',
     path: '/',
     maxAge: 0,
   });

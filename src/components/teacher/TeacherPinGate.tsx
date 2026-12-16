@@ -10,7 +10,6 @@ import {
 } from '@/components/teacher/types';
 
 export function TeacherHeader({
-  sessionName,
   onLogout,
   navigation,
 }: {
@@ -19,47 +18,55 @@ export function TeacherHeader({
   navigation?: ReactNode;
 }) {
   return (
-    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2 px-4 py-2.5 sm:px-6 lg:flex-nowrap">
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-sm font-semibold tracking-tight text-stone-900 sm:text-base">
-            Giáo viên · THCS Phước Tân
+    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white/95 backdrop-blur-xs">
+      <div
+        className={`mx-auto max-w-6xl px-4 sm:px-6 ${
+          navigation
+            ? 'flex flex-wrap items-center justify-between gap-x-4 lg:grid lg:h-14 lg:grid-cols-[1fr_auto_1fr] lg:items-stretch'
+            : 'flex min-h-14 items-center justify-between gap-4'
+        }`}
+      >
+        <div className="flex min-w-0 items-center gap-2 py-2.5 lg:py-0">
+          <span className="truncate text-sm font-semibold tracking-tight text-stone-900">
+            Giáo viên
           </span>
-          {sessionName && (
-            <span
-              title={sessionName}
-              className="hidden max-w-40 truncate rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-600 2xl:inline-block"
-            >
-              {sessionName}
-            </span>
-          )}
+          <span aria-hidden="true" className="hidden text-stone-300 sm:inline">
+            /
+          </span>
+          <span className="hidden truncate text-sm text-stone-500 sm:inline">
+            THCS Phước Tân
+          </span>
         </div>
 
         {navigation && (
-          <div className="order-3 w-full overflow-x-auto lg:order-none lg:w-auto">{navigation}</div>
+          <div className="order-3 w-full border-t border-stone-100 lg:order-none lg:flex lg:w-auto lg:items-stretch lg:border-t-0">
+            {navigation}
+          </div>
         )}
 
-        <div className="flex shrink-0 items-center gap-1 text-xs font-medium text-stone-600 sm:gap-1.5 sm:text-sm">
+        <div className="flex shrink-0 items-center justify-end gap-1 py-1.5 lg:py-0">
           <Link
             href="/"
-            className="rounded-lg px-2.5 py-1.5 transition-colors hover:bg-stone-100 hover:text-stone-900"
+            className="inline-flex min-h-10 items-center rounded-lg px-2.5 text-xs font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 sm:text-sm"
           >
             Trang học sinh
           </Link>
-          <Link
-            href="/leaderboard"
-            className="rounded-lg px-2.5 py-1.5 transition-colors hover:bg-stone-100 hover:text-stone-900"
-          >
-            Bảng xếp hạng
-          </Link>
-          {onLogout && (
+          <span aria-hidden="true" className="h-3.5 w-px bg-stone-200" />
+          {onLogout ? (
             <button
               type="button"
               onClick={onLogout}
-              className="cursor-pointer rounded-lg px-2.5 py-1.5 text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900"
+              className="inline-flex min-h-10 cursor-pointer items-center rounded-lg px-2.5 text-xs font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 sm:text-sm"
             >
               Đăng xuất
             </button>
+          ) : (
+            <Link
+              href="/leaderboard"
+              className="inline-flex min-h-10 items-center rounded-lg px-2.5 text-xs font-medium text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900 sm:text-sm"
+            >
+              Bảng xếp hạng
+            </Link>
           )}
         </div>
       </div>

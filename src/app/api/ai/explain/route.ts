@@ -1,56 +1,27 @@
-import { NextRequest, NextResponse } from 'next/server';
-import { explainWrongAnswer } from '@/lib/server/ai-service';
-import { getKingdomSettings, getSql, mapQuestionRow } from '@/lib/server/db';
-import type { AiExplainRequest } from '@/types/kingdom';
+import { type NextRequest, NextResponse } from 'next/server';
+import {
+  EXPLAIN_RATE_LIMIT_ERROR_VI,
+  explainRateLimiter,
+  extractExplainClientKey,
+} from '@/server/ai/tutor-harness';
+import { parseJsonBody } from '@/server/http/request';
+import { handleApi } from '@/server/http/response';
+import { explainAnswer } from '@/server/modules/explanations/service';
 
 export const dynamic = 'force-dynamic';
 
-const UUID_REGEX =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
-
 export async function POST(request: NextRequest) {
-  try {
-    const body = (await request.json()) as AiExplainRequest;
-    const questionId = (body.questionId ?? '').trim();
-    const wrongAnswer = String(body.wrongAnswer ?? '').trim();
-
-    if (!questionId || !UUID_REGEX.test(questionId)) {
+  return handleApi('Cô Giáo AI đang bận một chút, em thử lại nhé!', async () => {
+    const limit = explainRateLimiter.check(extractExplainClientKey(request));
+    if (!limit.allowed) {
       return NextResponse.json(
-        { error: 'Mã câu hỏi không hợp lệ.' },
-        { status: 400 },
+        { error: EXPLAIN_RATE_LIMIT_ERROR_VI },
+        {
+          status: 429,
+          headers: { 'Retry-After': String(limit.retryAfterSeconds) },
+        },
       );
     }
-
-    const settings = await getKingdomSettings();
-    const sql = getSql();
-
-    const rows = await sql`
-      SELECT *
-      FROM questions
-      WHERE id = ${questionId}::uuid
-      LIMIT 1
-    `;
-    const row = rows[0];
-    if (!row) {
-      return NextResponse.json(
-        { error: 'Không tìm thấy câu hỏi cần giải thích.' },
-        { status: 404 },
-      );
-    }
-
-    const question = mapQuestionRow(row as Record<string, unknown>, false);
-    const result = await explainWrongAnswer({
-      question,
-      wrongAnswer,
-      npcName: settings.npc_name,
-    });
-
-    return NextResponse.json(result);
-  } catch (error) {
-    console.error('[POST /api/ai/explain]', error);
-    return NextResponse.json(
-      { error: 'Cô Giáo AI đang bận một chút, em thử lại nhé!' },
-      { status: 500 },
-    );
-  }
+    return explainAnswer(await parseJsonBody(request));
+  });
 }

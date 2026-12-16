@@ -2,7 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight } from 'lucide-react';
+import { ArrowUpRight, Pencil, QrCode, RefreshCw, RotateCcw } from 'lucide-react';
 import type { LeaderboardResponse, TeacherSettingsPublic } from '@/types/kingdom';
 import { DEFAULT_SESSION_NAME, getAvatarSpriteUrl } from '@/lib/constants';
 import { parseApiError, type ResetLeaderboardResponse } from '@/components/teacher/types';
@@ -33,10 +33,12 @@ export function SessionResetTab({
     leaderboard?.sessionName || settings?.sessionName || DEFAULT_SESSION_NAME;
   const activePlayers = leaderboard?.entries ?? [];
 
+  const [isEditingName, setIsEditingName] = useState<boolean>(false);
   const [renameInput, setRenameInput] = useState<string>(activeSessionName);
   const [newSessionInput, setNewSessionInput] = useState<string>('');
   const [isRenaming, setIsRenaming] = useState<boolean>(false);
   const [isCreatingSession, setIsCreatingSession] = useState<boolean>(false);
+  const [pendingNewSessionName, setPendingNewSessionName] = useState<string | null>(null);
   const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
   const [isResetting, setIsResetting] = useState<boolean>(false);
 
@@ -45,21 +47,32 @@ export function SessionResetTab({
   }, [activeSessionName]);
 
   useEffect(() => {
-    if (!showResetConfirm) return;
+    if (!showResetConfirm && !pendingNewSessionName) return;
     function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !isResetting) {
+      if (event.key === 'Escape' && !isResetting && !isCreatingSession) {
         setShowResetConfirm(false);
+        setPendingNewSessionName(null);
       }
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showResetConfirm, isResetting]);
+  }, [showResetConfirm, pendingNewSessionName, isResetting, isCreatingSession]);
+
+  const handleCancelRename = () => {
+    setRenameInput(activeSessionName);
+    setIsEditingName(false);
+  };
 
   const handleRenameCurrentSession = async (event: React.FormEvent) => {
     event.preventDefault();
     const trimmed = renameInput.trim();
     if (!trimmed) {
-      onNotify('error', 'Vui lòng nhập tên hiển thị của ca học.');
+      onNotify('error', 'Vui lòng nhập tên hiển thị của lớp.');
+      return;
+    }
+
+    if (trimmed === activeSessionName) {
+      setIsEditingName(false);
       return;
     }
 
@@ -72,55 +85,66 @@ export function SessionResetTab({
       });
 
       if (!res.ok) {
-        const msg = await parseApiError(res, 'Không thể cập nhật tên ca học hiện tại.');
+        const msg = await parseApiError(res, 'Không thể cập nhật tên lớp hiện tại.');
         onNotify('error', msg);
         return;
       }
 
+      setIsEditingName(false);
       await onRefreshAll();
-      onNotify('success', `Đã đổi tên ca học thành “${trimmed}”.`);
+      onNotify('success', `Đã đổi tên thành “${trimmed}”.`);
     } catch {
-      onNotify('error', 'Lỗi kết nối khi đổi tên ca học.');
+      onNotify('error', 'Lỗi kết nối khi đổi tên lớp.');
     } finally {
       setIsRenaming(false);
     }
   };
 
-  const handleCreateNewSession = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = newSessionInput.trim();
-    if (!trimmed) {
-      onNotify('error', 'Vui lòng nhập hoặc chọn tên ca học mới cho lớp kế tiếp.');
-      return;
-    }
-
+  const executeCreateNewSession = async (targetName: string) => {
     setIsCreatingSession(true);
     try {
       const res = await fetch('/api/teacher/reset-leaderboard', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          newSessionName: trimmed,
+          newSessionName: targetName,
           mode: 'new_session',
         }),
       });
 
       if (!res.ok) {
-        const msg = await parseApiError(res, 'Không thể khởi tạo ca học mới.');
+        const msg = await parseApiError(res, 'Không thể mở lớp mới lúc này.');
         onNotify('error', msg);
         return;
       }
 
       const result = (await res.json()) as ResetLeaderboardResponse;
       setNewSessionInput('');
+      setPendingNewSessionName(null);
       setShowResetConfirm(false);
       await onRefreshAll();
-      onNotify('success', `Đã mở ca học mới “${result.sessionName}”.`);
+      onNotify('success', `Đã chuyển sang “${result.sessionName}” với bảng điểm mới.`);
     } catch {
-      onNotify('error', 'Lỗi kết nối khi mở ca học mới.');
+      onNotify('error', 'Lỗi kết nối khi chuyển sang lớp mới.');
     } finally {
       setIsCreatingSession(false);
     }
+  };
+
+  const handleSubmitNewSession = async (event: React.FormEvent) => {
+    event.preventDefault();
+    const trimmed = newSessionInput.trim();
+    if (!trimmed) {
+      onNotify('error', 'Vui lòng nhập hoặc chọn tên lớp kế tiếp.');
+      return;
+    }
+
+    if (activePlayers.length > 0) {
+      setPendingNewSessionName(trimmed);
+      return;
+    }
+
+    await executeCreateNewSession(trimmed);
   };
 
   const handleConfirmResetZero = async () => {
@@ -136,7 +160,7 @@ export function SessionResetTab({
       });
 
       if (!res.ok) {
-        const msg = await parseApiError(res, 'Không thể đặt lại điểm số lúc này.');
+        const msg = await parseApiError(res, 'Không thể xóa điểm lúc này.');
         setShowResetConfirm(false);
         onNotify('error', msg);
         return;
@@ -144,7 +168,7 @@ export function SessionResetTab({
 
       setShowResetConfirm(false);
       await onRefreshAll();
-      onNotify('success', `Đã đặt lại bảng điểm của ca “${activeSessionName}” về 0.`);
+      onNotify('success', `Đã xóa điểm để “${activeSessionName}” thi đấu lại từ đầu.`);
     } catch {
       setShowResetConfirm(false);
       onNotify('error', 'Lỗi kết nối khi đặt lại điểm số.');
@@ -156,103 +180,179 @@ export function SessionResetTab({
   const busy = isCreatingSession || isRenaming || isResetting || isLoadingLeaderboard;
 
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+    <div className="mx-auto max-w-2xl space-y-5">
       <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900">
             <span className="size-1.5 rounded-full bg-emerald-500" />
-            Ca đang mở
+            Đang mở cho học sinh
           </span>
           <button
             type="button"
             disabled={busy}
+            aria-label="Cập nhật bảng điểm mới nhất"
             onClick={() => void onRefreshAll()}
-            className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
           >
-            Làm mới điểm
+            <RefreshCw
+              size={13}
+              aria-hidden="true"
+              className={isLoadingLeaderboard ? 'animate-spin' : ''}
+            />
+            Cập nhật
           </button>
         </div>
 
-        <div>
-          <h2 className="wrap-anywhere text-lg font-semibold tracking-tight text-stone-900">
-            {activeSessionName}
-          </h2>
-          <p className="mt-1 text-sm text-stone-500">
-            {activePlayers.length
-              ? `${activePlayers.length} học sinh đã tham gia ca học này.`
-              : 'Mở Bảng xếp hạng để chiếu mã QR cho học sinh vào lớp.'}
-          </p>
-        </div>
-
-        {activePlayers.length > 0 && (
-          <div className="space-y-2">
-            <h3 className="text-xs font-medium text-stone-500">Học sinh dẫn đầu</h3>
-            <ol className="divide-y divide-stone-200/80 rounded-xl border border-stone-200 bg-stone-50/50">
-              {activePlayers.slice(0, 3).map((entry) => (
-                <li key={entry.playerId} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
-                  <span className="w-6 shrink-0 text-xs font-semibold text-stone-500">
-                    #{entry.position}
-                  </span>
-                  <img
-                    src={entry.avatarUrl || getAvatarSpriteUrl(entry.avatarId)}
-                    alt=""
-                    className="size-8 shrink-0 object-contain [image-rendering:pixelated]"
-                  />
-                  <span className="min-w-0 flex-1 truncate font-medium text-stone-900">
-                    {entry.displayName}
-                  </span>
-                  <span className="shrink-0 font-semibold text-stone-900">
-                    {entry.totalScore.toLocaleString('vi-VN')}đ
-                  </span>
-                </li>
-              ))}
-            </ol>
+        {!isEditingName ? (
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <h2 className="wrap-anywhere text-xl font-semibold tracking-tight text-stone-900">
+              {activeSessionName}
+            </h2>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                setRenameInput(activeSessionName);
+                setIsEditingName(true);
+              }}
+              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50"
+            >
+              <Pencil size={13} aria-hidden="true" />
+              Đổi tên
+            </button>
           </div>
-        )}
-
-        <Link
-          href="/leaderboard"
-          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
-        >
-          Mở Bảng xếp hạng &amp; mã QR <ArrowUpRight size={15} />
-        </Link>
-
-        <form onSubmit={handleRenameCurrentSession} className="space-y-3 border-t border-stone-100 pt-4">
-          <div className="space-y-1.5">
-            <label htmlFor="rename-session-input" className="block text-sm font-medium text-stone-700">
-              Đổi tên ca hiện tại
+        ) : (
+          <form onSubmit={handleRenameCurrentSession} className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
+            <label htmlFor="rename-session-input" className="block text-xs font-medium text-stone-700">
+              Tên hiển thị của lớp đang dạy
             </label>
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <input
                 id="rename-session-input"
+                autoFocus
                 value={renameInput}
                 onChange={(e) => setRenameInput(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape' && !isRenaming) {
+                    e.preventDefault();
+                    handleCancelRename();
+                  }
+                }}
                 className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
               />
               <button
                 type="submit"
-                disabled={busy || !renameInput.trim() || renameInput.trim() === activeSessionName}
-                className="shrink-0 cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40"
+                disabled={busy || !renameInput.trim()}
+                className="shrink-0 cursor-pointer rounded-xl bg-stone-900 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40"
               >
-                {isRenaming ? 'Đang lưu…' : 'Lưu tên'}
+                {isRenaming ? 'Đang lưu…' : 'Lưu'}
+              </button>
+              <button
+                type="button"
+                disabled={isRenaming}
+                onClick={handleCancelRename}
+                className="shrink-0 cursor-pointer rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+              >
+                Hủy
               </button>
             </div>
-            <p className="text-xs text-stone-500">Điểm của học sinh trong ca hiện tại được giữ nguyên.</p>
+            <p className="text-xs text-stone-500">
+              Chỉ đổi tên hiển thị, điểm hiện tại của học sinh được giữ nguyên.
+            </p>
+          </form>
+        )}
+
+        <Link
+          href="/leaderboard"
+          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-stone-800"
+        >
+          <QrCode size={17} aria-hidden="true" />
+          Chiếu Mã QR &amp; Bảng xếp hạng
+          <ArrowUpRight size={16} aria-hidden="true" />
+        </Link>
+
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between gap-2 text-xs">
+            <h3 className="font-semibold text-stone-700">Bảng điểm hiện tại</h3>
+            <span className="text-stone-500">
+              {activePlayers.length > 0
+                ? `${activePlayers.length} học sinh đã tham gia`
+                : 'Chưa có học sinh'}
+            </span>
           </div>
-        </form>
+
+          {activePlayers.length === 0 ? (
+            <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-4 py-5 text-center text-sm text-stone-500">
+              Bảng điểm đang trống. Bấm “Chiếu Mã QR &amp; Bảng xếp hạng” ở trên để học sinh quét mã
+              vào lớp.
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <ol className="divide-y divide-stone-200/80 rounded-xl border border-stone-200 bg-stone-50/50">
+                {activePlayers.slice(0, 5).map((entry) => (
+                  <li key={entry.playerId} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
+                    <span className="w-6 shrink-0 text-xs font-semibold text-stone-500">
+                      #{entry.position}
+                    </span>
+                    <img
+                      src={entry.avatarUrl || getAvatarSpriteUrl(entry.avatarId)}
+                      alt=""
+                      className="size-8 shrink-0 object-contain [image-rendering:pixelated]"
+                    />
+                    <span className="min-w-0 flex-1 truncate font-medium text-stone-900">
+                      {entry.displayName}
+                    </span>
+                    <span className="shrink-0 font-semibold text-stone-900">
+                      {entry.totalScore.toLocaleString('vi-VN')} điểm
+                    </span>
+                  </li>
+                ))}
+              </ol>
+
+              {activePlayers.length > 5 && (
+                <div className="text-right">
+                  <Link
+                    href="/leaderboard"
+                    className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 transition-colors hover:text-stone-900"
+                  >
+                    Xem đầy đủ cả {activePlayers.length} học sinh →
+                  </Link>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        {activePlayers.length > 0 && (
+          <div className="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-xs text-stone-500">Muốn cả lớp hiện tại thi đấu lại từ đầu?</p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => setShowResetConfirm(true)}
+              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+            >
+              <RotateCcw size={13} aria-hidden="true" />
+              Xóa điểm, chơi lại từ 0
+            </button>
+          </div>
+        )}
       </section>
 
-      <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
+      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="space-y-1">
-          <h2 className="text-lg font-semibold tracking-tight text-stone-900">Mở ca học mới</h2>
+          <h2 className="text-base font-semibold tracking-tight text-stone-900">
+            Chuyển sang lớp tiếp theo
+          </h2>
           <p className="text-sm text-stone-500">
-            Tạo bảng điểm mới cho lớp tiếp theo. Các ải và bộ câu hỏi được giữ nguyên.
+            Dùng khi bắt đầu tiết dạy lớp khác: tạo bảng điểm mới trống cho lớp mới, giữ nguyên các
+            ải và bộ câu hỏi.
           </p>
         </div>
 
         <div className="flex flex-wrap gap-1.5">
           {QUICK_SESSION_PRESETS.map((preset) => {
-            const selected = newSessionInput === preset;
+            const selected = newSessionInput.trim() === preset;
             return (
               <button
                 key={preset}
@@ -261,7 +361,7 @@ export function SessionResetTab({
                 onClick={() => setNewSessionInput(preset)}
                 className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
                   selected
-                    ? 'border-stone-900 bg-stone-100 text-stone-900'
+                    ? 'border-stone-900 bg-stone-900 text-white'
                     : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 hover:text-stone-900'
                 }`}
               >
@@ -271,46 +371,76 @@ export function SessionResetTab({
           })}
         </div>
 
-        <form onSubmit={handleCreateNewSession} className="space-y-4">
-          <div className="space-y-1.5">
-            <label htmlFor="new-session-input" className="block text-sm font-medium text-stone-700">
-              Tên ca học hoặc lớp mới
-            </label>
+        <form onSubmit={handleSubmitNewSession} className="space-y-2">
+          <label htmlFor="new-session-input" className="block text-xs font-medium text-stone-700">
+            Tên lớp hoặc tiết học mới
+          </label>
+          <div className="flex flex-col gap-2.5 sm:flex-row">
             <input
               id="new-session-input"
               value={newSessionInput}
               onChange={(e) => setNewSessionInput(e.target.value)}
               placeholder="Ví dụ: Lớp 6A2 · Tiết 3 sáng thứ Hai"
-              className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
+              className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
             />
+            <button
+              type="submit"
+              disabled={busy || !newSessionInput.trim()}
+              className="shrink-0 cursor-pointer rounded-xl border border-stone-900 bg-white px-4 py-2.5 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {isCreatingSession ? 'Đang mở lớp…' : 'Bắt đầu lớp mới'}
+            </button>
           </div>
-
-          <button
-            type="submit"
-            disabled={busy || !newSessionInput.trim()}
-            className="w-full cursor-pointer rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40"
-          >
-            {isCreatingSession ? 'Đang khởi tạo…' : 'Bắt đầu ca học mới'}
-          </button>
         </form>
       </section>
 
-      <section className="flex flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-6 lg:col-span-2">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold text-stone-900">Đặt lại bảng điểm</h2>
-          <p className="text-sm text-stone-500">
-            Xóa danh sách người chơi và điểm của ca hiện tại để cả lớp thi đấu lại từ đầu.
-          </p>
-        </div>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => setShowResetConfirm(true)}
-          className="shrink-0 cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+      {pendingNewSessionName && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !isCreatingSession) {
+              setPendingNewSessionName(null);
+            }
+          }}
         >
-          Đặt lại bảng điểm về 0
-        </button>
-      </section>
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="switch-class-confirm-title"
+            className="w-full max-w-md space-y-4 rounded-2xl border border-stone-200 bg-white p-6 text-stone-900 shadow-xl"
+          >
+            <div className="space-y-1.5">
+              <h2 id="switch-class-confirm-title" className="text-base font-semibold text-stone-900">
+                Chuyển sang lớp mới?
+              </h2>
+              <p className="wrap-anywhere text-sm leading-relaxed text-stone-600">
+                Bảng điểm hiện tại của {activePlayers.length} học sinh trong{' '}
+                <strong className="font-semibold text-stone-900">“{activeSessionName}”</strong> sẽ
+                khép lại để mở bảng điểm trống cho{' '}
+                <strong className="font-semibold text-stone-900">“{pendingNewSessionName}”</strong>.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isCreatingSession}
+                onClick={() => setPendingNewSessionName(null)}
+                className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void executeCreateNewSession(pendingNewSessionName)}
+                className="cursor-pointer rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:opacity-50"
+              >
+                {isCreatingSession ? 'Đang chuyển…' : 'Chuyển sang lớp mới'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {showResetConfirm && (
         <div
@@ -327,12 +457,12 @@ export function SessionResetTab({
           >
             <div className="space-y-1.5">
               <h2 id="reset-confirm-title" className="text-base font-semibold text-stone-900">
-                Xóa điểm của ca hiện tại?
+                Cho lớp hiện tại chơi lại từ 0?
               </h2>
               <p className="wrap-anywhere text-sm leading-relaxed text-stone-600">
-                Toàn bộ điểm của {activePlayers.length} học sinh trong ca{' '}
+                Điểm của {activePlayers.length} học sinh trong{' '}
                 <strong className="font-semibold text-stone-900">“{activeSessionName}”</strong> sẽ
-                bị xóa. Bộ câu hỏi vẫn được giữ nguyên.
+                bị xóa để cả lớp thi đấu lại từ đầu. Bộ câu hỏi vẫn giữ nguyên.
               </p>
             </div>
             <div className="flex items-center justify-end gap-2 pt-2">

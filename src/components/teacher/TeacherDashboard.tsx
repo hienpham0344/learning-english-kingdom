@@ -1,9 +1,8 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import type { LeaderboardResponse, TeacherSettingsPublic } from '@/types/kingdom';
-import { DEFAULT_SESSION_NAME } from '@/lib/constants';
 import { TeacherHeader, TeacherPinGate } from '@/components/teacher/TeacherPinGate';
 import { AiStageGeneratorTab } from '@/components/teacher/AiStageGeneratorTab';
 import { QuestionBankImportTab } from '@/components/teacher/QuestionBankImportTab';
@@ -14,7 +13,7 @@ import type { TeacherStageWithQuestions, TeacherStagesResponse } from '@/compone
 const TABS = [
   { id: 'question-bank', label: 'Bộ câu hỏi' },
   { id: 'ai-generate', label: 'Soạn bằng AI' },
-  { id: 'session-reset', label: 'Ca học & Điểm' },
+  { id: 'session-reset', label: 'Lớp & Bảng điểm' },
   { id: 'npc-ai', label: 'Cài đặt' },
 ] as const;
 
@@ -29,6 +28,7 @@ export function TeacherDashboard() {
   const [authChecked, setAuthChecked] = useState(false);
   const [authenticated, setAuthenticated] = useState(false);
   const [activeTab, setActiveTab] = useState<TeacherTabId>('question-bank');
+  const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [settings, setSettings] = useState<TeacherSettingsPublic | null>(null);
   const [stages, setStages] = useState<TeacherStageWithQuestions[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
@@ -149,8 +149,32 @@ export function TeacherDashboard() {
     }
   };
 
-  const activeSessionName =
-    leaderboard?.sessionName || settings?.sessionName || DEFAULT_SESSION_NAME;
+  const handleTabListKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    const index = tabRefs.current.findIndex((tab) => tab === event.target);
+    if (index === -1) return;
+
+    let nextIndex: number;
+    switch (event.key) {
+      case 'ArrowRight':
+        nextIndex = (index + 1) % TABS.length;
+        break;
+      case 'ArrowLeft':
+        nextIndex = (index + TABS.length - 1) % TABS.length;
+        break;
+      case 'Home':
+        nextIndex = 0;
+        break;
+      case 'End':
+        nextIndex = TABS.length - 1;
+        break;
+      default:
+        return;
+    }
+
+    event.preventDefault();
+    // Keep the current panel and its draft mounted until the user activates a tab.
+    tabRefs.current[nextIndex]?.focus();
+  };
 
   if (!authChecked) {
     return (
@@ -173,80 +197,91 @@ export function TeacherDashboard() {
   }
 
   const headerTabs = (
-    <nav
+    <div
+      role="tablist"
       aria-label="Công cụ giáo viên"
-      className="inline-flex min-w-max items-center gap-1 rounded-xl bg-stone-100 p-1"
+      onKeyDown={handleTabListKeyDown}
+      className="grid grid-cols-2 gap-1 py-1.5 sm:flex sm:items-stretch sm:gap-5 sm:py-0 lg:h-full lg:gap-6"
     >
-      {TABS.map(({ id, label }) => {
+      {TABS.map(({ id, label }, index) => {
         const isActive = activeTab === id;
         return (
           <button
             key={id}
+            ref={(tab) => {
+              tabRefs.current[index] = tab;
+            }}
             type="button"
-            aria-pressed={isActive}
+            role="tab"
+            id={`teacher-tab-${id}`}
+            aria-selected={isActive}
+            aria-controls={`teacher-panel-${id}`}
+            tabIndex={isActive ? 0 : -1}
             onClick={() => setActiveTab(id)}
-            className={`cursor-pointer rounded-lg px-3 py-1.5 text-sm transition-colors ${
+            className={`relative inline-flex min-h-11 cursor-pointer items-center justify-center rounded-lg px-3 text-sm transition-colors focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-stone-900 sm:rounded-none sm:px-1 lg:h-full ${
               isActive
-                ? 'bg-white font-semibold text-stone-900 shadow-xs'
-                : 'font-medium text-stone-600 hover:text-stone-900'
+                ? 'bg-stone-100 font-semibold text-stone-900 sm:bg-transparent sm:after:absolute sm:after:inset-x-0 sm:after:-bottom-px sm:after:h-0.5 sm:after:bg-stone-900'
+                : 'font-medium text-stone-500 hover:bg-stone-50 hover:text-stone-900 sm:hover:bg-transparent'
             }`}
           >
             {label}
           </button>
         );
       })}
-    </nav>
+    </div>
   );
 
   return (
     <div className="min-h-dvh bg-[#f6f5f0] text-stone-900 selection:bg-stone-900/15 selection:text-stone-900">
-      <TeacherHeader
-        sessionName={activeSessionName}
-        onLogout={handleLogout}
-        navigation={headerTabs}
-      />
+      <TeacherHeader onLogout={handleLogout} navigation={headerTabs} />
 
       <main className="@container/workspace mx-auto max-w-6xl px-4 py-6 sm:px-6">
         <h1 className="sr-only">Trang quản lý giáo viên</h1>
 
-        {activeTab === 'question-bank' && (
-          <QuestionBankImportTab
-            stages={stages}
-            isLoadingStages={isLoadingStages}
-            onRefreshStages={loadStages}
-            onNotify={notify}
-            onRequestAiGenerate={() => setActiveTab('ai-generate')}
-          />
-        )}
+        <div
+          id={`teacher-panel-${activeTab}`}
+          role="tabpanel"
+          aria-labelledby={`teacher-tab-${activeTab}`}
+        >
+          {activeTab === 'question-bank' && (
+            <QuestionBankImportTab
+              stages={stages}
+              isLoadingStages={isLoadingStages}
+              onRefreshStages={loadStages}
+              onNotify={notify}
+              onRequestAiGenerate={() => setActiveTab('ai-generate')}
+            />
+          )}
 
-        {activeTab === 'ai-generate' && (
-          <AiStageGeneratorTab
-            onStageCreated={loadStages}
-            onNotify={notify}
-            onOpenStageLibrary={() => setActiveTab('question-bank')}
-          />
-        )}
+          {activeTab === 'ai-generate' && (
+            <AiStageGeneratorTab
+              onStageCreated={loadStages}
+              onNotify={notify}
+              onOpenStageLibrary={() => setActiveTab('question-bank')}
+            />
+          )}
 
-        {activeTab === 'session-reset' && (
-          <SessionResetTab
-            leaderboard={leaderboard}
-            settings={settings}
-            isLoadingLeaderboard={isLoadingLeaderboard}
-            onRefreshAll={refreshAll}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'session-reset' && (
+            <SessionResetTab
+              leaderboard={leaderboard}
+              settings={settings}
+              isLoadingLeaderboard={isLoadingLeaderboard}
+              onRefreshAll={refreshAll}
+              onNotify={notify}
+            />
+          )}
 
-        {activeTab === 'npc-ai' && (
-          <NpcAiSettingsTab
-            settings={settings}
-            onSettingsUpdated={async (updated) => {
-              if (updated) setSettings(updated);
-              else await loadSettings();
-            }}
-            onNotify={notify}
-          />
-        )}
+          {activeTab === 'npc-ai' && (
+            <NpcAiSettingsTab
+              settings={settings}
+              onSettingsUpdated={async (updated) => {
+                if (updated) setSettings(updated);
+                else await loadSettings();
+              }}
+              onNotify={notify}
+            />
+          )}
+        </div>
       </main>
 
       {toast && (

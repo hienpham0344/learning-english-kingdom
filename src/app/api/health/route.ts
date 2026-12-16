@@ -1,4 +1,6 @@
-import { NextResponse } from 'next/server';
+import type { NextResponse } from 'next/server';
+import { getDeploymentEnv } from '@/server/config/deployment';
+import { json } from '@/server/http/response';
 
 export const dynamic = 'force-dynamic';
 
@@ -13,34 +15,11 @@ export interface HealthResponse {
   readonly timestamp: string;
 }
 
-function readOptionalEnv(key: string): string | null {
-  const raw = process.env[key];
-  if (typeof raw !== 'string') {
-    return null;
-  }
-  const trimmed = raw.trim();
-  return trimmed.length > 0 ? trimmed : null;
-}
-
 export async function GET(): Promise<NextResponse<HealthResponse>> {
-  const payload: HealthResponse = {
+  return json<HealthResponse>({
     ok: true,
     status: 'healthy',
-    service: readOptionalEnv('RAILWAY_SERVICE_NAME') ?? 'tieu-vuong-quoc-phuoc-tan',
-    environment:
-      readOptionalEnv('RAILWAY_ENVIRONMENT_NAME') ??
-      readOptionalEnv('NODE_ENV') ??
-      'development',
-    deploymentId: readOptionalEnv('RAILWAY_DEPLOYMENT_ID'),
-    gitCommitSha: readOptionalEnv('RAILWAY_GIT_COMMIT_SHA'),
-    gitBranch: readOptionalEnv('RAILWAY_GIT_BRANCH'),
+    ...getDeploymentEnv(),
     timestamp: new Date().toISOString(),
-  };
-
-  return NextResponse.json(payload, {
-    status: 200,
-    headers: {
-      'Cache-Control': 'no-store, max-age=0',
-    },
   });
 }

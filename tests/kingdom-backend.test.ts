@@ -5,15 +5,16 @@ import { POST as generateStage } from '@/app/api/teacher/ai-generate/route';
 import { POST as importQuestions } from '@/app/api/teacher/import/route';
 import { GET as getStageQuestions } from '@/app/api/stages/[stageId]/questions/route';
 import { POST as completeBattle } from '@/app/api/battle/complete/route';
-import * as auth from '@/lib/server/teacher-auth';
-import {
-  buildFallbackWrongAnswerReply,
-  explainWrongAnswer,
-  generateFallbackQuestionsForTopic,
-  generateStageQuestionsWithAi,
-} from '@/lib/server/ai-service';
-import * as db from '@/lib/server/db';
-import { ensureSchemaAndSeed, getKingdomSettings, getSql, mapQuestionRow } from '@/lib/server/db';
+import * as teacherGuard from '@/server/auth/teacher-guard';
+import { buildFallbackWrongAnswerReply, generateFallbackQuestionsForTopic } from '@/server/ai/fallback';
+import { explainWrongAnswer } from '@/server/ai/explain';
+import { generateStageQuestionsWithAi } from '@/server/ai/generate';
+import * as client from '@/server/db/client';
+import * as bootstrap from '@/server/db/bootstrap';
+import * as leaderboardService from '@/server/modules/leaderboard/service';
+import * as questionsService from '@/server/modules/questions/service';
+import * as settingsService from '@/server/modules/settings/service';
+import { mapQuestionRow } from '@/server/modules/questions/mapper';
 import { parseImportedQuestions } from '@/lib/import-parser';
 import { isQuestionType, normalizeAcceptedAnswers, validateQuestionPayload } from '@/lib/question-validation';
 import {
@@ -31,7 +32,7 @@ import {
   createTeacherSessionToken,
   safeComparePin,
   verifyTeacherSessionToken,
-} from '@/lib/server/teacher-auth';
+} from '@/server/auth/session';
 
 describe('6-Tier Royal Rank System', () => {
   it('assigns King, Prime Minister, General only when score > 0 and falls back by score outside Top 6', () => {
@@ -507,7 +508,7 @@ describe('Typing in teacher APIs and AI services', () => {
 
   function mockSql(rows: Record<string, unknown>[] = []) {
     const sql = vi.fn().mockResolvedValue(rows);
-    vi.spyOn(db, 'getSql').mockReturnValue(sql as unknown as ReturnType<typeof getSql>);
+    vi.spyOn(client, 'getSql').mockReturnValue(sql as unknown as ReturnType<typeof client.getSql>);
     return sql;
   }
 
@@ -515,7 +516,7 @@ describe('Typing in teacher APIs and AI services', () => {
     vi.stubEnv('DATABASE_URL', 'offline');
     vi.stubEnv('GEMINI_API_KEY', '');
     vi.stubEnv('OPENAI_API_KEY', 'offline');
-    vi.spyOn(db, 'getKingdomSettings').mockRejectedValue(new Error('offline'));
+    vi.spyOn(settingsService, 'getKingdomSettings').mockRejectedValue(new Error('offline'));
     const fetchMock = vi.fn().mockImplementation(async () =>
       Response.json({ choices: [{ message: { content } }] }),
     );
@@ -530,8 +531,8 @@ describe('Typing in teacher APIs and AI services', () => {
   }
 
   it('rejects invalid question types with HTTP 400 before any question writes', async () => {
-    vi.spyOn(auth, 'requireTeacherAuth').mockResolvedValue(null);
-    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    vi.spyOn(teacherGuard, 'requireTeacherAuth').mockResolvedValue(null);
+    vi.spyOn(bootstrap, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
     const sql = mockSql();
     for (const action of ['add_question', 'update_question']) {
       const question = { questionType: 'invalid', prompt: 'Fruit?', correctAnswer: 'apple' };
@@ -547,8 +548,8 @@ describe('Typing in teacher APIs and AI services', () => {
   });
 
   it('writes normalized JSONB for both teacher actions and clears the cache on update', async () => {
-    vi.spyOn(auth, 'requireTeacherAuth').mockResolvedValue(null);
-    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    vi.spyOn(teacherGuard, 'requireTeacherAuth').mockResolvedValue(null);
+    vi.spyOn(bootstrap, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
     const questionId = '12345678-1234-4567-8123-123456789abc';
     const sql = mockSql([{ id: questionId, question_type: 'typing', accepted_answers: ['Quả táo'] }]);
     for (const action of ['add_question', 'update_question']) {
@@ -567,17 +568,21 @@ describe('Typing in teacher APIs and AI services', () => {
   });
 
   it('guards unpublished stages in GET /api/stages/[stageId]/questions and POST /api/battle/complete', async () => {
-    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
-    vi.spyOn(db, 'getKingdomSettings').mockResolvedValue({
+    vi.spyOn(bootstrap, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    vi.spyOn(settingsService, 'getKingdomSettings').mockResolvedValue({
       id: 1,
       active_session_id: '11111111-1111-4111-8111-111111111111',
       session_name: 'Phiên test',
       npc_name: 'Cô Giáo',
       npc_greeting: 'Xin chào',
-      npc_avatar_url: '',
+      npc_avatar_id: 'teacher-mage',
+      ai_provider: 'auto',
+      ai_api_key: null,
+      ai_base_url: null,
+      ai_model: null,
       teacher_pin: '2026',
     });
-    vi.spyOn(db, 'getPublishedRegularQuestionCount').mockResolvedValue(10);
+    vi.spyOn(questionsService, 'getPublishedRegularQuestionCount').mockResolvedValue(10);
 
     // 1. GET /api/stages/[stageId]/questions returns 404 when unpublished
     const sqlUnpublishedGet = vi.fn().mockResolvedValueOnce([
@@ -594,8 +599,8 @@ describe('Typing in teacher APIs and AI services', () => {
         question_count: 2,
       },
     ]);
-    vi.spyOn(db, 'getSql').mockReturnValue(
-      sqlUnpublishedGet as unknown as ReturnType<typeof getSql>,
+    vi.spyOn(client, 'getSql').mockReturnValue(
+      sqlUnpublishedGet as unknown as ReturnType<typeof client.getSql>,
     );
     const getRes = await getStageQuestions(
       new NextRequest('http://localhost/api/stages/hidden-stage/questions'),
@@ -618,8 +623,8 @@ describe('Typing in teacher APIs and AI services', () => {
       .mockResolvedValueOnce([
         { id: 'hidden-stage', is_royal_arena: false, is_published: false },
       ]);
-    vi.spyOn(db, 'getSql').mockReturnValue(
-      sqlUnpublishedComplete as unknown as ReturnType<typeof getSql>,
+    vi.spyOn(client, 'getSql').mockReturnValue(
+      sqlUnpublishedComplete as unknown as ReturnType<typeof client.getSql>,
     );
     const completeHiddenRes = await completeBattle(
       post({
@@ -652,10 +657,10 @@ describe('Typing in teacher APIs and AI services', () => {
       .mockResolvedValueOnce([{ best_score: 0 }])
       .mockResolvedValueOnce([{ best_score: 0, stars: 0, cleared: false }])
       .mockResolvedValueOnce([{ total_score: 0 }]);
-    vi.spyOn(db, 'getSql').mockReturnValue(
-      sqlRoyalComplete as unknown as ReturnType<typeof getSql>,
+    vi.spyOn(client, 'getSql').mockReturnValue(
+      sqlRoyalComplete as unknown as ReturnType<typeof client.getSql>,
     );
-    vi.spyOn(db, 'getSessionLeaderboardEntries').mockResolvedValue([]);
+    vi.spyOn(leaderboardService, 'getSessionLeaderboardEntries').mockResolvedValue([]);
     const royalRes = await completeBattle(
       post({
         playerToken: 'tok-1',
@@ -672,8 +677,8 @@ describe('Typing in teacher APIs and AI services', () => {
   });
 
   it('passes typing through both bulk APIs and inserts its normalized alternatives', async () => {
-    vi.spyOn(auth, 'requireTeacherAuth').mockResolvedValue(null);
-    vi.spyOn(db, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
+    vi.spyOn(teacherGuard, 'requireTeacherAuth').mockResolvedValue(null);
+    vi.spyOn(bootstrap, 'ensureSchemaAndSeed').mockResolvedValue(undefined);
     const sql = mockSql([{ id: 'fruit', question_type: 'typing', accepted_answers: ['Quả táo'] }]);
     const questions = ['Fruit?', 'Fruit 2?', 'Fruit 3?'].map((prompt) => ({
       prompt, questionType: 'typing', correctAnswer: 'apple', acceptedAnswers: [' Quả táo ', 'Apple'],
@@ -723,7 +728,12 @@ describe('Typing in teacher APIs and AI services', () => {
 
   it('keeps accents distinct in typing cache keys and normalizes the explanation prompt', async () => {
     const sql = mockSql();
-    const fetchMock = mockAi('Thử lại nhé!');
+    const fetchMock = mockAi(JSON.stringify({
+      encouragementVi: 'Em thử lại nhé!',
+      mistakeExplanationVi: 'Đáp án đúng là ô tô.',
+      memoryTipVi: 'Nhớ giữ nguyên dấu thanh tiếng Việt nhé.',
+      flaggedOffTopicOrInjection: false,
+    }));
     const question = mapQuestionRow({
       id: '12345678-1234-4567-8123-123456789abc', question_type: 'typing',
       correct_answer: 'Ô  TÔ', accepted_answers: ['XE  HƠI'],
@@ -795,12 +805,12 @@ describe.runIf(Boolean(process.env.DATABASE_URL?.trim()))(
   'Live Neon Postgres Schema & Grade-6 Seed Verification',
   () => {
   it('seeds all 6 Grade-6 Global Success stages and >= 50 curated questions in Neon', async () => {
-    await ensureSchemaAndSeed();
-    const settings = await getKingdomSettings();
+    await bootstrap.ensureSchemaAndSeed();
+    const settings = await settingsService.getKingdomSettings();
     expect(settings.npc_name.length).toBeGreaterThan(0);
     expect(settings.active_session_id).toMatch(/^[0-9a-f-]{36}$/i);
 
-    const sql = getSql();
+    const sql = client.getSql();
     const stageRows = await sql`
       SELECT id, title, is_royal_arena, is_published
       FROM stages
