@@ -83,7 +83,7 @@ export function ChampionPodium({
       </div>
 
       {/* Desktop & Tablet Unified Three-Character Ceremonial Stage (#2 Left, #1 Center, #3 Right) */}
-      <div className="relative z-10 hidden sm:grid sm:grid-cols-3 sm:items-end sm:gap-4 sm:px-6 sm:pt-7 sm:pb-4 lg:px-10 lg:pt-8 lg:pb-5">
+      <div className="relative z-10 hidden sm:grid sm:grid-cols-3 sm:items-end sm:gap-5 sm:px-6 sm:pt-7 sm:pb-5 lg:gap-7 lg:px-10 lg:pt-8 lg:pb-6">
         <div className="flex justify-center">
           {second ? (
             <PodiumPlayer
@@ -134,9 +134,9 @@ export function ChampionPodium({
       </div>
 
       {/* Mobile Compact Stepped Arrangement (#1 Center Hero Top, #2 & #3 Side-by-Side Below) */}
-      <div className="relative z-10 flex flex-col items-center gap-5 px-3 pt-6 pb-4 sm:hidden">
+      <div className="relative z-10 flex flex-col items-center gap-5 px-3 pt-6 pb-5 sm:hidden">
         {first && (
-          <div className="w-full max-w-[14rem]">
+          <div className="w-full max-w-[15.5rem]">
             <PodiumPlayer
               key={first.playerId}
               entry={first}
@@ -193,21 +193,29 @@ export function ChampionPodium({
 }
 
 function EmptyPedestal({ place }: { place: 2 | 3 }) {
-  const heightClass = place === 2 ? 'h-11 sm:h-12' : 'h-9 sm:h-10';
+  const heightClass =
+    place === 2 ? 'h-[4.25rem] sm:h-[4.75rem]' : 'h-[3.375rem] sm:h-[3.75rem]';
+  const numClass = place === 2 ? 'text-[44px] sm:text-[48px]' : 'text-[42px] sm:text-[44px]';
   return (
     <div
       aria-hidden="true"
-      className="flex w-full max-w-[14.5rem] flex-col items-center opacity-45"
+      className="flex w-full max-w-[16.5rem] flex-col items-center opacity-45"
     >
-      <div className="h-2 w-[96%] rounded-t-[2px] border-t-2 border-[#303B52] bg-[#252F45]" />
       <div
-        className={`flex w-full items-center justify-center border-x border-b border-[#303B52]/70 bg-[#1B2338] ${heightClass}`}
+        className="mx-auto h-4 w-[94%] bg-[#28334C] sm:h-[1.25rem]"
+        style={{ clipPath: 'polygon(6% 0%, 94% 0%, 100% 100%, 0% 100%)' }}
+      />
+      <div className="h-1.5 w-full bg-[#3A4763]" />
+      <div
+        className={`flex w-full items-center justify-center border-x-2 border-b-2 border-[#0D1322] bg-[#1B2338] ${heightClass}`}
       >
-        <span className="font-pixel text-2xl leading-none text-[#6B7A94] tabular-nums">
+        <span className={`font-pixel leading-none text-[#6B7A94] tabular-nums ${numClass}`}>
           #{place}
         </span>
       </div>
-      <div className="mt-2 h-14 text-xs text-[#6B7A94]">Chờ hiệp sĩ</div>
+      <div className="mt-2.5 flex w-full items-center justify-center rounded-[2px] border border-[#303B52]/60 bg-[#12192B]/80 px-3 py-3 text-xs text-[#6B7A94]">
+        Chờ hiệp sĩ
+      </div>
     </div>
   );
 }

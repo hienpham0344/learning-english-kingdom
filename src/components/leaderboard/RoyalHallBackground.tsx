@@ -33,15 +33,15 @@ export function RoyalHallBackground({
         }}
       />
 
-      {/* Layer 2: Restrained ceremonial light shaft behind center throne (only when #1 scored > 0) */}
+      {/* Layer 2: Restrained warm ceremonial spotlight behind #1 (only when #1 scored > 0) */}
       {hasCrownedLeader && (
         <div
-          className={`absolute top-0 left-1/2 h-full w-[min(28rem,62vw)] -translate-x-1/2 ${
+          className={`absolute top-0 left-1/2 h-full w-[min(30rem,68vw)] -translate-x-1/2 ${
             isCoronation && !reducedMotion ? 'animate-hall-coronation-aura' : ''
           }`}
           style={{
             background:
-              'radial-gradient(ellipse 52% 68% at 50% 34%, rgba(197, 163, 106, 0.16) 0%, rgba(121, 91, 157, 0.08) 46%, rgba(20, 27, 45, 0) 76%)',
+              'radial-gradient(ellipse 46% 52% at 50% 30%, rgba(228, 201, 146, 0.22) 0%, rgba(197, 163, 106, 0.13) 34%, rgba(121, 91, 157, 0.06) 56%, rgba(20, 27, 45, 0) 78%)',
           }}
         />
       )}
@@ -246,12 +246,12 @@ export function RoyalHallBackground({
         />
       </svg>
 
-      {/* Bottom vignette for seamless merge into the roster below */}
+      {/* Soft architectural dimming scrim around lower podium & nameplates for crisp contrast */}
       <div
-        className="absolute inset-x-0 bottom-0 h-10"
+        className="absolute inset-0"
         style={{
           background:
-            'linear-gradient(180deg, rgba(20, 27, 45, 0) 0%, rgba(20, 27, 45, 0.92) 100%)',
+            'linear-gradient(180deg, rgba(14, 20, 36, 0.08) 0%, rgba(14, 20, 36, 0.18) 46%, rgba(13, 19, 34, 0.68) 76%, rgba(14, 20, 36, 0.94) 100%)',
         }}
       />
     </div>
