@@ -86,22 +86,24 @@ export function LeaderboardRow({
         )}
       </div>
 
-      {/* Knight Sprite + Vietnamese Display Name (no square avatar box) */}
-      <div className="flex min-w-0 items-center gap-2.5">
-        <CharacterSprite
-          avatarId={entry.avatarId}
-          avatarUrl={entry.avatarUrl}
-          size={38}
-          phaseOffset={(entry.position * 0.23) % 1}
-          animated={!reducedMotion}
-          emoteNonce={hopNonce}
-          emoteKind="hop"
-        />
+      {/* Knight Sprite + Vietnamese Display Name (no square avatar box; 3.375rem slot clears wide right-hand weapons) */}
+      <div className="flex min-w-0 items-center gap-2.5 sm:gap-3">
+        <div className="flex w-[3.375rem] shrink-0 items-center justify-start">
+          <CharacterSprite
+            avatarId={entry.avatarId}
+            avatarUrl={entry.avatarUrl}
+            size={38}
+            phaseOffset={(entry.position * 0.23) % 1}
+            animated={!reducedMotion}
+            emoteNonce={hopNonce}
+            emoteKind="hop"
+          />
+        </div>
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-1.5">
+          <div className="flex min-w-0 items-center gap-1.5">
             <span
               title={entry.displayName}
-              className="line-clamp-2 min-w-0 font-sans text-sm leading-snug font-bold break-words text-[#F1ECE2]"
+              className="min-w-0 truncate font-sans text-sm leading-snug font-bold text-[#F1ECE2]"
             >
               {entry.displayName}
             </span>

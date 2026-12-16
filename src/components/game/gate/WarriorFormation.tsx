@@ -26,16 +26,16 @@ interface CourtyardSlot {
 const DESKTOP_SLOTS: readonly CourtyardSlot[] = [
   { leftPct: 10, bottomPct: 17, facing: 1, zIndex: 14, scaleFactor: 0.98 },
   { leftPct: 22.5, bottomPct: 24, facing: 1, zIndex: 12, scaleFactor: 0.95 },
-  { leftPct: 35, bottomPct: 30, facing: 1, zIndex: 10, scaleFactor: 0.92 },
-  { leftPct: 65, bottomPct: 30, facing: -1, zIndex: 10, scaleFactor: 0.92 },
-  { leftPct: 75.5, bottomPct: 22, facing: -1, zIndex: 13, scaleFactor: 0.95 },
+  { leftPct: 34.5, bottomPct: 30, facing: 1, zIndex: 10, scaleFactor: 0.92 },
+  { leftPct: 65.8, bottomPct: 30, facing: -1, zIndex: 10, scaleFactor: 0.92 },
+  { leftPct: 76, bottomPct: 22, facing: -1, zIndex: 13, scaleFactor: 0.95 },
 ];
 
 const TABLET_SLOTS: readonly CourtyardSlot[] = [
   { leftPct: 10, bottomPct: 16, facing: 1, zIndex: 14, scaleFactor: 0.98 },
-  { leftPct: 24.5, bottomPct: 27, facing: 1, zIndex: 12, scaleFactor: 0.95 },
-  { leftPct: 37.5, bottomPct: 35, facing: 1, zIndex: 10, scaleFactor: 0.92 },
-  { leftPct: 64.5, bottomPct: 35, facing: -1, zIndex: 10, scaleFactor: 0.92 },
+  { leftPct: 24, bottomPct: 27, facing: 1, zIndex: 12, scaleFactor: 0.95 },
+  { leftPct: 36.5, bottomPct: 35, facing: 1, zIndex: 10, scaleFactor: 0.92 },
+  { leftPct: 65.5, bottomPct: 35, facing: -1, zIndex: 10, scaleFactor: 0.92 },
   { leftPct: 84, bottomPct: 20, facing: -1, zIndex: 13, scaleFactor: 0.96 },
 ];
 

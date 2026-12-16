@@ -120,8 +120,11 @@ export function SelectableWarriorSprite({
             {avatar.nameVi}
           </span>
 
-          {isSelected && trimmedPreview.length > 0 && (
-            <span className="mt-0.5 max-w-[16rem] truncate font-sans text-sm font-bold text-[#D8B66E] drop-shadow-[0_2px_4px_rgba(6,10,20,0.95)]">
+          {isSelected && (
+            <span
+              aria-hidden={trimmedPreview.length === 0 || undefined}
+              className="mt-0.5 block h-5 max-w-[16rem] truncate font-sans text-sm leading-5 font-bold text-[#D8B66E] drop-shadow-[0_2px_4px_rgba(6,10,20,0.95)]"
+            >
               {trimmedPreview}
             </span>
           )}
