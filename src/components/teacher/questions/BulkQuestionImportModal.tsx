@@ -1,21 +1,11 @@
 'use client';
 
-import { useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
-import { ModalShell } from '@/components/layout/ModalShell';
-import {
-  PixelBadge,
-  PixelButton,
-  PixelField,
-  PixelInput,
-  PixelSectionHeader,
-  PixelSelect,
-  PixelTextarea,
-} from '@/components/pixel/PixelFrame';
+import { useEffect, useMemo, useState, type ChangeEvent, type FormEvent } from 'react';
+import { Upload, X } from 'lucide-react';
 import { parseImportedQuestions } from '@/lib/import-parser';
 import { normalizeEnglishAnswer } from '@/lib/ranking';
 import type { ImportQuestionsRequest, MonsterSpriteId } from '@/types/kingdom';
 import {
-  getQuestionTypeBadgeVariant,
   getQuestionTypeLabelVi,
   parseApiError,
   type ImportQuestionsResponse,
@@ -55,7 +45,7 @@ const SAMPLES = [
   { name: 'Word', text: SAMPLE_WORD_MCQ },
   { name: 'CSV', text: 'prompt,answer,options\nShe ___ to school.,goes,go|goes|went|going' },
   {
-    name: 'JSON (Gõ chữ + Sắp xếp)',
+    name: 'JSON',
     text: JSON.stringify(
       [
         {
@@ -85,7 +75,6 @@ function normalizeImportHeader(line: string) {
   ) {
     return null;
   }
-  // Let the shared parser check the second column and distinguish headers from vocabulary.
   const normalized = line.replaceAll('_', ' ').replace(/\bcorrect answer\b/i, 'correct_answer');
   return parseImportedQuestions(normalized).length === 0 ? normalized : null;
 }
@@ -94,7 +83,6 @@ function validateImport(rawText: string) {
   let text = rawText.trim();
   const errors: string[] = [];
   if (!text) return { questions: [], errors };
-  // Use the server's parser on the whole document to retain context-dependent distractors.
   if (text.startsWith('[') || text.startsWith('{')) {
     try {
       const json = JSON.parse(text);
@@ -102,7 +90,6 @@ function validateImport(rawText: string) {
       if (!Array.isArray(items))
         return { questions: [], errors: ['JSON cần một mảng câu hỏi hoặc trường questions.'] };
       items.forEach((item, index) => {
-        // Do not let invalid JSON rows fall through to the parser's delimited-text fallback.
         const row = item as Record<string, unknown> | null;
         const prompt = String(row?.prompt ?? row?.question ?? '').trim();
         const answer = String(
@@ -174,7 +161,7 @@ export function BulkQuestionImportModal({
   const targets = stages.filter((stage) => !stage.isRoyalArena);
   const [stageId, setStageId] = useState(
     selectedStageId
-      ? (targets.find((stage) => stage.id === selectedStageId)?.id ?? '')
+      ? (targets.find((stage) => stage.id === selectedStageId)?.id ?? targets[0]?.id ?? '')
       : (targets[0]?.id ?? ''),
   );
   const [targetMode, setTargetMode] = useState<'existing' | 'new'>(
@@ -189,6 +176,16 @@ export function BulkQuestionImportModal({
   const [error, setError] = useState('');
   const { questions, errors, importText } = useMemo(() => validateImport(rawText), [rawText]);
   const busy = reading || isImporting;
+
+  useEffect(() => {
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !isImporting) {
+        onClose();
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isImporting, onClose]);
 
   async function readFile(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0];
@@ -238,7 +235,7 @@ export function BulkQuestionImportModal({
       const result = (await res.json()) as ImportQuestionsResponse;
       await onRefreshStages();
       onImported(result.stageId);
-      onNotify('success', `Đã lưu thành công ${result.importedCount} câu hỏi vào ngân hàng đề.`);
+      onNotify('success', `Đã nhập thành công ${result.importedCount} câu hỏi.`);
     } catch {
       setError('Mất kết nối khi nhập đề. Hãy kiểm tra danh sách trước khi thử lại.');
     } finally {
@@ -247,215 +244,343 @@ export function BulkQuestionImportModal({
   }
 
   return (
-    <ModalShell
-      open
-      size="xl"
-      variant="parchment"
-      title="Nhập từ Word / Excel"
-      onClose={isImporting ? undefined : onClose}
-      className="text-sm leading-[1.45] text-[#241307] [&_.font-heading]:leading-[1.4]"
-      footer={
-        <>
-          {error && (
-            <p role="alert" className="mb-2 font-bold text-rose-900">
-              {error}
-            </p>
-          )}
-          <div className="flex flex-wrap justify-end gap-2">
-            <PixelButton variant="wood" onClick={onClose} disabled={isImporting}>
-              Hủy
-            </PixelButton>
-            <PixelButton
-              type="submit"
-              form="bulk-import"
-              variant="gold"
-              disabled={busy || !questions.length || errors.length > 0}
-            >
-              {isImporting ? 'Đang nhập…' : `Nhập ${questions.length} câu hỏi`}
-            </PixelButton>
-          </div>
-        </>
-      }
+    <div
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+      onClick={(event) => {
+        if (event.target === event.currentTarget && !isImporting) onClose();
+      }}
     >
-      <div className="@container space-y-4 text-[#241307]">
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="bulk-import-title"
+        className="flex max-h-[90dvh] w-full max-w-4xl flex-col overflow-hidden rounded-2xl border border-stone-200 bg-white text-stone-900 shadow-xl"
+      >
+        <div className="flex items-start justify-between gap-3 border-b border-stone-200 px-6 py-4">
+          <div>
+            <h2 id="bulk-import-title" className="text-base font-semibold text-stone-900">
+              Nhập câu hỏi từ Word / Excel
+            </h2>
+            <p className="mt-0.5 text-xs text-stone-500">
+              Dán trực tiếp nội dung từ Word, Excel hoặc tải tệp CSV, TSV, JSON, TXT.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={isImporting}
+            onClick={onClose}
+            aria-label="Đóng"
+            className="cursor-pointer rounded-lg p-1.5 text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700 disabled:opacity-50"
+          >
+            <X size={18} />
+          </button>
+        </div>
+
         <form
           id="bulk-import"
           onSubmit={submit}
-          className="grid grid-cols-1 @[760px]:grid-cols-12 gap-5 items-start"
+          className="grid grid-cols-1 gap-6 overflow-y-auto p-6 lg:grid-cols-12"
         >
-          <fieldset disabled={busy} className="@[760px]:col-span-7 min-w-0 space-y-4">
-            <div className="flex flex-wrap gap-2">
-              <PixelButton
-                variant={targetMode === 'existing' ? 'gold' : 'tile'}
+          <fieldset disabled={busy} className="min-w-0 space-y-4 lg:col-span-7">
+            <div className="inline-flex rounded-xl bg-stone-100 p-1">
+              <button
+                type="button"
                 aria-pressed={targetMode === 'existing'}
                 disabled={!targets.length}
                 onClick={() => setTargetMode('existing')}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs transition-colors disabled:cursor-not-allowed disabled:opacity-40 ${
+                  targetMode === 'existing'
+                    ? 'bg-white font-semibold text-stone-900 shadow-xs'
+                    : 'font-medium text-stone-600 hover:text-stone-900'
+                }`}
               >
-                Ải có sẵn
-              </PixelButton>
-              <PixelButton
-                variant={targetMode === 'new' ? 'gold' : 'tile'}
+                Thêm vào ải có sẵn
+              </button>
+              <button
+                type="button"
                 aria-pressed={targetMode === 'new'}
                 onClick={() => setTargetMode('new')}
+                className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs transition-colors ${
+                  targetMode === 'new'
+                    ? 'bg-white font-semibold text-stone-900 shadow-xs'
+                    : 'font-medium text-stone-600 hover:text-stone-900'
+                }`}
               >
                 Tạo ải mới
-              </PixelButton>
+              </button>
             </div>
+
             {targetMode === 'existing' ? (
-              <PixelField
-                label="Ải nhận câu hỏi"
-                htmlFor="import-stage-select"
-                hint="Đấu Trường Hoàng Gia tự tổng hợp đề từ các ải thường."
-              >
-                <PixelSelect
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="import-stage-select"
+                  className="block text-sm font-medium text-stone-700"
+                >
+                  Ải nhận câu hỏi
+                </label>
+                <select
                   id="import-stage-select"
                   value={stageId}
                   onChange={(e) => setStageId(e.target.value)}
+                  className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
                 >
                   <option value="" disabled>
-                    Chọn một ải thường
+                    Chọn một ải
                   </option>
                   {targets.map((stage) => (
                     <option key={stage.id} value={stage.id}>
                       {stage.title} ({stage.questions.length} câu)
                     </option>
                   ))}
-                </PixelSelect>
-              </PixelField>
+                </select>
+              </div>
             ) : (
-              <>
-                <PixelField label="Tên ải mới" htmlFor="import-new-stage-title">
-                  <PixelInput
+              <div className="space-y-3">
+                <div className="space-y-1.5">
+                  <label
+                    htmlFor="import-new-stage-title"
+                    className="block text-sm font-medium text-stone-700"
+                  >
+                    Tên ải mới
+                  </label>
+                  <input
                     id="import-new-stage-title"
                     value={newStageTitle}
                     onChange={(e) => setNewStageTitle(e.target.value)}
+                    placeholder="Ví dụ: Ôn tập Unit 4"
+                    className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
                   />
-                </PixelField>
-                <PixelField label="Tên linh vật" htmlFor="import-new-monster-name">
-                  <PixelInput
-                    id="import-new-monster-name"
-                    value={newMonsterName}
-                    onChange={(e) => setNewMonsterName(e.target.value)}
-                  />
-                </PixelField>
-                <MonsterPicker
-                  sprite={newMonsterSprite}
-                  name={newMonsterName}
-                  onSprite={setNewMonsterSprite}
-                  onName={setNewMonsterName}
-                />
-              </>
+                </div>
+                <details className="rounded-xl border border-stone-200 bg-white p-3.5">
+                  <summary className="cursor-pointer text-xs font-medium text-stone-600">
+                    Tùy chọn linh vật trong game ({newMonsterName})
+                  </summary>
+                  <div className="mt-3 space-y-3">
+                    <div className="space-y-1">
+                      <label
+                        htmlFor="import-new-monster-name"
+                        className="block text-xs font-medium text-stone-600"
+                      >
+                        Tên linh vật
+                      </label>
+                      <input
+                        id="import-new-monster-name"
+                        value={newMonsterName}
+                        onChange={(e) => setNewMonsterName(e.target.value)}
+                        className="w-full rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
+                      />
+                    </div>
+                    <MonsterPicker
+                      sprite={newMonsterSprite}
+                      name={newMonsterName}
+                      onSprite={setNewMonsterSprite}
+                      onName={setNewMonsterName}
+                    />
+                  </div>
+                </details>
+              </div>
             )}
-            <PixelField label="Chọn tệp CSV, TSV, JSON hoặc TXT" htmlFor="import-file">
-              <PixelInput
-                type="file"
-                id="import-file"
-                accept=".csv,.tsv,.json,.txt"
-                onChange={readFile}
-                className="min-w-0 file:mr-2 file:font-bold"
-              />
-            </PixelField>
-            <PixelField label="Hoặc dán đề từ Word, Excel" htmlFor="import-raw-textarea">
-              <PixelTextarea
+
+            <div className="space-y-1.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label
+                  htmlFor="import-raw-textarea"
+                  className="block text-sm font-medium text-stone-700"
+                >
+                  Nội dung câu hỏi
+                </label>
+                <label
+                  htmlFor="import-file"
+                  className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50"
+                >
+                  <Upload size={13} /> Tải tệp (.csv, .tsv, .json, .txt)
+                  <input
+                    type="file"
+                    id="import-file"
+                    accept=".csv,.tsv,.json,.txt"
+                    onChange={readFile}
+                    className="sr-only"
+                  />
+                </label>
+              </div>
+              <textarea
                 id="import-raw-textarea"
                 rows={8}
                 value={rawText}
-                hasError={errors.length > 0}
-                placeholder="Dán từ tiếng Anh và nghĩa tiếng Việt, mỗi cặp một dòng…"
+                placeholder="Dán câu hỏi trắc nghiệm từ Word hoặc bảng 2 cột từ Excel vào đây..."
                 onChange={(e) => setRawText(e.target.value)}
+                className={`w-full rounded-xl border bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none ${
+                  errors.length > 0
+                    ? 'border-red-300 focus:border-red-500'
+                    : 'border-stone-200 focus:border-stone-900'
+                }`}
               />
-            </PixelField>
-            {rawText && (
-              <PixelButton size="sm" variant="tile" onClick={() => setRawText('')}>
-                Xóa trắng
-              </PixelButton>
-            )}
-            <details className="border-t-2 border-[#c8a97e] pt-3">
-              <summary className="cursor-pointer font-bold">Mẫu cú pháp và cách nhập</summary>
-              <p className="my-2">
-                Ngăn cách hai cột Excel bằng Tab. Với đề Word, ghi đáp án sau từng câu. Chèn mẫu sẽ
-                thay nội dung đang nhập.
-              </p>
-              {SAMPLES.map(({ name, text }) => (
-                <div key={name} className="mt-3 space-y-2">
-                  <PixelButton variant="wood" size="sm" onClick={() => setRawText(text)}>
-                    Chèn mẫu {name}
-                  </PixelButton>
-                  <pre className="whitespace-pre-wrap wrap-anywhere bg-[#f6e7c8] p-2 font-sans">
-                    {text}
-                  </pre>
+              {rawText && (
+                <div className="flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setRawText('')}
+                    className="cursor-pointer rounded-lg px-2 py-1 text-xs font-medium text-stone-400 transition-colors hover:bg-stone-100 hover:text-stone-700"
+                  >
+                    Xóa nội dung
+                  </button>
                 </div>
-              ))}
+              )}
+            </div>
+
+            <details className="rounded-xl border border-stone-200 bg-stone-50/50 p-3.5">
+              <summary className="cursor-pointer text-xs font-medium text-stone-700">
+                Xem mẫu cú pháp (Word, Excel, CSV, JSON)
+              </summary>
+              <div className="mt-3 space-y-3 text-xs text-stone-600">
+                <p>
+                  Với Excel, dán trực tiếp 2 cột (từ tiếng Anh và nghĩa). Với Word, ghi{' '}
+                  <code className="rounded bg-stone-200/70 px-1 py-0.5">Đáp án: A</code> sau các lựa
+                  chọn.
+                </p>
+                <div className="flex flex-wrap gap-1.5">
+                  {SAMPLES.map(({ name, text }) => (
+                    <button
+                      key={name}
+                      type="button"
+                      onClick={() => setRawText(text)}
+                      className="cursor-pointer rounded-lg border border-stone-200 bg-white px-2.5 py-1 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-100"
+                    >
+                      Chèn mẫu {name}
+                    </button>
+                  ))}
+                </div>
+              </div>
             </details>
           </fieldset>
-          <section className="@[760px]:col-span-5 min-w-0 space-y-3">
-            <PixelSectionHeader title="Kiểm tra đề" />
-            <div role="status" className="flex flex-wrap gap-2">
-              <PixelBadge variant={errors.length ? 'crimson' : 'emerald'}>
-                {questions.length} câu · {errors.length} lỗi
-              </PixelBadge>
-              {reading && 'Đang đọc tệp…'}
+
+          <section className="flex min-w-0 flex-col space-y-3 lg:col-span-5">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-sm font-semibold text-stone-900">Xem trước</h3>
+              <span
+                role="status"
+                className={`rounded-full border px-2.5 py-0.5 text-xs font-medium ${
+                  errors.length > 0
+                    ? 'border-red-200 bg-red-50 text-red-700'
+                    : questions.length > 0
+                      ? 'border-emerald-300 bg-emerald-50 text-emerald-900'
+                      : 'border-stone-200 bg-stone-100 text-stone-600'
+                }`}
+              >
+                {reading
+                  ? 'Đang đọc tệp…'
+                  : errors.length > 0
+                    ? `${errors.length} lỗi cần sửa`
+                    : `${questions.length} câu hợp lệ`}
+              </span>
             </div>
-            {!rawText.trim() && <p>Chọn tệp hoặc dán nội dung để xem trước từng câu và đáp án.</p>}
-            <div className="max-h-[45dvh] overflow-y-auto divide-y-2 divide-[#c8a97e]/50 pr-1 wrap-anywhere">
-              {errors.map((message) => (
-                <p key={message} className="py-2 font-bold text-rose-900">
-                  {message}
-                </p>
-              ))}
-              {questions.map((item, index) => (
-                <article key={index} className="space-y-1.5 py-3">
-                  <PixelBadge variant={getQuestionTypeBadgeVariant(item.questionType)} size="sm">
-                    #{index + 1} · {getQuestionTypeLabelVi(item.questionType)}
-                  </PixelBadge>
-                  <p className="font-bold text-[#1c130d]">{item.prompt}</p>
-                  {item.questionType === 'multiple_choice' && item.options?.length ? (
-                    <div className="flex flex-wrap gap-1.5 text-xs">
-                      {item.options.map((option, optIdx) => {
-                        const isCorrect =
-                          normalizeEnglishAnswer(option) ===
-                          normalizeEnglishAnswer(item.correctAnswer);
-                        return (
-                          <span
-                            key={optIdx}
-                            className={`rounded-[2px] border px-2 py-0.5 font-bold ${
-                              isCorrect
-                                ? 'border-[#065f46] bg-[#d1fae5] text-[#022c22]'
-                                : 'border-[#c8a97e] bg-[#fff8e7] text-[#4a3321]'
-                            }`}
-                          >
-                            {String.fromCharCode(65 + optIdx)}. {option}
-                            {isCorrect ? ' ✓' : ''}
-                          </span>
-                        );
-                      })}
-                    </div>
-                  ) : null}
-                  <p className="font-bold text-emerald-900">
-                    {item.questionType === 'typing' ? 'Gõ chính xác · ' : 'Đáp án · '}
-                    <span className={item.questionType === 'typing' ? 'font-mono' : ''}>
-                      {item.correctAnswer}
-                    </span>
+
+            {!rawText.trim() ? (
+              <div className="flex flex-1 items-center justify-center rounded-xl border border-dashed border-stone-200 bg-stone-50/50 p-6 text-center text-xs text-stone-500">
+                Dán nội dung hoặc chọn tệp để kiểm tra câu hỏi và đáp án trước khi lưu.
+              </div>
+            ) : (
+              <div className="max-h-[46dvh] space-y-2.5 overflow-y-auto pr-1 wrap-anywhere">
+                {errors.map((message) => (
+                  <p
+                    key={message}
+                    className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-medium text-red-700"
+                  >
+                    {message}
                   </p>
-                  {item.questionType === 'typing' && item.acceptedAnswers?.length ? (
-                    <div className="flex flex-wrap items-center gap-1 text-xs">
-                      <span className="font-bold text-[#5c351f]">Chấp nhận thêm:</span>
-                      {item.acceptedAnswers.map((alias, aliasIdx) => (
-                        <span
-                          key={`${alias}-${aliasIdx}`}
-                          className="rounded-[2px] border border-[#047857] bg-[#ecfdf5] px-1.5 py-0.5 font-mono font-bold text-[#022c22]"
-                        >
-                          {alias}
-                        </span>
-                      ))}
+                ))}
+                {questions.map((item, index) => (
+                  <article
+                    key={index}
+                    className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/50 p-3.5"
+                  >
+                    <div className="flex items-center gap-2 text-xs text-stone-500">
+                      <span className="font-semibold text-stone-700">Câu #{index + 1}</span>
+                      <span aria-hidden="true">·</span>
+                      <span className="rounded-md bg-stone-200/70 px-1.5 py-0.5 font-medium text-stone-600">
+                        {getQuestionTypeLabelVi(item.questionType)}
+                      </span>
                     </div>
-                  ) : null}
-                </article>
-              ))}
-            </div>
+                    <p className="text-sm font-medium text-stone-900">{item.prompt}</p>
+                    {item.questionType === 'multiple_choice' && item.options?.length ? (
+                      <div className="grid grid-cols-1 gap-1.5 text-xs sm:grid-cols-2">
+                        {item.options.map((option, optIdx) => {
+                          const letter = String.fromCharCode(65 + optIdx);
+                          const isCorrect =
+                            normalizeEnglishAnswer(option) ===
+                            normalizeEnglishAnswer(item.correctAnswer);
+                          return (
+                            <span
+                              key={optIdx}
+                              className={`rounded-lg border px-2.5 py-1.5 ${
+                                isCorrect
+                                  ? 'border-emerald-300 bg-emerald-50 font-medium text-emerald-900'
+                                  : 'border-stone-200 bg-white text-stone-600'
+                              }`}
+                            >
+                              {isCorrect ? `✓ ${letter}. ${option}` : `${letter}. ${option}`}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs">
+                        <span className="text-stone-500">
+                          {item.questionType === 'typing' ? 'Học sinh cần gõ:' : 'Đáp án:'}
+                        </span>
+                        <span
+                          className={`rounded-md border border-emerald-300 bg-emerald-50 px-2 py-0.5 font-medium text-emerald-900 ${
+                            item.questionType === 'typing' ? 'font-mono' : ''
+                          }`}
+                        >
+                          {item.correctAnswer}
+                        </span>
+                        {item.questionType === 'typing' &&
+                          item.acceptedAnswers?.map((alias, aliasIdx) => (
+                            <span
+                              key={`${alias}-${aliasIdx}`}
+                              className="rounded-md border border-stone-200 bg-white px-1.5 py-0.5 font-mono text-stone-600"
+                            >
+                              {alias}
+                            </span>
+                          ))}
+                      </div>
+                    )}
+                  </article>
+                ))}
+              </div>
+            )}
           </section>
         </form>
+
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-stone-200 bg-stone-50/50 px-6 py-4">
+          <div className="min-w-0 flex-1">
+            {error && (
+              <p role="alert" className="text-xs font-medium text-red-600">
+                {error}
+              </p>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={isImporting}
+              className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+            >
+              Hủy
+            </button>
+            <button
+              type="submit"
+              form="bulk-import"
+              disabled={busy || !questions.length || errors.length > 0}
+              className="cursor-pointer rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              {isImporting ? 'Đang nhập…' : `Nhập ${questions.length} câu hỏi`}
+            </button>
+          </div>
+        </div>
       </div>
-    </ModalShell>
+    </div>
   );
 }

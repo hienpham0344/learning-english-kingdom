@@ -2,16 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { ArrowUpRight, RefreshCw, RotateCcw } from 'lucide-react';
-import { ModalShell } from '@/components/layout/ModalShell';
-import {
-  PixelBadge,
-  PixelButton,
-  PixelField,
-  PixelFrame,
-  PixelInput,
-  PixelSectionHeader,
-} from '@/components/pixel/PixelFrame';
+import { ArrowUpRight } from 'lucide-react';
 import type { LeaderboardResponse, TeacherSettingsPublic } from '@/types/kingdom';
 import { DEFAULT_SESSION_NAME, getAvatarSpriteUrl } from '@/lib/constants';
 import { parseApiError, type ResetLeaderboardResponse } from '@/components/teacher/types';
@@ -52,6 +43,17 @@ export function SessionResetTab({
   useEffect(() => {
     setRenameInput(activeSessionName);
   }, [activeSessionName]);
+
+  useEffect(() => {
+    if (!showResetConfirm) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === 'Escape' && !isResetting) {
+        setShowResetConfirm(false);
+      }
+    }
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [showResetConfirm, isResetting]);
 
   const handleRenameCurrentSession = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -152,156 +154,208 @@ export function SessionResetTab({
   };
 
   const busy = isCreatingSession || isRenaming || isResetting || isLoadingLeaderboard;
+
   return (
-    <div className="grid grid-cols-1 @[820px]/workspace:grid-cols-12 gap-5 items-start">
-      <PixelFrame
-        variant="parchment"
-        className="@[820px]/workspace:col-span-6 min-w-0 space-y-4 p-4 text-[#241307] sm:p-5"
-      >
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-2">
+      <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <PixelBadge variant="emerald">Ca đang mở</PixelBadge>
-          <PixelButton variant="tile" size="sm" disabled={busy} onClick={() => void onRefreshAll()}>
-            <RefreshCw size={16} /> Cập nhật điểm
-          </PixelButton>
+          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900">
+            <span className="size-1.5 rounded-full bg-emerald-500" />
+            Ca đang mở
+          </span>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void onRefreshAll()}
+            className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+          >
+            Làm mới điểm
+          </button>
         </div>
-        <PixelSectionHeader
-          className="wrap-anywhere"
-          title={activeSessionName}
-          description={
-            activePlayers.length
-              ? `${activePlayers.length} học sinh tham gia.`
-              : 'Chiếu mã QR trên Bảng Vàng để học sinh vào lớp.'
-          }
-        />
+
+        <div>
+          <h2 className="wrap-anywhere text-lg font-semibold tracking-tight text-stone-900">
+            {activeSessionName}
+          </h2>
+          <p className="mt-1 text-sm text-stone-500">
+            {activePlayers.length
+              ? `${activePlayers.length} học sinh đã tham gia ca học này.`
+              : 'Mở Bảng xếp hạng để chiếu mã QR cho học sinh vào lớp.'}
+          </p>
+        </div>
+
         {activePlayers.length > 0 && (
-          <section>
-            <h3 className="font-bold">Học sinh dẫn đầu</h3>
-            <ol className="divide-y-2 divide-[#c8a97e]/50">
+          <div className="space-y-2">
+            <h3 className="text-xs font-medium text-stone-500">Học sinh dẫn đầu</h3>
+            <ol className="divide-y divide-stone-200/80 rounded-xl border border-stone-200 bg-stone-50/50">
               {activePlayers.slice(0, 3).map((entry) => (
-                <li key={entry.playerId} className="flex flex-wrap items-center gap-2 py-2">
-                  <PixelBadge variant="gold">#{entry.position}</PixelBadge>
+                <li key={entry.playerId} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
+                  <span className="w-6 shrink-0 text-xs font-semibold text-stone-500">
+                    #{entry.position}
+                  </span>
                   <img
                     src={entry.avatarUrl || getAvatarSpriteUrl(entry.avatarId)}
                     alt=""
-                    className="size-10 object-contain [image-rendering:pixelated]"
+                    className="size-8 shrink-0 object-contain [image-rendering:pixelated]"
                   />
-                  <span className="min-w-0 flex-1 wrap-anywhere">{entry.displayName}</span>
-                  <strong>{entry.totalScore.toLocaleString('vi-VN')} đ</strong>
+                  <span className="min-w-0 flex-1 truncate font-medium text-stone-900">
+                    {entry.displayName}
+                  </span>
+                  <span className="shrink-0 font-semibold text-stone-900">
+                    {entry.totalScore.toLocaleString('vi-VN')}đ
+                  </span>
                 </li>
               ))}
             </ol>
-          </section>
+          </div>
         )}
+
         <Link
           href="/leaderboard"
-          className="rpg-btn-wood inline-flex min-h-11 w-full items-center justify-center gap-2 px-2 font-heading font-bold"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50"
         >
-          Trình chiếu Bảng Vàng &amp; QR <ArrowUpRight size={16} />
+          Mở Bảng xếp hạng &amp; mã QR <ArrowUpRight size={15} />
         </Link>
-        <form onSubmit={handleRenameCurrentSession} className="space-y-3">
-          <PixelField
-            htmlFor="rename-session-input"
-            label="Đổi tên ca hiện tại"
-            hint="Điểm của học sinh được giữ nguyên."
-          >
-            <PixelInput
-              id="rename-session-input"
-              value={renameInput}
-              onChange={(e) => setRenameInput(e.target.value)}
-            />
-          </PixelField>
-          <PixelButton
-            type="submit"
-            variant="gold"
-            disabled={busy || !renameInput.trim() || renameInput.trim() === activeSessionName}
-          >
-            {isRenaming ? 'Đang lưu…' : 'Lưu tên'}
-          </PixelButton>
+
+        <form onSubmit={handleRenameCurrentSession} className="space-y-3 border-t border-stone-100 pt-4">
+          <div className="space-y-1.5">
+            <label htmlFor="rename-session-input" className="block text-sm font-medium text-stone-700">
+              Đổi tên ca hiện tại
+            </label>
+            <div className="flex gap-2">
+              <input
+                id="rename-session-input"
+                value={renameInput}
+                onChange={(e) => setRenameInput(e.target.value)}
+                className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
+              />
+              <button
+                type="submit"
+                disabled={busy || !renameInput.trim() || renameInput.trim() === activeSessionName}
+                className="shrink-0 cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:cursor-not-allowed disabled:opacity-40"
+              >
+                {isRenaming ? 'Đang lưu…' : 'Lưu tên'}
+              </button>
+            </div>
+            <p className="text-xs text-stone-500">Điểm của học sinh trong ca hiện tại được giữ nguyên.</p>
+          </div>
         </form>
-      </PixelFrame>
-      <PixelFrame
-        variant="parchment"
-        className="@[820px]/workspace:col-span-6 min-w-0 space-y-4 p-4 text-[#241307] sm:p-5"
-      >
-        <PixelSectionHeader
-          title="Mở ca học mới"
-          description="Tạo bảng điểm mới cho lớp tiếp theo. Các ải và ngân hàng đề được giữ nguyên."
-        />
-        <div className="flex flex-wrap gap-2">
-          {QUICK_SESSION_PRESETS.map((preset) => (
-            <PixelButton
-              key={preset}
-              variant={newSessionInput === preset ? 'gold' : 'tile'}
-              size="sm"
-              aria-pressed={newSessionInput === preset}
-              onClick={() => setNewSessionInput(preset)}
-            >
-              {preset}
-            </PixelButton>
-          ))}
+      </section>
+
+      <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
+        <div className="space-y-1">
+          <h2 className="text-lg font-semibold tracking-tight text-stone-900">Mở ca học mới</h2>
+          <p className="text-sm text-stone-500">
+            Tạo bảng điểm mới cho lớp tiếp theo. Các ải và bộ câu hỏi được giữ nguyên.
+          </p>
         </div>
+
+        <div className="flex flex-wrap gap-1.5">
+          {QUICK_SESSION_PRESETS.map((preset) => {
+            const selected = newSessionInput === preset;
+            return (
+              <button
+                key={preset}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => setNewSessionInput(preset)}
+                className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  selected
+                    ? 'border-stone-900 bg-stone-100 text-stone-900'
+                    : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 hover:text-stone-900'
+                }`}
+              >
+                {preset}
+              </button>
+            );
+          })}
+        </div>
+
         <form onSubmit={handleCreateNewSession} className="space-y-4">
-          <PixelField label="Tên ca học hoặc lớp mới" htmlFor="new-session-input">
-            <PixelInput
+          <div className="space-y-1.5">
+            <label htmlFor="new-session-input" className="block text-sm font-medium text-stone-700">
+              Tên ca học hoặc lớp mới
+            </label>
+            <input
               id="new-session-input"
               value={newSessionInput}
               onChange={(e) => setNewSessionInput(e.target.value)}
-              placeholder="Lớp 6A2 · Tiết 3 sáng thứ Hai"
+              placeholder="Ví dụ: Lớp 6A2 · Tiết 3 sáng thứ Hai"
+              className="w-full rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
             />
-          </PixelField>
-          <PixelButton
-            type="submit"
-            variant="gold"
-            className="w-full"
-            disabled={busy || !newSessionInput.trim()}
-          >
-            {isCreatingSession ? 'Đang khởi tạo ca học mới…' : 'Bắt đầu ca học mới'}
-          </PixelButton>
-        </form>
-      </PixelFrame>
-      <PixelFrame
-        variant="parchment"
-        className="@[820px]/workspace:col-span-12 min-w-0 space-y-4 p-4 text-[#241307] sm:p-5"
-      >
-        <PixelSectionHeader
-          title="Đặt lại bảng điểm"
-          description="Xóa danh sách người chơi và điểm của ca hiện tại để cả lớp thi đấu lại từ đầu."
-        />
-        <PixelButton variant="crimson" disabled={busy} onClick={() => setShowResetConfirm(true)}>
-          <RotateCcw size={16} /> Đặt lại bảng điểm về 0
-        </PixelButton>
-      </PixelFrame>
-      <ModalShell
-        open={showResetConfirm}
-        size="sm"
-        variant="parchment"
-        title="Xóa điểm của ca hiện tại?"
-        className="text-sm leading-[1.45] text-[#241307] [&_.font-heading]:leading-[1.4]"
-        onClose={isResetting ? undefined : () => setShowResetConfirm(false)}
-        footer={
-          <div className="flex flex-wrap justify-end gap-2">
-            <PixelButton
-              variant="wood"
-              disabled={isResetting}
-              onClick={() => setShowResetConfirm(false)}
-            >
-              Hủy
-            </PixelButton>
-            <PixelButton
-              variant="crimson"
-              disabled={busy}
-              onClick={() => void handleConfirmResetZero()}
-            >
-              {isResetting ? 'Đang xóa điểm…' : 'Xác nhận xóa điểm'}
-            </PixelButton>
           </div>
-        }
-      >
-        <p className="wrap-anywhere">
-          Toàn bộ điểm của {activePlayers.length} học sinh trong ca{' '}
-          <strong>“{activeSessionName}”</strong> sẽ bị xóa. Kho câu hỏi vẫn được giữ nguyên.
-        </p>
-      </ModalShell>
+
+          <button
+            type="submit"
+            disabled={busy || !newSessionInput.trim()}
+            className="w-full cursor-pointer rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {isCreatingSession ? 'Đang khởi tạo…' : 'Bắt đầu ca học mới'}
+          </button>
+        </form>
+      </section>
+
+      <section className="flex flex-col gap-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:flex-row sm:items-center sm:justify-between sm:p-6 lg:col-span-2">
+        <div className="space-y-1">
+          <h2 className="text-base font-semibold text-stone-900">Đặt lại bảng điểm</h2>
+          <p className="text-sm text-stone-500">
+            Xóa danh sách người chơi và điểm của ca hiện tại để cả lớp thi đấu lại từ đầu.
+          </p>
+        </div>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => setShowResetConfirm(true)}
+          className="shrink-0 cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
+        >
+          Đặt lại bảng điểm về 0
+        </button>
+      </section>
+
+      {showResetConfirm && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
+          onClick={(event) => {
+            if (event.target === event.currentTarget && !isResetting) setShowResetConfirm(false);
+          }}
+        >
+          <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reset-confirm-title"
+            className="w-full max-w-md space-y-4 rounded-2xl border border-stone-200 bg-white p-6 text-stone-900 shadow-xl"
+          >
+            <div className="space-y-1.5">
+              <h2 id="reset-confirm-title" className="text-base font-semibold text-stone-900">
+                Xóa điểm của ca hiện tại?
+              </h2>
+              <p className="wrap-anywhere text-sm leading-relaxed text-stone-600">
+                Toàn bộ điểm của {activePlayers.length} học sinh trong ca{' '}
+                <strong className="font-semibold text-stone-900">“{activeSessionName}”</strong> sẽ
+                bị xóa. Bộ câu hỏi vẫn được giữ nguyên.
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                disabled={isResetting}
+                onClick={() => setShowResetConfirm(false)}
+                className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+              >
+                Hủy
+              </button>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleConfirmResetZero()}
+                className="cursor-pointer rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
+              >
+                {isResetting ? 'Đang xóa điểm…' : 'Xác nhận xóa điểm'}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

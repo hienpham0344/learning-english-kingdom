@@ -73,23 +73,23 @@ export interface QuestionTypeMetadata {
 export const QUESTION_TYPE_META: Record<QuestionType, QuestionTypeMetadata> = {
   multiple_choice: {
     type: 'multiple_choice',
-    label: 'Trắc nghiệm A/B/C/D',
-    chooserTitle: 'Trắc nghiệm (A/B/C/D)',
-    badgeText: 'Phổ biến nhất',
-    badgeVariant: 'royal',
+    label: 'Trắc nghiệm',
+    chooserTitle: 'Trắc nghiệm (A / B / C / D)',
+    badgeText: 'Phổ biến',
+    badgeVariant: 'slate',
     tier: 'primary',
-    description: '4 ô đáp án màu sắc — học sinh chọn 1 đáp án đúng',
+    description: '4 đáp án A, B, C, D — học sinh chọn 1 đáp án đúng.',
     exampleHint: 'Ví dụ: chọn A/B/C/D cho ngữ pháp hoặc từ vựng',
     promptPlaceholder: 'My brother ______ badminton every afternoon.',
   },
   typing: {
     type: 'typing',
-    label: 'Gõ đáp án',
-    chooserTitle: 'Nhập đáp án (Gõ chữ)',
-    badgeText: 'Gõ chính xác',
+    label: 'Điền chữ',
+    chooserTitle: 'Điền chữ (Gõ đáp án)',
+    badgeText: 'Gõ đáp án',
     badgeVariant: 'emerald',
     tier: 'primary',
-    description: 'Học sinh tự gõ đúng từ/cụm từ, ví dụ: apple',
+    description: 'Học sinh tự gõ đúng từ hoặc cụm từ (ví dụ: apple).',
     exampleHint: 'Ví dụ: Quả táo trong tiếng Anh là gì? → apple',
     promptPlaceholder: 'Quả táo trong tiếng Anh là gì?',
   },
@@ -97,21 +97,21 @@ export const QUESTION_TYPE_META: Record<QuestionType, QuestionTypeMetadata> = {
     type: 'word_order',
     label: 'Sắp xếp câu',
     chooserTitle: 'Sắp xếp câu',
-    badgeText: 'Chế độ mở rộng',
-    badgeVariant: 'gold',
+    badgeText: 'Dạng khác',
+    badgeVariant: 'slate',
     tier: 'secondary',
-    description: 'Học sinh ghép các cụm từ bị xáo trộn thành câu đúng thứ tự',
+    description: 'Học sinh ghép các cụm từ bị xáo trộn thành câu đúng thứ tự.',
     exampleHint: 'Ví dụ: I love my new school.',
     promptPlaceholder: 'Sắp xếp các từ sau thành câu tiếng Anh hoàn chỉnh.',
   },
   fill_blank: {
     type: 'fill_blank',
-    label: 'Ghép chữ · 4 khối',
-    chooserTitle: 'Ghép chữ · 4 khối',
-    badgeText: 'Chế độ mở rộng',
-    badgeVariant: 'wood',
+    label: 'Ghép chữ',
+    chooserTitle: 'Ghép chữ',
+    badgeText: 'Dạng khác',
+    badgeVariant: 'slate',
     tier: 'secondary',
-    description: 'Học sinh chọn nhanh từ đúng trong 4 khối chữ trên màn chơi',
+    description: 'Học sinh chọn nhanh từ đúng trong 4 khối chữ trên màn chơi.',
     exampleHint: 'Ví dụ: Nghĩa tiếng Anh của “máy tính bỏ túi” → calculator',
     promptPlaceholder: 'Nghĩa tiếng Anh của từ “máy tính bỏ túi” là gì?',
   },
@@ -128,55 +128,20 @@ export interface McChoiceStyle {
   chipCorrectClass: string;
 }
 
+const NEUTRAL_CHOICE_BASE = {
+  headerBg: 'bg-stone-100 text-stone-800',
+  cardBg: 'bg-white',
+  letterBg: 'bg-stone-200 text-stone-700',
+  previewTileBg: 'bg-stone-50 text-stone-700 border border-stone-200',
+  chipClass: 'border-stone-200 bg-stone-50 text-stone-600',
+  chipCorrectClass: 'border-emerald-300 bg-emerald-50 text-emerald-900',
+} as const;
+
 export const MC_CHOICE_STYLES: readonly McChoiceStyle[] = [
-  {
-    letter: 'A',
-    nameVi: 'Đỏ thẫm',
-    headerBg: 'bg-[#b91c1c] text-[#fff5f5] shadow-[inset_2px_2px_0_#f87171,inset_-2px_-2px_0_#7f1d1d]',
-    cardBg: 'bg-[#fff5f5]',
-    letterBg: 'bg-[#7f1d1d] text-[#fff5f5]',
-    previewTileBg:
-      'bg-[#b91c1c] text-[#fff5f5] shadow-[inset_2px_2px_0_#f87171,inset_-2px_-2px_0_#7f1d1d,0_3px_0_#1b120c]',
-    chipClass: 'border-[#991b1b] bg-[#fef2f2] text-[#450a0a]',
-    chipCorrectClass:
-      'border-[#065f46] bg-[#d1fae5] text-[#022c22] shadow-[inset_2px_2px_0_#ffffff,0_2px_0_#065f46]',
-  },
-  {
-    letter: 'B',
-    nameVi: 'Xanh dương',
-    headerBg: 'bg-[#1d4ed8] text-[#eff6ff] shadow-[inset_2px_2px_0_#60a5fa,inset_-2px_-2px_0_#1e3a8a]',
-    cardBg: 'bg-[#eff6ff]',
-    letterBg: 'bg-[#172554] text-[#eff6ff]',
-    previewTileBg:
-      'bg-[#1d4ed8] text-[#eff6ff] shadow-[inset_2px_2px_0_#60a5fa,inset_-2px_-2px_0_#1e3a8a,0_3px_0_#1b120c]',
-    chipClass: 'border-[#1e40af] bg-[#eff6ff] text-[#172554]',
-    chipCorrectClass:
-      'border-[#065f46] bg-[#d1fae5] text-[#022c22] shadow-[inset_2px_2px_0_#ffffff,0_2px_0_#065f46]',
-  },
-  {
-    letter: 'C',
-    nameVi: 'Xanh ngọc',
-    headerBg: 'bg-[#047857] text-[#ecfdf5] shadow-[inset_2px_2px_0_#34d399,inset_-2px_-2px_0_#064e3b]',
-    cardBg: 'bg-[#ecfdf5]',
-    letterBg: 'bg-[#022c22] text-[#ecfdf5]',
-    previewTileBg:
-      'bg-[#047857] text-[#ecfdf5] shadow-[inset_2px_2px_0_#34d399,inset_-2px_-2px_0_#064e3b,0_3px_0_#1b120c]',
-    chipClass: 'border-[#065f46] bg-[#ecfdf5] text-[#022c22]',
-    chipCorrectClass:
-      'border-[#065f46] bg-[#d1fae5] text-[#022c22] shadow-[inset_2px_2px_0_#ffffff,0_2px_0_#065f46]',
-  },
-  {
-    letter: 'D',
-    nameVi: 'Vàng hổ phách',
-    headerBg: 'bg-[#d97706] text-[#fffbeb] shadow-[inset_2px_2px_0_#fde047,inset_-2px_-2px_0_#92400e]',
-    cardBg: 'bg-[#fffbeb]',
-    letterBg: 'bg-[#78350f] text-[#fffbeb]',
-    previewTileBg:
-      'bg-[#d97706] text-[#1c130d] shadow-[inset_2px_2px_0_#fde047,inset_-2px_-2px_0_#92400e,0_3px_0_#1b120c]',
-    chipClass: 'border-[#b45309] bg-[#fffbeb] text-[#451a03]',
-    chipCorrectClass:
-      'border-[#065f46] bg-[#d1fae5] text-[#022c22] shadow-[inset_2px_2px_0_#ffffff,0_2px_0_#065f46]',
-  },
+  { letter: 'A', nameVi: 'Đáp án A', ...NEUTRAL_CHOICE_BASE },
+  { letter: 'B', nameVi: 'Đáp án B', ...NEUTRAL_CHOICE_BASE },
+  { letter: 'C', nameVi: 'Đáp án C', ...NEUTRAL_CHOICE_BASE },
+  { letter: 'D', nameVi: 'Đáp án D', ...NEUTRAL_CHOICE_BASE },
 ] as const;
 
 export function getMcChoiceStyle(index: number): McChoiceStyle {
@@ -194,14 +159,8 @@ export function getQuestionTypeLabelVi(type: QuestionType): string {
 
 export function getQuestionTypeBadgeVariant(type: QuestionType): PixelBadgeVariant {
   switch (type) {
-    case 'multiple_choice':
-      return 'royal';
     case 'typing':
       return 'emerald';
-    case 'word_order':
-      return 'gold';
-    case 'fill_blank':
-      return 'wood';
     default:
       return 'slate';
   }

@@ -1,17 +1,8 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useState, type ReactNode } from 'react';
 import Link from 'next/link';
-import { Castle, Eye, EyeOff, KeyRound, LogOut, Trophy } from 'lucide-react';
-import { PageShell } from '@/components/layout/PageShell';
-import { RoyalAppHeader } from '@/components/layout/RoyalAppHeader';
-import {
-  PixelBadge,
-  PixelButton,
-  PixelField,
-  PixelFrame,
-  PixelInput,
-} from '@/components/pixel/PixelFrame';
+import { Eye, EyeOff } from 'lucide-react';
 import {
   WORLD_TEACHER_SPRITE,
   getFallbackTeacherSpriteUrl,
@@ -21,64 +12,70 @@ import {
 export function TeacherHeader({
   sessionName,
   onLogout,
+  navigation,
 }: {
   sessionName?: string;
   onLogout?: () => void;
+  navigation?: ReactNode;
 }) {
-  const link =
-    'inline-flex min-h-11 min-w-11 items-center justify-center gap-1.5 px-2 font-heading text-[13px] font-bold leading-[1.4]';
-  const badge = sessionName && (
-    <PixelBadge variant="gold" className="max-w-48 leading-[1.4]! md:max-w-32 lg:max-w-64">
-      <span className="truncate" title={sessionName}>
-        {sessionName}
-      </span>
-    </PixelBadge>
-  );
   return (
-    <RoyalAppHeader
-      title="Hội Đồng Giáo Viên"
-      subtitle="THCS Phước Tân"
-      maxWidth={onLogout ? 'admin' : 'standard'}
-      className="py-1.5 [&_.truncate]:leading-[1.4] [&_.truncate+div]:text-[13px]"
-      sessionBadge={badge && <span className="sm:max-md:hidden">{badge}</span>}
-      primaryActions={
-        <Link href="/" className={`rpg-btn-gold ${link}`} aria-label="Về Vương Quốc">
-          <Castle size={17} aria-hidden="true" />
-          <span className="max-[380px]:sr-only">Về Vương Quốc</span>
-        </Link>
-      }
-      overflowActions={
-        <>
-          {/* RoyalAppHeader moves its badge inline at sm, one breakpoint before the actions. */}
-          {badge && <span className="hidden sm:max-md:block">{badge}</span>}
-          <Link href="/leaderboard" className={`rpg-btn-wood ${link}`}>
-            <Trophy size={17} aria-hidden="true" /> Bảng Vàng
+    <header className="sticky top-0 z-30 border-b border-stone-200 bg-white">
+      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-3 px-4 py-3 sm:px-6">
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span className="truncate text-sm font-semibold tracking-tight text-stone-900 sm:text-base">
+            Giáo viên · THCS Phước Tân
+          </span>
+          {sessionName && (
+            <span
+              title={sessionName}
+              className="hidden max-w-44 truncate rounded-full border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-medium text-stone-600 xl:inline-block"
+            >
+              {sessionName}
+            </span>
+          )}
+        </div>
+
+        {navigation && (
+          <div className="order-3 w-full overflow-x-auto lg:order-none lg:w-auto">{navigation}</div>
+        )}
+
+        <div className="flex shrink-0 items-center gap-1 text-xs font-medium text-stone-600 sm:gap-1.5 sm:text-sm">
+          <Link
+            href="/"
+            className="rounded-lg px-2.5 py-1.5 transition-colors hover:bg-stone-100 hover:text-stone-900"
+          >
+            Trang học sinh
+          </Link>
+          <Link
+            href="/leaderboard"
+            className="rounded-lg px-2.5 py-1.5 transition-colors hover:bg-stone-100 hover:text-stone-900"
+          >
+            Bảng xếp hạng
           </Link>
           {onLogout && (
-            <PixelButton
-              variant="crimson"
-              size="sm"
-              className="min-h-11 leading-[1.4]!"
+            <button
+              type="button"
               onClick={onLogout}
+              className="cursor-pointer rounded-lg px-2.5 py-1.5 text-stone-500 transition-colors hover:bg-stone-100 hover:text-stone-900"
             >
-              <LogOut size={16} aria-hidden="true" /> Đăng xuất
-            </PixelButton>
+              Đăng xuất
+            </button>
           )}
-        </>
-      }
-    />
+        </div>
+      </div>
+    </header>
   );
 }
 
 export function TeacherPortrait({ alt }: { alt: string }) {
   const [fallback, setFallback] = useState(false);
   return (
-    <div className="rpg-wood grid size-20 shrink-0 place-items-center rounded-[2px]">
+    <div className="grid size-14 shrink-0 place-items-center rounded-xl border border-stone-200 bg-white">
       <img
         src={fallback ? getFallbackTeacherSpriteUrl() : WORLD_TEACHER_SPRITE}
         alt={alt}
         onError={() => setFallback(true)}
-        className="size-16 object-contain [image-rendering:pixelated]"
+        className="size-11 object-contain [image-rendering:pixelated]"
       />
     </div>
   );
@@ -131,72 +128,75 @@ export function TeacherPinGate({ onAuthenticated }: TeacherPinGateProps) {
   };
 
   return (
-    <PageShell
-      variant="admin"
-      maxWidth="standard"
-      header={<TeacherHeader />}
-      mainClassName="grid items-center"
-    >
-      <PixelFrame
-        variant="royal"
-        className="mx-auto w-full max-w-md space-y-5 p-5 text-sm leading-[1.45] text-[#241307] sm:p-7 [&_.font-heading]:leading-[1.4] [&_[role=alert]]:leading-[1.4]"
-      >
-        <div className="flex items-center gap-4">
-          <TeacherPortrait alt="Cô giáo hướng dẫn" />
-          <div>
-            <PixelBadge variant="wood">Tiếng Anh 6</PixelBadge>
-            <h1 className="mt-2 text-xl font-bold leading-[1.4]">Xin chào thầy cô!</h1>
+    <div className="flex min-h-dvh flex-col bg-[#f6f5f0] text-stone-900 selection:bg-stone-900/15 selection:text-stone-900">
+      <TeacherHeader />
+      <main className="mx-auto flex w-full max-w-6xl flex-1 items-center justify-center px-4 py-10 sm:px-6">
+        <div className="w-full max-w-md space-y-5 rounded-2xl border border-stone-200 bg-white p-6 shadow-xs sm:p-8">
+          <div className="space-y-1.5">
+            <h1 className="text-xl font-semibold tracking-tight text-stone-900">
+              Đăng nhập giáo viên
+            </h1>
+            <p className="text-sm text-stone-500">
+              Nhập mã PIN để quản lý bộ câu hỏi, soạn đề và điều phối ca học.
+            </p>
           </div>
-        </div>
-        <p>Nhập mã PIN để vào Hội Đồng Giáo Viên, soạn câu hỏi và quản lý ca học.</p>
-        <form onSubmit={handleSubmit} className="space-y-5">
-          <PixelField
-            htmlFor="teacher-pin-input"
-            label="Mã PIN quản trị"
-            error={errorMsg && <span id="pin-error">{errorMsg}</span>}
-          >
-            <div className="flex gap-2">
-              <PixelInput
-                id="teacher-pin-input"
-                className="min-w-0 flex-1"
-                type={showPin ? 'text' : 'password'}
-                inputMode="text"
-                autoComplete="current-password"
-                placeholder="Nhập mã PIN"
-                value={pin}
-                hasError={Boolean(errorMsg)}
-                aria-describedby={errorMsg ? 'pin-error' : undefined}
-                onChange={(event) => {
-                  setPin(event.target.value);
-                  setErrorMsg(null);
-                }}
-              />
-              <PixelButton
-                variant="wood"
-                className="min-h-11 w-11 shrink-0 px-0!"
-                onClick={() => setShowPin((visible) => !visible)}
-                aria-label={showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN'}
-              >
-                {showPin ? <EyeOff size={18} /> : <Eye size={18} />}
-              </PixelButton>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            <div className="space-y-1.5">
+              <label htmlFor="teacher-pin-input" className="block text-sm font-medium text-stone-700">
+                Mã PIN quản trị
+              </label>
+              <div className="flex gap-2">
+                <input
+                  id="teacher-pin-input"
+                  type={showPin ? 'text' : 'password'}
+                  inputMode="text"
+                  autoComplete="current-password"
+                  placeholder="Nhập mã PIN..."
+                  value={pin}
+                  aria-invalid={Boolean(errorMsg)}
+                  aria-describedby={errorMsg ? 'pin-error' : undefined}
+                  onChange={(event) => {
+                    setPin(event.target.value);
+                    setErrorMsg(null);
+                  }}
+                  className={`min-w-0 flex-1 rounded-xl border bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:outline-none ${
+                    errorMsg
+                      ? 'border-red-400 focus:border-red-600'
+                      : 'border-stone-200 focus:border-stone-900'
+                  }`}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPin((visible) => !visible)}
+                  aria-label={showPin ? 'Ẩn mã PIN' : 'Hiện mã PIN'}
+                  className="inline-flex shrink-0 cursor-pointer items-center justify-center rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-stone-700 transition-colors hover:bg-stone-50"
+                >
+                  {showPin ? <EyeOff size={17} /> : <Eye size={17} />}
+                </button>
+              </div>
+              {errorMsg && (
+                <p id="pin-error" role="alert" className="text-xs font-medium text-red-600">
+                  {errorMsg}
+                </p>
+              )}
             </div>
-          </PixelField>
-          <PixelButton
-            type="submit"
-            variant="gold"
-            size="lg"
-            className="w-full"
-            disabled={isSubmitting}
-          >
-            <KeyRound size={18} aria-hidden="true" />
-            {isSubmitting ? 'Đang xác thực…' : 'Mở sổ giáo án'}
-          </PixelButton>
-        </form>
-        <p className="border-t-2 border-[#c8a97e] pt-3 text-[#5c4028]">
-          Sau khi đăng nhập, thầy cô có thể đổi mã PIN trong mục{' '}
-          <strong>Trợ giảng &amp; PIN</strong>.
-        </p>
-      </PixelFrame>
-    </PageShell>
+
+            <button
+              type="submit"
+              disabled={isSubmitting}
+              className="w-full cursor-pointer rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {isSubmitting ? 'Đang xác thực…' : 'Đăng nhập'}
+            </button>
+          </form>
+
+          <p className="border-t border-stone-100 pt-4 text-xs text-stone-500">
+            Sau khi đăng nhập, thầy cô có thể đổi mã PIN trong mục{' '}
+            <strong className="font-medium text-stone-700">Cài đặt</strong>.
+          </p>
+        </div>
+      </main>
+    </div>
   );
 }
