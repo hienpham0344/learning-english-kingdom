@@ -1,6 +1,6 @@
 import { camera } from './camera';
 import { bottom, center, clamp, monsterHop, playerPose } from './physics';
-import { drawCoin, drawLandscape, drawTerrain, glint } from './pixel-tiles';
+import { drawCoin, drawLandscape, drawMushroom, drawTerrain, glint } from './pixel-tiles';
 import { knight, monster, monsterSheetPose, monsterVisualHeight, type ExtendedMonster } from './pixel-sprites';
 import { stamp, type CanvasContext as Ctx } from './sprite-cache';
 import type {
@@ -1208,6 +1208,10 @@ function drawPlatformsAndCoins(
     if (tile.y === world.groundY || tile.x + tile.width < viewX || tile.x > viewX + width) continue;
     drawTerrain(ctx, theme, Math.round(tile.x), Math.round(tile.y), Math.round(tile.width), Math.round(tile.height));
   }
+  for (const m of world.mushrooms) {
+    if (m.x + m.width + 2 < viewX || m.x - 2 > viewX + width) continue;
+    drawMushroom(ctx, center(m), bottom(m), m.bounceTimer);
+  }
   for (const coin of world.coins) {
     if (!coin.collected && coin.x >= viewX - 16 && coin.x <= viewX + width + 16) {
       const offset = Math.floor(Math.abs(coin.x - (world.coins[0]?.x ?? coin.x)) / 32);
@@ -1407,6 +1411,8 @@ export function renderTitleBackgroundPreview(
     if (i % 3 !== 0) foliage(x + 23, ground - 1, 6);
   }
   drawTerrain(ctx, 'school_meadow', 0, ground * unit, Math.ceil(width), Math.ceil(height) - ground * unit);
+  const bounceTimer = Math.max(0, 0.26 - (timeSec % 2.4));
+  drawMushroom(ctx, Math.round(cols * 0.24) * unit, ground * unit, bounceTimer, unit);
   ctx.restore();
 }
 

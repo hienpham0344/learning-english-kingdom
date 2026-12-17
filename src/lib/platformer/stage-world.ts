@@ -57,7 +57,8 @@ export const PLAYER_SPAWN_X = 120;
 // Preserve the block spacing and leave room for even the 120px boss to patrol.
 export const BAY_WIDTH_4 = 944;
 export const BAY_WIDTH_5 = 1116;
-const INTERLUDE_WIDTH = 320;
+// Leave room to land after a full-speed launch from the far edge of the mushroom.
+const INTERLUDE_WIDTH = 688;
 const PATROL_SPEED = 48;
 export const BAY_WIDTH_TYPING = 640;
 export const VICTORY_STRETCH_WIDTH = 360;
@@ -554,7 +555,7 @@ export function createStageWorld(params: {
       // Both props stay on the far bank, even at the ends of the platform's travel.
       const rise = 40 + (biome % 3) * 8;
       platform(base, x + 100, 54, rise, biome % 2 ? 8 : 0, biome % 2 ? 0 : 6);
-      mushroom(base, x + 154);
+      mushroom(base, x + 176);
       cursorX += INTERLUDE_WIDTH;
     }
   }
@@ -657,14 +658,15 @@ function penalizeWrongBonk(world: StageWorldState, bay: QuestionBay, block: Answ
 }
 
 function bonk(world: StageWorldState, bay: QuestionBay, block: AnswerBlock): StepAnswerEvent | null {
+  if (block.state !== 'active') return null;
   const guided = world.autoBonkBlockId === block.id;
   if (guided) world.autoBonkBlockId = null;
   const p = world.player;
   p.y = Math.max(p.y, bottom(block) + 2);
   p.vy = 150;
   p.jumpsRemaining = 0;
+  p.manualJumpActive = false;
   block.bumpTimer = 0.22;
-  if (block.state !== 'active') return null;
 
   const ordered = bay.question.questionType === 'word_order';
   const correct = ordered
@@ -720,7 +722,7 @@ function obstacleAhead(world: StageWorldState, direction: number): boolean {
 
 function guidedInput(world: StageWorldState, raw: PlatformerInput, dt: number): PlatformerInput {
   const p = world.player;
-  if (raw.left || raw.right) {
+  if (raw.left || raw.right || raw.jumpJustPressed) {
     world.autoBonkBlockId = null;
     p.autoStompBayIndex = null;
     return raw;
@@ -766,7 +768,7 @@ function guidedInput(world: StageWorldState, raw: PlatformerInput, dt: number): 
     }
   }
   if (direction && p.grounded && obstacleAhead(world, direction)) launch = true;
-  return { left: direction < 0, right: direction > 0, jumpHeld: true, jumpJustPressed: launch };
+  return { left: direction < 0, right: direction > 0, jumpHeld: true, jumpJustPressed: launch, guidedJump: true };
 }
 
 function decayBlockTimers(bay: QuestionBay, dt: number): void {
@@ -785,6 +787,7 @@ export function startPlayerDeath(world: StageWorldState): void {
   const p = world.player;
   world.autoBonkBlockId = null;
   p.autoStompBayIndex = null;
+  p.manualJumpActive = false;
   p.vx = 0;
   p.vy = 0;
   p.grounded = false;
@@ -946,6 +949,7 @@ function stomp(world: StageWorldState, bay: QuestionBay) {
   const p = world.player;
   const m = bay.monster;
   p.vy = -410;
+  p.manualJumpActive = false;
   p.grounded = false;
   p.standingOn = null;
   p.coyoteTime = 0;
@@ -964,6 +968,7 @@ function stomp(world: StageWorldState, bay: QuestionBay) {
 function damagePlayer(world: StageWorldState, events: DamageEvents, reason: DamageEvents[number]['reason']) {
   const p = world.player;
   events.push({ reason, x: center(p), y: reason === 'pit' ? world.groundY + 36 : p.y + p.height / 2 });
+  p.manualJumpActive = false;
   p.grounded = false;
   p.standingOn = null;
   p.coyoteTime = 0;
@@ -1094,14 +1099,16 @@ export function stepStageWorld(
   let coinsCollectedDelta =
     dt > 0 ? stepPhysics(world, effectiveInput, dt, maxPlayerX, false) : 0;
 
-  // Check the underside of answer blocks only while rising.
+  // Passive launches and cancelled traversal hops cannot select an answer.
   const p = world.player;
-  if (dt > 0 && p.autoStompBayIndex == null && (p.vy < 0 || (wasRisingBeforeStep && p.vy <= 20))) {
+  const canBonk = Boolean(p.manualJumpActive) || world.autoBonkBlockId != null;
+  if (dt > 0 && canBonk && p.autoStompBayIndex == null && (p.vy < 0 || (wasRisingBeforeStep && p.vy <= 20))) {
     const bay = blockingBay;
-    if (bay && bay.blocks.some((block) => block.state === 'active')) {
+    if (bay) {
       let closest: AnswerBlock | undefined;
       let bestDistance = Infinity;
       for (const block of bay.blocks) {
+        if (block.state !== 'active') continue;
         const dx = Math.abs(center(p) - center(block));
         // Traversal hops must not submit an answer on the way to the selected target.
         if (world.autoBonkBlockId && (block.id !== world.autoBonkBlockId || dx > 24)) continue;

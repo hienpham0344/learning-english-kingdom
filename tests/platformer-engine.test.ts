@@ -30,9 +30,9 @@ import {
   resolveTypingBay,
   tapStageTypingPedestal,
 } from '@/lib/platformer/stage-world';
-import { bottom, center, JUMP_VELOCITY, playerPose, stepPhysics } from '@/lib/platformer/physics';
+import { bottom, center, JUMP_VELOCITY, playerPose, RUN_SPEED, stepPhysics } from '@/lib/platformer/physics';
 import { knight, type Pose } from '@/lib/platformer/pixel-sprites';
-import { drawTerrain } from '@/lib/platformer/pixel-tiles';
+import { drawMushroom, drawTerrain } from '@/lib/platformer/pixel-tiles';
 import { analyzeActor, composeActorFrame, getActorFrame } from '@/lib/platformer/sprite-cache';
 import * as worldAssets from '@/lib/platformer/world-assets';
 import { playMarioDeath } from '@/lib/audio/sound-8bit';
@@ -675,6 +675,110 @@ describe('Combat gates and shield timing', () => {
 });
 
 describe('Guided and manual traversal', () => {
+  function bounceFromEdge(world: StageWorldState, frame = dt) {
+    const first = world.bays[0];
+    first.completed = first.monster.defeated = true;
+    const m = world.mushrooms[0];
+    const p = world.player;
+    // Land from a manual jump with only one pixel of horizontal overlap.
+    Object.assign(p, {
+      x: m.x + m.width - 1 - RUN_SPEED * frame, y: m.y - p.height - 1,
+      vx: RUN_SPEED, vy: 120, grounded: false, coyoteTime: 0, manualJumpActive: true,
+    });
+    expect(stepStageWorld(world, { ...moveRight, jumpHeld: true }, frame).answerEvents).toEqual([]);
+    expect(p).toMatchObject({
+      vy: -620, grounded: false, manualJumpActive: false, jumpsRemaining: 1, mushroomBounceTimer: 0.28,
+    });
+    expect(m.bounceTimer).toBe(0.26);
+  }
+
+  it.each([false, true])('passes through an answer on a passive bounce with jumpHeld=%s', jumpHeld => {
+    const world = animationWorld();
+    const block = world.bays[1].blocks[0];
+    world.mushrooms[0].x = block.x - 66;
+    bounceFromEdge(world);
+    const p = world.player;
+    let crossed = false;
+    for (let f = 0; f < 12; f++) {
+      const event = stepStageWorld(world, { ...moveRight, jumpHeld }, dt);
+      expect(event.answerEvents).toEqual([]);
+      if (p.vy < 0 && Math.abs(center(p) - center(block)) <= block.width * 0.55 &&
+          p.y <= bottom(block) + 14 && p.y >= bottom(block) - 18) crossed = true;
+    }
+    expect(crossed).toBe(true);
+    expect(block).toMatchObject({ state: 'active', bumpTimer: 0 });
+    expect(p.jumpsRemaining).toBe(1);
+  });
+
+  it.each([dt, 1 / 30, 0.05])('lands fully before the next bay at full running speed at dt=%f', frame => {
+    const world = animationWorld();
+    const [first, next] = world.bays;
+    const p = world.player;
+    expect(next.startX - first.endX).toBe(688);
+    expect(world.mushrooms[0].x).toBe(world.dangerPits![0].x + 176);
+    bounceFromEdge(world, frame);
+    for (let f = 0; f < 90 && !p.grounded; f++) {
+      expect(stepStageWorld(world, { ...moveRight, jumpHeld: true }, frame).answerEvents).toEqual([]);
+    }
+    expect(p).toMatchObject({ grounded: true, vx: RUN_SPEED });
+    expect(bottom(p)).toBe(world.groundY);
+    expect(p.x + p.width).toBeLessThan(next.startX);
+    expect(next.blocks.every(b => b.state === 'active')).toBe(true);
+  });
+
+  it.each(['double jump', 'tap'])('submits an intentional %s after bouncing', action => {
+    const world = animationWorld();
+    const block = world.bays[1].blocks.find(b => b.isCorrect)!;
+    world.mushrooms[0].x = block.x - 66;
+    bounceFromEdge(world);
+    if (action === 'tap') {
+      const view = camera(world, 960, 540);
+      expect(tapStageCanvasBlock(world, center(block) - view.x, block.y + 20 - view.y, 960, 540)).toBe(block);
+    }
+    const answers: StepAnswerEvent[] = [];
+    for (let f = 0; f < 120 && !answers.length; f++) {
+      const input = action === 'double jump' && f === 0 ? jumpOnce : idle;
+      answers.push(...stepStageWorld(world, input, dt).answerEvents);
+    }
+    expect(answers).toMatchObject([{ blockId: block.id, isCorrect: true }]);
+    expect(world.player.manualJumpActive).toBe(false);
+  });
+
+  it.each(['correct', 'wrong'] as const)('jumps through a %s block without losing the air jump', state => {
+    const world = animationWorld();
+    const [block, sibling] = world.bays[0].blocks;
+    block.state = state;
+    const p = world.player;
+    p.x = center(block) - p.width / 2;
+    for (let f = 0; f < 10; f++) {
+      expect(stepStageWorld(world, f ? { ...idle, jumpHeld: true } : jumpOnce, dt).answerEvents).toEqual([]);
+    }
+    expect(sibling.state).toBe('active');
+    expect(block.bumpTimer).toBe(0);
+    expect(p.y).toBeLessThan(bottom(block) - 18);
+    expect(p.vy).toBeLessThan(0);
+    expect(p.jumpsRemaining).toBe(1);
+  });
+
+  it('does not submit the overhead answer when manual movement cancels a guided obstacle hop', () => {
+    const world = animationWorld();
+    const [overhead, target] = world.bays[0].blocks;
+    const p = world.player;
+    p.x = center(overhead) - p.width / 2;
+    world.platforms.push({ x: p.x + p.width + 40, y: world.groundY - 24, width: 28, height: 24, oneWay: true });
+    world.autoBonkBlockId = target.id;
+    stepStageWorld(world, idle, dt);
+    expect(p.vy).toBeLessThan(-500);
+    expect(world.autoBonkBlockId).toBe(target.id);
+    for (let f = 0; f < 10; f++) {
+      expect(stepStageWorld(world, { ...moveRight, jumpHeld: true }, dt).answerEvents).toEqual([]);
+    }
+    expect(world.autoBonkBlockId).toBeNull();
+    expect(Math.abs(center(p) - center(overhead))).toBeLessThan(overhead.width / 2);
+    expect(p.y).toBeLessThan(bottom(overhead) - 18);
+    expect(overhead).toMatchObject({ state: 'active', bumpTimer: 0 });
+  });
+
   it('cuts a released jump, preserves a held jump and leaves mushroom launches alone', () => {
     const apex = (held: boolean) => {
       const world = animationWorld();
@@ -700,6 +804,8 @@ describe('Guided and manual traversal', () => {
       const world = animationWorld();
       const p = world.player;
       Object.assign(p, { grounded: false, jumpsRemaining: 0, coyoteTime: 0, vy: 50, y: p.y - 140 });
+      stepPhysics(world, { ...jumpOnce, guidedJump: true }, dt);
+      expect(p.jumpBufferTimer).toBe(0);
       stepPhysics(world, jumpOnce, dt);
       expect(p.jumpBufferTimer).toBe(0.18);
       if (mode === 'expired') {
@@ -710,6 +816,7 @@ describe('Guided and manual traversal', () => {
       stepPhysics(world, idle, dt, world.worldWidth - p.width, mode === 'locked');
       if (mode === 'land') {
         expect(p).toMatchObject({ vy: JUMP_VELOCITY, grounded: false, jumpBufferTimer: 0, jumpsRemaining: 1 });
+        expect(p.manualJumpActive).toBe(true);
       } else expect(p.grounded).toBe(true);
     }
   });
@@ -830,6 +937,21 @@ describe('Guided and manual traversal', () => {
       expect(stepStageWorld(world, idle, dt).hazardDamageEvents).toEqual([]);
     }
     expect(world.bays[0].completed).toBe(true);
+  });
+
+  it('cancels guided mode on manual jump press so the player jump can bonk an active block', () => {
+    const world = animationWorld();
+    const [first, last] = [world.bays[0].blocks[0], world.bays[0].blocks[3]];
+    world.autoBonkBlockId = last.id;
+    world.player.x = center(first) - world.player.width / 2;
+    stepStageWorld(world, jumpOnce, dt);
+    expect(world.autoBonkBlockId).toBeNull();
+    expect(world.player.manualJumpActive).toBe(true);
+    const events: StepAnswerEvent[] = [];
+    for (let f = 0; f < 30 && !events.length; f++) {
+      events.push(...stepStageWorld(world, moveRight, dt).answerEvents);
+    }
+    expect(events.map((e) => e.blockId)).toEqual([first.id]);
   });
 });
 
@@ -1369,6 +1491,56 @@ describe('Integer RGBA animation frames', () => {
 describe('Pixel gameplay rendering', () => {
   const width = 1280;
   const height = 640;
+  function mushroomPixels(draw: (ctx: CanvasRenderingContext2D) => void) {
+    const { ctx, rects, stack } = createMockCanvas();
+    draw(ctx);
+    expect(ctx.imageSmoothingEnabled).toBe(false);
+    expect(stack).toHaveLength(0);
+    const red = rects.filter(r => r.color === '#e53956');
+    expect(red.length).toBeGreaterThan(0);
+    expect(red.every(r => [r.x, r.y, r.w, r.h].every(Number.isInteger))).toBe(true);
+    return { red, rects };
+  }
+
+  it.each([
+    [0.26, 48, 20], [0.18, 40, 30], [0.08, 44, 24], [0, 44, 26],
+  ])('anchors the mushroom frame at timer %f to the same rounded foot', (timer, w, h) => {
+    const { rects } = mushroomPixels(ctx => drawMushroom(ctx, 120.3, 320.6, timer));
+    expect(rects.every(r => [r.x, r.y, r.w, r.h].every(Number.isInteger))).toBe(true);
+    expect(Math.min(...rects.map(r => r.x))).toBe(120 - w / 2);
+    expect(Math.max(...rects.map(r => r.x + r.w))).toBe(120 + w / 2);
+    expect(Math.min(...rects.map(r => r.y))).toBe(321 - h);
+    expect(Math.max(...rects.map(r => r.y + r.h))).toBe(321);
+    const colors = new Set(rects.map(r => r.color));
+    for (const color of ['#9d254b', '#ff8c64', '#fffae4']) expect(colors.has(color)).toBe(true);
+  });
+
+  it('draws only visible stage and village mushrooms at their world positions and animates the title', () => {
+    const world = animationWorld();
+    const m = world.mushrooms[0];
+    world.player.x = m.x - 100;
+    m.bounceTimer = 0.21;
+    const view = camera(world, width, height);
+    const stage = mushroomPixels(ctx => renderStageWorld(ctx, world, width, height));
+    expect(stage.red).toEqual(mushroomPixels(ctx =>
+      drawMushroom(ctx, center(m) - view.x, bottom(m) - view.y, m.bounceTimer)).red);
+
+    const village = createVillageWorld({
+      stages: [stages[0]], playerAvatarId: 'knight-1', playerName: 'Minh', npcName: 'Cô Giáo',
+    });
+    const villageView = camera(village, width, height);
+    const scene = mushroomPixels(ctx => renderVillageWorld(ctx, village, width, height));
+    expect(scene.red).toEqual(mushroomPixels(ctx => {
+      for (const item of village.mushrooms) {
+        drawMushroom(ctx, center(item) - villageView.x, bottom(item) - villageView.y, item.bounceTimer);
+      }
+    }).red);
+
+    const title = (time: number) => mushroomPixels(ctx =>
+      renderTitleBackgroundPreview(ctx, time, 'knight-1', width, height)).red;
+    expect(title(0)).not.toEqual(title(0.12));
+  });
+
   function render(world: StageWorldState) {
     const canvas = createMockCanvas();
     renderStageWorld(canvas.ctx, world, width, height);

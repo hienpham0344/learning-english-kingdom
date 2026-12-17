@@ -41,6 +41,7 @@ export function baseWorld(
       coyoteTime: 0.12,
       jumpsRemaining: 2,
       maxJumps: 2,
+      manualJumpActive: false,
       jumpBufferTimer: 0,
       invincibleTimer: 0,
       autoStompBayIndex: null,
@@ -222,13 +223,15 @@ function rescue(w: CommonWorld): void {
   p.grounded = false;
   p.coyoteTime = 0;
   p.jumpsRemaining = 1;
+  p.manualJumpActive = false;
   burst(w, center(p), bottom(p), 12, starPalette, 'wing');
   playDoubleJumpSfx();
 }
 
-function jump(w: CommonWorld) {
+function jump(w: CommonWorld, manual = true) {
   const p = w.player;
   const air = !p.grounded && p.coyoteTime <= 0;
+  p.manualJumpActive = manual;
   p.jumpsRemaining = Math.max(0, p.jumpsRemaining - 1);
   p.jumpBufferTimer = p.mushroomBounceTimer = p.coyoteTime = 0;
   p.grounded = false;
@@ -255,8 +258,8 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
   if (direction) p.facing = direction > 0 ? 1 : -1;
 
   if (!locked && input.jumpJustPressed) {
-    if (p.grounded || p.coyoteTime > 0 || p.jumpsRemaining > 0) jump(w);
-    else p.jumpBufferTimer = 0.18;
+    if (p.grounded || p.coyoteTime > 0 || p.jumpsRemaining > 0) jump(w, !input.guidedJump);
+    else if (!input.guidedJump) p.jumpBufferTimer = 0.18;
   } else if (!locked && !p.grounded && !input.jumpHeld && !p.mushroomBounceTimer && p.vy < -260) {
     p.vy += (-260 - p.vy) * Math.min(1, 22 * dt);
   }
@@ -298,13 +301,14 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
   }
   p.grounded = !!p.standingOn;
   if (p.grounded) {
+    p.manualJumpActive = false;
     p.coyoteTime = 0.12;
     p.jumpsRemaining = p.maxJumps;
     const tile = p.standingOn!;
     if (!tile.oneWay) {
       p.lastSafeX = clamp(p.x, tile.x + 4, Math.max(tile.x + 4, tile.x + tile.width - p.width - 4));
     }
-    if (!locked && p.jumpBufferTimer) jump(w);
+    if (!locked && p.jumpBufferTimer) jump(w, true);
   } else {
     p.coyoteTime = Math.max(0, p.coyoteTime - dt);
     if (!p.coyoteTime) p.jumpsRemaining = Math.min(p.jumpsRemaining, p.maxJumps - 1);
@@ -316,6 +320,7 @@ function move(w: CommonWorld, input: PlatformerInput, dt: number, maxPlayerX: nu
     p.vy = -620;
     p.mushroomBounceTimer = 0.28;
     p.jumpsRemaining = 1;
+    p.manualJumpActive = false;
     p.coyoteTime = 0;
     p.grounded = false;
     p.standingOn = null;

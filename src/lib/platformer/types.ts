@@ -5,6 +5,7 @@ export interface PlatformerInput {
   right: boolean;
   jumpHeld: boolean;
   jumpJustPressed: boolean;
+  guidedJump?: boolean;
   interactJustPressed?: boolean;
 }
 
@@ -172,6 +173,7 @@ export interface Player extends Box {
   coyoteTime: number;
   jumpsRemaining: number;
   maxJumps: number;
+  manualJumpActive?: boolean;
   jumpBufferTimer?: number;
   invincibleTimer?: number;
   autoStompBayIndex?: number | null;
