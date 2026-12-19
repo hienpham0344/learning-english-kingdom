@@ -18,6 +18,7 @@ import {
   getAvatarSpriteUrl,
   getMonsterSpriteUrl,
 } from '@/lib/constants';
+import { formatScore10 } from '@/lib/ranking';
 import { playPortalSfx } from '@/lib/platformer';
 import { playClick } from '@/lib/audio/sound-8bit';
 import type {
@@ -316,7 +317,7 @@ function TopThreeKnights() {
             icon={<PixelCoinIcon />}
             className="shrink-0 tabular-nums"
           >
-            {knight.totalScore.toLocaleString('vi-VN')}
+            {formatScore10(knight.totalScore)}/10
           </PixelBadge>
         </li>
       ))}
@@ -334,6 +335,7 @@ export interface StageSelectMapProps {
   isModalOpen?: boolean;
   onSelectStage: (stage: StageSummary) => void;
   onOpenRules?: () => void;
+  onOpenStudy?: () => void;
 }
 
 export function StageSelectMap({
@@ -344,6 +346,7 @@ export function StageSelectMap({
   isModalOpen = false,
   onSelectStage,
   onOpenRules,
+  onOpenStudy,
 }: StageSelectMapProps) {
   const [top3Open, setTop3Open] = useState(false);
 
@@ -428,7 +431,12 @@ export function StageSelectMap({
         className="grid grid-cols-1 items-center gap-4 p-4 sm:p-5 md:grid-cols-[minmax(0,1fr)_auto]"
       >
         <div className="flex min-w-0 items-center gap-3">
-          <MissionGuidePortrait name={npcName} src={npcAvatarUrl} />
+          {onOpenStudy ? (
+            <button type="button" aria-haspopup="dialog" aria-label={`Hỏi bài cùng ${npcName}`}
+              onClick={onOpenStudy} className="shrink-0 cursor-pointer hover:brightness-110 focus-visible:outline-2 focus-visible:outline-amber-300">
+              <MissionGuidePortrait name={npcName} src={npcAvatarUrl} />
+            </button>
+          ) : <MissionGuidePortrait name={npcName} src={npcAvatarUrl} />}
           <div className="min-w-0 flex-1 space-y-2">
             <div className="flex flex-wrap items-center gap-2">
               <h1 className="text-xl leading-[1.35] font-bold text-[#fff8e7]">
@@ -474,6 +482,12 @@ export function StageSelectMap({
           </div>
         </div>
         <div className="space-y-3">
+          {onOpenStudy && (
+            <PixelButton type="button" variant="royal" aria-haspopup="dialog" onClick={onOpenStudy}
+              className="min-h-[44px] w-full text-sm! leading-relaxed!">
+              💬 Hỏi Bài Cô Giáo
+            </PixelButton>
+          )}
           <div className="flex flex-wrap items-center gap-2">
             <PixelButton
               variant="gold"
@@ -608,7 +622,7 @@ export function StageSelectMap({
                     <MissionBadges missions={badges} />
                     <span className="inline-flex items-center gap-1 text-sm leading-[1.4] font-bold tabular-nums">
                       <PixelCoinIcon />
-                      {(stage.bestScore || 0).toLocaleString('vi-VN')} điểm
+                      {formatScore10(stage.bestScore || 0)}/10 điểm
                     </span>
                   </div>
                 </div>

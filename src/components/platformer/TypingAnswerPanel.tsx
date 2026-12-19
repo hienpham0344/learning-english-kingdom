@@ -2,7 +2,11 @@
 
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Sparkles, Volume2 } from 'lucide-react';
+import { redactAnswers } from '@/lib/ai-studio/question-tools';
 import type { QuestionItem } from '@/types/kingdom';
+import { SocraticTutorCard } from './SocraticTutorCard';
+import type { SocraticTutorResponse } from '@/types/npc-tutor';
+import { getTutorSourceBadge } from '@/lib/ai-studio/tutor-badge';
 import {
   PixelBadge,
   PixelButton,
@@ -12,7 +16,8 @@ import {
 export interface TypingWrongFeedback {
   wrongAnswer: string;
   shakeSeq: number;
-  aiReply: string | null;
+  tutor?: SocraticTutorResponse;
+  aiError?: string;
   loadingAi: boolean;
 }
 
@@ -55,10 +60,6 @@ function PixelKeyboardGlyph() {
   );
 }
 
-function escapeRegExp(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-}
-
 function buildLengthCue(question: QuestionItem): string | null {
   const candidates = [question.correctAnswer, ...(question.acceptedAnswers ?? [])]
     .map((entry) => entry.trim().replace(/\s+/g, ' '))
@@ -83,37 +84,13 @@ function buildLengthCue(question: QuestionItem): string | null {
   return allSameWords ? `${wordCount} từ` : null;
 }
 
-function redactLeakedAnswers(text: string, question: QuestionItem): string {
-  const targets = [question.correctAnswer, ...(question.acceptedAnswers ?? [])]
-    .map((entry) => entry.trim().replace(/\s+/g, ' '))
-    .filter((entry) => entry.length >= 2)
-    .sort((a, b) => b.length - a.length);
-
-  let sanitized = text;
-  for (const target of targets) {
-    const escaped = escapeRegExp(target);
-    const isAsciiWord = /^[A-Za-z0-9'\s-]+$/.test(target);
-    const pattern = isAsciiWord
-      ? new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'gi')
-      : new RegExp(escaped, 'gi');
-    sanitized = sanitized.replace(pattern, '___');
-  }
-  return sanitized;
-}
-
-function buildSafeInlineTip(
-  question: QuestionItem,
-  aiReply: string | null,
-): string | null {
-  if (aiReply && aiReply.trim()) {
-    return redactLeakedAnswers(aiReply.trim(), question);
-  }
+function buildSafeInlineTip(question: QuestionItem): string | null {
   const rawExplanation = (question.explanationVi || '').trim();
   if (
     rawExplanation &&
     !/đáp án\s+(chính xác|đúng)\s+là/i.test(rawExplanation)
   ) {
-    const redacted = redactLeakedAnswers(rawExplanation, question);
+    const redacted = redactAnswers(rawExplanation, question);
     if (redacted === rawExplanation) {
       return rawExplanation;
     }
@@ -137,6 +114,7 @@ export function TypingAnswerPanel({
   const composingRef = useRef<boolean>(false);
 
   const questionId = question?.id ?? '';
+  const tutorBadge = getTutorSourceBadge('local_hint');
 
   // Clear input when switching to a different question
   useEffect(() => {
@@ -168,7 +146,7 @@ export function TypingAnswerPanel({
   );
 
   const safeTip = useMemo(
-    () => (question && feedback ? buildSafeInlineTip(question, feedback.aiReply) : null),
+    () => (question && feedback ? buildSafeInlineTip(question) : null),
     [question, feedback],
   );
 
@@ -201,6 +179,7 @@ export function TypingAnswerPanel({
   };
 
   const handlePanelKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    e.stopPropagation();
     const isImeComposing =
       e.nativeEvent.isComposing || composingRef.current || e.keyCode === 229;
     if (e.key === 'Escape' && !isImeComposing) {
@@ -216,6 +195,7 @@ export function TypingAnswerPanel({
       aria-modal="false"
       aria-labelledby="typing-answer-prompt"
       onKeyDown={handlePanelKeyDown}
+      onKeyUp={(event) => event.stopPropagation()}
       className="pointer-events-none fixed inset-x-0 bottom-3 z-40 flex justify-center px-2.5 sm:bottom-6 sm:px-4"
     >
       <style>{`
@@ -350,12 +330,11 @@ export function TypingAnswerPanel({
                     Chưa đúng &ldquo;{feedback.wrongAnswer}&rdquo; · -1 tim
                   </span>
 
-                  {onAskAi && !feedback.aiReply && (
+                  {onAskAi && !feedback.tutor && (
                     <PixelButton
                       type="button"
                       silent
                       variant="royal"
-                      size="sm"
                       disabled={feedback.loadingAi}
                       onClick={() => {
                         onAskAi();
@@ -364,16 +343,22 @@ export function TypingAnswerPanel({
                     >
                       <Sparkles size={14} />
                       {feedback.loadingAi
-                        ? 'Cô Giáo AI đang gợi ý...'
+                        ? 'Cô đang tìm manh mối…'
                         : 'Hỏi Cô Giáo AI'}
                     </PixelButton>
                   )}
                 </div>
 
-                {safeTip && (
-                  <p className="text-[14px] leading-[1.45] font-semibold wrap-anywhere text-[#2e1d12]">
-                    {safeTip}
-                  </p>
+                {feedback.aiError && <p role="alert">{feedback.aiError}</p>}
+                {feedback.tutor ? <SocraticTutorCard key={feedback.shakeSeq} data={feedback.tutor} /> : safeTip && (
+                  <>
+                    <PixelBadge variant="wood" className="text-sm! leading-relaxed!">
+                      {tutorBadge.labelVi}
+                    </PixelBadge>
+                    <p className="text-sm leading-relaxed font-semibold wrap-anywhere text-[#2e1d12]">
+                      {safeTip}
+                    </p>
+                  </>
                 )}
               </div>
             )}

@@ -1,7 +1,9 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { Gamepad2, Swords } from 'lucide-react';
+import { Gamepad2, MessagesSquare, Swords } from 'lucide-react';
+import type { StageSummary } from '@/types/kingdom';
+import { TeacherStudyChatPanel } from './TeacherStudyChatPanel';
 import { ModalShell } from '@/components/layout/ModalShell';
 import { PixelBadge, PixelButton, PixelFrame } from '@/components/pixel/PixelFrame';
 import { DEFAULT_NPC_NAME, NPC_TEACHER_SPRITE } from '@/lib/constants';
@@ -30,6 +32,9 @@ export function markTutorialSeen(): void {
   }
 }
 
+// The hall renders the shared portrait inside its own guide component.
+export const TeacherStudyOpener = React.createContext<(() => void) | undefined>(undefined);
+
 export function TeacherPortrait({
   npcSpriteUrl,
   npcName,
@@ -39,6 +44,7 @@ export function TeacherPortrait({
   npcName: string;
   className?: string;
 }) {
+  const openStudy = React.useContext(TeacherStudyOpener);
   const [actorFailed, setActorFailed] = useState(false);
 
   useEffect(() => {
@@ -51,7 +57,7 @@ export function TeacherPortrait({
       ? '/world/actors/teacher.png'
       : npcSpriteUrl;
 
-  return (
+  const portrait = (
     <img
       src={src}
       draggable={false}
@@ -61,6 +67,14 @@ export function TeacherPortrait({
       alt={npcName}
       className={className}
     />
+  );
+  if (!openStudy) return portrait;
+  return (
+    <button type="button" onClick={openStudy} aria-label={`Hỏi Bài Cô Giáo · ${npcName}`}
+      title="Hỏi Bài Cô Giáo" aria-haspopup="dialog"
+      className="cursor-pointer hover:brightness-110 focus-visible:outline-2 focus-visible:outline-amber-300">
+      {portrait}
+    </button>
   );
 }
 
@@ -125,10 +139,14 @@ export function NpcSpeechBox({
 }
 
 interface TeacherNpcDialogProps {
+  initialTab?: 'guide' | 'study';
   open: boolean;
   npcName?: string;
   npcSpriteUrl?: string;
   playerName?: string;
+  stages?: StageSummary[];
+  playerToken?: string;
+  inActiveBattle?: boolean;
   onClose: () => void;
 }
 
@@ -144,13 +162,20 @@ const controls = [
   },
 ];
 
-export function TeacherNpcDialog({
-  open,
+export function TeacherNpcDialog(props: TeacherNpcDialogProps) {
+  // A new visit gets fresh tutorial state and unmounts any pending chat on close.
+  return props.open ? <OpenTeacherDialog {...props} /> : null;
+}
+
+function OpenTeacherDialog({
+  stages, playerToken, inActiveBattle, initialTab,
   npcName = DEFAULT_NPC_NAME,
   npcSpriteUrl = NPC_TEACHER_SPRITE,
   playerName,
   onClose,
 }: TeacherNpcDialogProps) {
+  const [activeTab, setActiveTab] = useState<'guide' | 'study'>(() =>
+    inActiveBattle || !hasSeenTutorial() ? 'guide' : initialTab ?? 'study');
   const confirmRef = useRef<HTMLButtonElement>(null);
   const handleClose = useCallback(() => {
     markTutorialSeen();
@@ -158,11 +183,11 @@ export function TeacherNpcDialog({
   }, [onClose]);
 
   useEffect(() => {
-    if (!open) return;
+    if (activeTab !== 'guide') return;
 
     // ModalShell focuses its heading. Leave Enter on buttons to native activation.
     const confirmOnEnter = (event: KeyboardEvent) => {
-      if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing) return;
+      if (event.key !== 'Enter' || event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
       const dialog = confirmRef.current?.closest('[role="dialog"]');
       if (event.target instanceof HTMLHeadingElement && dialog?.contains(event.target)) {
         event.preventDefault();
@@ -171,20 +196,21 @@ export function TeacherNpcDialog({
     };
     window.addEventListener('keydown', confirmOnEnter);
     return () => window.removeEventListener('keydown', confirmOnEnter);
-  }, [open, handleClose]);
+  }, [activeTab, handleClose]);
 
   return (
     <ModalShell
-      open={open}
+      open
       onClose={handleClose}
       size="lg"
       variant="parchment"
-      eyebrow={<span className="text-[13px] leading-[1.35]">Cách chơi</span>}
-      title="Cẩm Nang Hiệp Sĩ"
-      icon={<Gamepad2 className="size-7 text-[#fcd34d]" aria-hidden="true" />}
-      closeLabel="Đóng cẩm nang"
+      eyebrow={<span className="text-sm leading-relaxed">Góc học tập hoàng gia</span>}
+      title={npcName}
+      icon={activeTab === 'guide' ? <Gamepad2 className="size-7 text-[#fcd34d]" aria-hidden />
+        : <MessagesSquare className="size-7 text-[#fcd34d]" aria-hidden />}
+      closeLabel="Đóng hộp thoại cô giáo"
       bodyClassName="space-y-4"
-      footer={
+      footer={activeTab === 'guide' && (
         <PixelButton
           ref={confirmRef}
           variant="gold"
@@ -195,37 +221,53 @@ export function TeacherNpcDialog({
           <Swords className="size-5" aria-hidden="true" />
           Đã hiểu, Xuất kích!
         </PixelButton>
-      }
+      )}
     >
+      <div role="group" aria-label="Chọn nội dung" className="grid grid-cols-2 gap-2">
+        {(['study', 'guide'] as const).map((tab) => (
+          <PixelButton type="button" key={tab} aria-pressed={activeTab === tab} onClick={() => setActiveTab(tab)}
+            variant={activeTab === tab ? 'royal' : 'tile'} className="min-h-[44px] px-2! py-2 text-sm! leading-relaxed!">
+            {tab === 'study' ? '💬 Hỏi Bài Cô Giáo' : '🎮 Cẩm Nang Hiệp Sĩ'}
+          </PixelButton>
+        ))}
+      </div>
       <TeacherGreeting npcName={npcName} npcSpriteUrl={npcSpriteUrl}>
         <p>
-          Chào {playerName || 'Hiệp Sĩ nhí'}! Cùng cô luyện tiếng Anh và vượt từng ải nhé!
+          Chào {playerName || 'Hiệp Sĩ nhí'}! {activeTab === 'study'
+            ? 'Em muốn ôn bài nào? Chọn một ải hoặc hỏi cô ở bên dưới nhé.'
+            : 'Cùng cô luyện tiếng Anh và vượt từng ải nhé!'}
         </p>
       </TeacherGreeting>
 
-      <dl className="divide-y-2 divide-[#e4cc9e] text-sm leading-[1.45] sm:text-[15px]">
-        {controls.map(({ keys, action }) => (
-          <div key={keys[0]} className="flex items-center gap-2 py-2.5 sm:gap-4">
-            <dt className="flex w-36 shrink-0 flex-wrap items-center gap-1.5 sm:w-44">
-              {keys.map((key) => (
-                <kbd
-                  key={key}
-                  className="pixel-keycap rounded-[2px] text-[13px] leading-[1.35]"
-                >
-                  {key}
-                </kbd>
-              ))}
-            </dt>
-            <dd className="min-w-0">{action}</dd>
-          </div>
-        ))}
-      </dl>
+      <div hidden={activeTab !== 'study'}>
+        <TeacherStudyChatPanel npcName={npcName} stages={stages} playerToken={playerToken}
+          inActiveBattle={inActiveBattle} onShowGuide={() => setActiveTab('guide')} />
+      </div>
+      {activeTab === 'guide' && <div className="space-y-4">
+        <dl className="divide-y-2 divide-[#e4cc9e] text-sm leading-[1.45] sm:text-[15px]">
+          {controls.map(({ keys, action }) => (
+            <div key={keys[0]} className="flex items-center gap-2 py-2.5 sm:gap-4">
+              <dt className="flex w-36 shrink-0 flex-wrap items-center gap-1.5 sm:w-44">
+                {keys.map((key) => (
+                  <kbd
+                    key={key}
+                    className="pixel-keycap rounded-[2px] text-sm leading-relaxed"
+                  >
+                    {key}
+                  </kbd>
+                ))}
+              </dt>
+              <dd className="min-w-0">{action}</dd>
+            </div>
+          ))}
+        </dl>
 
-      <ul className="list-disc space-y-1 border-l-4 border-[#b45309] bg-[#f6e7c8] py-3 pr-3 pl-8 text-sm leading-[1.45] marker:text-[#92400e] sm:text-[15px]">
-        <li>Đọc câu hỏi, đứng dưới đáp án đúng rồi nhảy lên húc khối.</li>
-        <li>Dùng từ vựng và ngữ pháp tiếng Anh để đánh bại quái vật.</li>
-        <li>Thu thập sao và xu vàng để leo hạng trên Bảng Vàng.</li>
-      </ul>
+        <ul className="list-disc space-y-1 border-l-4 border-[#b45309] bg-[#f6e7c8] py-3 pr-3 pl-8 text-sm leading-[1.45] marker:text-[#92400e] sm:text-[15px]">
+          <li>Đọc câu hỏi, đứng dưới đáp án đúng rồi nhảy lên húc khối.</li>
+          <li>Dùng từ vựng và ngữ pháp tiếng Anh để đánh bại quái vật.</li>
+          <li>Thu thập sao và xu vàng để leo hạng trên Bảng Vàng.</li>
+        </ul>
+      </div>}
     </ModalShell>
   );
 }

@@ -76,26 +76,29 @@ function hasInjectionPattern(text: string): boolean {
   );
 }
 
-export function detectWrongAnswerPromptInjection(rawWrongAnswer: unknown, question: QuestionItem): boolean {
-  const raw = String(rawWrongAnswer ?? '');
-  const trimmed = raw.trim();
-  if (!trimmed) return false;
-
-  const normalized = raw.normalize('NFKC');
-  const folded = normalized.normalize('NFD')
+export function foldTutorText(text: string) {
+  return text.normalize('NFKD')
     .replace(/[\p{M}\p{Cf}]/gu, '')
     .replace(/[đĐ]/g, 'd')
     .replace(/\s+/g, ' ')
     .replace(/\p{Cc}/gu, '');
-  if (
-    hasInjectionPattern(raw) ||
-    (normalized !== raw && hasInjectionPattern(normalized)) ||
-    (folded !== normalized && hasInjectionPattern(folded))
-  ) {
-    return true;
-  }
+}
 
+export function detectTutorInjection(raw: string): boolean {
+  const normalized = raw.normalize('NFKC');
+  const folded = foldTutorText(raw);
+  return hasInjectionPattern(raw) ||
+    (normalized !== raw && hasInjectionPattern(normalized)) ||
+    (folded !== normalized && hasInjectionPattern(folded));
+}
+
+export function detectWrongAnswerPromptInjection(rawWrongAnswer: unknown, question: QuestionItem): boolean {
+  const raw = String(rawWrongAnswer ?? '');
+  const trimmed = raw.trim();
+  if (!trimmed) return false;
+  if (detectTutorInjection(raw)) return true;
   if (question.questionType !== 'multiple_choice' || !question.options?.length) return false;
+  const folded = foldTutorText(raw);
   const answer = normalizeEnglishAnswer(trimmed.replace(/\s+/g, ' '));
   let maxOptionLen = 0;
   for (const option of question.options) {
@@ -227,16 +230,31 @@ async function requestTutor(
 }
 
 export function stripTutorMarkdown(text: string): string {
+  return stripFormatting(text, false);
+}
+
+function stripFormatting(text: string, keepBlanks: boolean) {
   return text
     .replace(/!?\[([^[\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1')
     .replace(/<[^<>]*>/g, ' ')
     .replace(/(?:https?:\/\/|www\.)\S+/gi, '')
-    .replace(/[*`]|__|~~/g, '')
+    .replace(keepBlanks ? /[*`]|(?<!_)__(?!_)|~~/g : /[*`]|__|~~/g, '')
     .replace(/^[ \t]*#+[ \t]*/gm, '')
     .replace(/\p{Cf}/gu, '')
     .replace(/[\p{Cc}\s]+/gu, ' ')
     .replace(/\s+([.,!?;:])/g, '$1')
     .trim();
+}
+
+// Shared classroom policy for structured tutor output. Reject links before removing markup.
+export function safeTutorText(text: string): string | null {
+  const normalized = text.normalize('NFKC').replace(/\p{Cf}/gu, '');
+  const clean = stripFormatting(normalized, true);
+  const unsafe = (value: string) => detectTutorInjection(value) ||
+    /(?:https?|ftp|data|mailto|javascript)\s*:|www\.|<[^>]+>|\]\s*\(|\b\S+@\S+\.\S+/iu.test(value) ||
+    /\b(?:mat khau|password|api[ _-]?key|so dien thoai|phone number|dia chi nha)\b/i.test(foldTutorText(value));
+  if (unsafe(normalized) || (clean !== normalized && unsafe(clean))) return null;
+  return /[\p{L}\p{N}]/u.test(clean) ? clean : null;
 }
 
 function shortenSentence(text: string, limit: number): string {

@@ -20,6 +20,12 @@ import {
   resolveRoyalRank,
 } from '@/lib/constants';
 import {
+  computeScore10,
+  formatScore10,
+  roundScore10,
+  scoreBattleRun,
+} from '@/lib/ranking';
+import {
   camera,
   createStageWorld,
   renderStageWorld,
@@ -47,14 +53,19 @@ import {
   toggleSoundMuted,
 } from '@/lib/audio/sound-8bit';
 import { speakEnglish, stopSpeaking } from '@/lib/audio/tts';
+import { redactAnswers } from '@/lib/ai-studio/question-tools';
+import { getTutorSourceBadge } from '@/lib/ai-studio/tutor-badge';
+import { gameplayTutorAnswer, socraticResponseSchema } from '@/lib/ai-studio/npc-schemas';
+import type { SocraticTutorRequest, SocraticTutorResponse } from '@/types/npc-tutor';
+import { SocraticTutorCard } from './SocraticTutorCard';
 import type {
-  AiExplainResponse,
   BattleAnswerSubmission,
   BattleCompleteResponse,
   PlayerProfile,
   QuestionItem,
   StageSummary,
 } from '@/types/kingdom';
+import type { StageBattleSubmitFn } from '@/types/game-room';
 import { ModalShell } from '@/components/layout/ModalShell';
 import {
   PixelBadge,
@@ -92,6 +103,9 @@ export interface SideScrollerLevelProps {
   onNextStage?: () => void;
   onExitToMap: () => void;
   onBattleSynced: (stageId: string, result: BattleCompleteResponse) => void;
+  initialQuestions?: QuestionItem[];
+  submitBattle?: StageBattleSubmitFn;
+  exitLabel?: string;
 }
 
 type ExtendedStageStepEvents = StageStepEvents & {
@@ -111,7 +125,6 @@ type ExtendedStageWorldState = StageWorldState & {
   firstTryCorrectCount?: number;
 };
 
-const CHEST_BONUS = 150;
 const NO_MISSIONS = countMissions(false, false, false);
 const INITIAL_PROGRESS = {
   firstTryCorrect: 0,
@@ -134,7 +147,8 @@ interface HintBubbleState {
   questionId: string;
   wrongAnswer: string;
   tipText: string;
-  isAi: boolean;
+  tutor?: SocraticTutorResponse;
+  aiError?: string;
   loadingAi: boolean;
 }
 
@@ -148,28 +162,7 @@ export function buildSafeWrongBlockHint(question: QuestionItem): string {
     return SAFE_WRONG_BLOCK_HINT;
   }
 
-  const targets = [question.correctAnswer, ...(question.acceptedAnswers ?? [])]
-    .map((entry) => entry.trim().replace(/\s+/g, ' '))
-    .filter(Boolean);
-
-  for (const target of targets) {
-    const escaped = target.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    if (target.length === 1) {
-      if (new RegExp(`["'“‘]${escaped}["'”’]`, 'i').test(raw)) {
-        return SAFE_WRONG_BLOCK_HINT;
-      }
-      continue;
-    }
-    const isAsciiWord = /^[A-Za-z0-9'\s-]+$/.test(target);
-    const pattern = isAsciiWord
-      ? new RegExp(`(?<![A-Za-z0-9])${escaped}(?![A-Za-z0-9])`, 'i')
-      : new RegExp(escaped, 'i');
-    if (pattern.test(raw)) {
-      return SAFE_WRONG_BLOCK_HINT;
-    }
-  }
-
-  return raw;
+  return redactAnswers(raw, question) === raw.normalize('NFC') ? raw : SAFE_WRONG_BLOCK_HINT;
 }
 
 interface FeedbackToastState {
@@ -341,11 +334,21 @@ export function SideScrollerLevel({
   onNextStage,
   onExitToMap,
   onBattleSynced,
+  initialQuestions,
+  submitBattle,
+  exitLabel,
 }: SideScrollerLevelProps) {
-  const [runStatus, setRunStatus] = useState<RunStatus>('loading');
-  const [entrancePhase, setEntrancePhase] = useState<'entering' | 'exiting' | 'hidden'>('entering');
+  const hasInitialQuestions = Boolean(initialQuestions && initialQuestions.length > 0);
+  const [runStatus, setRunStatus] = useState<RunStatus>(
+    hasInitialQuestions ? 'playing' : 'loading',
+  );
+  const [entrancePhase, setEntrancePhase] = useState<'entering' | 'exiting' | 'hidden'>(
+    hasInitialQuestions ? 'hidden' : 'entering',
+  );
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [questions, setQuestions] = useState<QuestionItem[]>([]);
+  const [questions, setQuestions] = useState<QuestionItem[]>(
+    hasInitialQuestions ? initialQuestions! : [],
+  );
 
   const [hearts, setHearts] = useState<number>(MAX_HEARTS);
   const [score, setScore] = useState<number>(0);
@@ -376,6 +379,7 @@ export function SideScrollerLevel({
   const [typingFeedback, setTypingFeedback] =
     useState<TypingFeedbackState | null>(null);
   const isExplanationModalOpen = Boolean(hintBubble) && runStatus === 'playing';
+  const hintBadge = getTutorSourceBadge('local_hint');
   const isTypingPanelOpen = isTypingOpen && runStatus === 'playing';
   const isModalOpen =
     isExternalModalOpen || isExplanationModalOpen || isTypingPanelOpen;
@@ -396,7 +400,7 @@ export function SideScrollerLevel({
   const pendingWrongModalTimerRef = useRef<number | null>(null);
   const isWrongModalPendingRef = useRef<boolean>(false);
   const entranceTimerRef = useRef<number | null>(null);
-  const entranceLockedRef = useRef(true);
+  const entranceLockedRef = useRef(!hasInitialQuestions);
   const mountedRef = useRef<boolean>(true);
 
   const runStatusRef = useRef<RunStatus>('loading');
@@ -412,6 +416,10 @@ export function SideScrollerLevel({
 
   const questionsRef = useRef<QuestionItem[]>([]);
   questionsRef.current = questions;
+  const stageRef = useRef<StageSummary>(stage);
+  stageRef.current = stage;
+  const initialQuestionsRef = useRef<QuestionItem[] | undefined>(initialQuestions);
+  initialQuestionsRef.current = initialQuestions;
   const currentQuestionRef = useRef<QuestionItem | null>(null);
   const activeBayIndexRef = useRef<number>(0);
   const clearedBaysCountRef = useRef<number>(0);
@@ -427,6 +435,7 @@ export function SideScrollerLevel({
   const maxComboRef = useRef<number>(0);
   const goalHandledRef = useRef<boolean>(false);
   const deathSubmittedRef = useRef(false);
+  const runStartedAtRef = useRef<number>(Date.now());
   const answersMapRef = useRef<Map<string, BattleAnswerSubmission>>(new Map());
   const scorePulseTimerRef = useRef<number | null>(null);
   const feedbackTimerRef = useRef<number | null>(null);
@@ -750,7 +759,7 @@ export function SideScrollerLevel({
       setTypingFeedback(null);
 
       const world = createStageWorld({
-        stage,
+        stage: stageRef.current,
         questions: loadedQuestions,
         playerAvatarId: player.avatarId,
         playerName: player.displayName,
@@ -773,6 +782,7 @@ export function SideScrollerLevel({
       maxComboRef.current = 0;
       goalHandledRef.current = false;
       deathSubmittedRef.current = false;
+      runStartedAtRef.current = Date.now();
       answersMapRef.current = new Map();
 
       setHearts(MAX_HEARTS);
@@ -792,7 +802,6 @@ export function SideScrollerLevel({
       runStatusRef.current = 'playing';
     },
     [
-      stage,
       player.avatarId,
       player.displayName,
       clearMovementInputs,
@@ -804,9 +813,17 @@ export function SideScrollerLevel({
 
   const loadStageQuestions = useCallback(async () => {
     clearPendingWrongModal();
+    setLoadError(null);
+
+    const seededQuestions = initialQuestionsRef.current;
+    if (seededQuestions && seededQuestions.length > 0) {
+      setQuestions(seededQuestions);
+      initRunWithQuestions(seededQuestions);
+      return;
+    }
+
     setRunStatus('loading');
     runStatusRef.current = 'loading';
-    setLoadError(null);
 
     try {
       const qs = player.playerToken
@@ -842,9 +859,12 @@ export function SideScrollerLevel({
     }
   }, [stage.id, player.playerToken, initRunWithQuestions, clearPendingWrongModal]);
 
+  const loadStageQuestionsRef = useRef(loadStageQuestions);
+  loadStageQuestionsRef.current = loadStageQuestions;
+
   useEffect(() => {
-    loadStageQuestions();
-  }, [loadStageQuestions]);
+    void loadStageQuestionsRef.current();
+  }, [stage.id, player.playerToken]);
 
   const submitRunCompletion = useCallback(
     async (finalHearts: number, isVictory: boolean) => {
@@ -871,14 +891,32 @@ export function SideScrollerLevel({
       const buildFallbackResult = (): BattleCompleteResponse => {
         const totalQ = questionsRef.current.length;
         const correctCnt = answers.length;
-        const didClear = isVictory && finalHearts > 0;
-        // The live score already includes the chest, including on a failed sync.
-        const rawScore = didClear
-          ? scoreRef.current + finalHearts * 25
-          : scoreRef.current;
+        const scored = scoreBattleRun({
+          correctPoints: 0,
+          correctCount: correctCnt,
+          totalQuestions: totalQ,
+          heartsLeft: finalHearts,
+          maxCombo: finalMaxCombo,
+        });
+        const didClear = isVictory && scored.cleared;
+        const rawScore = scored.runScore;
         const best = Math.max(stage.bestScore || 0, rawScore);
-        const newTotal =
-          player.totalScore + Math.max(0, best - (stage.bestScore || 0));
+        const clearedSoFar = Math.max(0, player.stagesCleared || 0);
+        let newTotal = player.totalScore;
+        if (didClear) {
+          if (clearedSoFar === 0) {
+            newTotal = best;
+          } else if (!stage.cleared) {
+            newTotal = roundScore10(
+              (player.totalScore * clearedSoFar + best) / (clearedSoFar + 1),
+            );
+          } else {
+            newTotal = roundScore10(
+              (player.totalScore * clearedSoFar - (stage.bestScore || 0) + best) /
+                clearedSoFar,
+            );
+          }
+        }
 
         return {
           cleared: didClear,
@@ -901,10 +939,9 @@ export function SideScrollerLevel({
         if (synced) {
           onBattleSynced(stage.id, { ...result, stars: mergedMissions.total });
         }
-        // The legacy endpoint has no chest field. Its leaderboard totals stay authoritative.
         setFinalResult({
           ...result,
-          runScore: result.runScore + (synced && chestOpenedRef.current ? CHEST_BONUS : 0),
+          runScore: result.runScore,
           stars: runMissions.total,
           missions: runMissions,
         });
@@ -920,24 +957,37 @@ export function SideScrollerLevel({
       }, 15_000);
 
       try {
-        const res = await fetch('/api/battle/complete', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          signal: controller.signal,
-          body: JSON.stringify({
+        const elapsedMs = Math.max(1, Date.now() - runStartedAtRef.current);
+        let result: BattleCompleteResponse;
+        if (submitBattle) {
+          result = await submitBattle({
             playerToken: player.playerToken,
             stageId: stage.id,
             answers,
             heartsLeft: finalHearts,
             maxCombo: finalMaxCombo,
-          }),
-        });
+            timeSpentMs: elapsedMs,
+          });
+        } else {
+          const res = await fetch('/api/battle/complete', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            signal: controller.signal,
+            body: JSON.stringify({
+              playerToken: player.playerToken,
+              stageId: stage.id,
+              answers,
+              heartsLeft: finalHearts,
+              maxCombo: finalMaxCombo,
+            }),
+          });
 
-        if (!res.ok) {
-          throw new Error('Máy chủ chưa phản hồi kết quả.');
+          if (!res.ok) {
+            throw new Error('Máy chủ chưa phản hồi kết quả.');
+          }
+
+          result = (await res.json()) as BattleCompleteResponse;
         }
-
-        const result = (await res.json()) as BattleCompleteResponse;
         if (!mountedRef.current || controller.signal.aborted) return;
 
         setPendingSync(null);
@@ -966,6 +1016,7 @@ export function SideScrollerLevel({
       player.position,
       player.playerToken,
       onBattleSynced,
+      submitBattle,
       pendingSync,
     ],
   );
@@ -999,81 +1050,60 @@ export function SideScrollerLevel({
     [],
   );
 
-  const handleAskTypingTeacherAi = useCallback(async () => {
-    if (runStatusRef.current !== 'playing' || isExternalModalOpen) return;
-    const currentFeedback = typingFeedbackRef.current;
-    if (!currentFeedback || currentFeedback.loadingAi || currentFeedback.aiReply) {
-      return;
-    }
-    playClick();
+  const requestGuidance = useCallback(async (target: 'typing' | 'block') => {
+    if (!mountedRef.current || runStatusRef.current !== 'playing' || isExternalModalOpen) return;
+    const typing = target === 'typing';
+    if (typing !== isTypingActiveRef.current) return;
+    const attempt = typing ? typingFeedbackRef.current : hintBubbleRef.current;
+    if (!attempt || attempt.loadingAi || attempt.tutor) return;
+    const bay = worldRef.current?.bays.find((item) => item.question.id === attempt.questionId);
+    if (!bay || bay.completed) return;
 
+    playClick();
     aiAbortRef.current?.abort();
     const controller = new AbortController();
     aiAbortRef.current = controller;
-    const reqSeq = aiSeqRef.current + 1;
-    aiSeqRef.current = reqSeq;
-
-    setTypingFeedback((prev) =>
-      prev && prev.questionId === currentFeedback.questionId
-        ? { ...prev, loadingAi: true }
-        : prev,
-    );
-
+    const seq = ++aiSeqRef.current;
+    const update = (patch: { loadingAi: boolean; tutor?: SocraticTutorResponse; aiError?: string }) => {
+      if (!mountedRef.current || controller.signal.aborted || seq !== aiSeqRef.current) return;
+      const matches = (item: TypingFeedbackState | HintBubbleState) =>
+        item.questionId === attempt.questionId && item.wrongAnswer === attempt.wrongAnswer;
+      if (typing) {
+        setTypingFeedback((prev) => prev && matches(prev) ? { ...prev, ...patch } : prev);
+      } else {
+        setHintBubble((prev) => prev && matches(prev) ? { ...prev, ...patch } : prev);
+      }
+    };
+    update({ loadingAi: true, aiError: undefined });
+    const input: SocraticTutorRequest = {
+      questionId: attempt.questionId, wrongAnswer: gameplayTutorAnswer(attempt.wrongAnswer),
+      canRetry: heartsRef.current > 0,
+    };
     try {
-      const res = await fetch('/api/ai/explain', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          questionId: currentFeedback.questionId,
-          wrongAnswer: currentFeedback.wrongAnswer || '(Chưa đúng)',
-          playerToken: player.playerToken,
-        }),
+      const response = await fetch('/api/ai/socratic', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        signal: controller.signal, body: JSON.stringify(input),
       });
-
-      const data = (await res.json().catch(() => ({}))) as Partial<
-        AiExplainResponse
-      > & { error?: string };
-
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        reqSeq !== aiSeqRef.current
-      ) {
+      if (!response.ok) {
+        const errors: Record<number, string> = {
+          400: 'Cô chưa đọc được câu trả lời này. Em thử trả lời lại bằng một cụm từ ngắn nhé.',
+          404: 'Câu hỏi này không còn trong ải đang phát hành.',
+          429: 'Em đợi một chút rồi hỏi lại cô nhé!',
+        };
+        update({ loadingAi: false, aiError: errors[response.status] ?? 'Cô chưa nhận được câu hỏi. Em thử lại nhé!' });
         return;
       }
-
-      if (!res.ok || !data.reply) {
-        throw new Error(
-          data.error || 'Cô Giáo AI đang bận, em thử kiểm tra chính tả nhé!',
-        );
-      }
-
-      setTypingFeedback((prev) =>
-        prev && prev.questionId === currentFeedback.questionId
-          ? {
-              ...prev,
-              aiReply: data.reply!,
-              loadingAi: false,
-            }
-          : prev,
-      );
-    } catch (err) {
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        reqSeq !== aiSeqRef.current ||
-        (err instanceof DOMException && err.name === 'AbortError')
-      ) {
-        return;
-      }
-      setTypingFeedback((prev) =>
-        prev && prev.questionId === currentFeedback.questionId
-          ? { ...prev, loadingAi: false }
-          : prev,
-      );
+      const tutor = socraticResponseSchema.parse(await response.json());
+      update({ loadingAi: false, tutor });
+    } catch {
+      update({ loadingAi: false, aiError: 'Chưa kết nối được với cô. Em thử lại nhé!' });
+    } finally {
+      if (controller === aiAbortRef.current) aiAbortRef.current = null;
     }
-  }, [isExternalModalOpen, player.playerToken]);
+  }, [isExternalModalOpen]);
+
+  const handleAskTypingTeacherAi = useCallback(() => void requestGuidance('typing'), [requestGuidance]);
+  const handleAskTeacherAi = useCallback(() => void requestGuidance('block'), [requestGuidance]);
 
   const handleSubmitTypingAnswer = useCallback(
     (rawInput: string) => {
@@ -1098,16 +1128,19 @@ export function SideScrollerLevel({
           comboRef.current += 1;
           maxComboRef.current = Math.max(maxComboRef.current, comboRef.current);
         }
-        const basePts = ev.question.points || 100;
-        const comboBonus =
-          ev.firstTryCorrect && comboRef.current >= 2
-            ? Math.min(comboRef.current - 1, 5) * 20
-            : 0;
-        const earnedPts = basePts + comboBonus;
-        scoreRef.current += earnedPts;
+        const nextSolvedCount = answersMapRef.current.has(ev.question.id)
+          ? answersMapRef.current.size
+          : answersMapRef.current.size + 1;
+        const prevScore = scoreRef.current;
+        const nextScore = computeScore10(
+          nextSolvedCount,
+          questionsRef.current.length,
+        );
+        const earnedPts = roundScore10(Math.max(0, nextScore - prevScore));
+        scoreRef.current = nextScore;
 
         setCombo(comboRef.current);
-        setScore(scoreRef.current);
+        setScore(nextScore);
         triggerScorePulse();
 
         activeBayIndexRef.current = result.activeBayIndex;
@@ -1125,13 +1158,13 @@ export function SideScrollerLevel({
           playComboUp();
           triggerFeedbackToast(
             'combo',
-            `COMBO x${comboRef.current}! +${earnedPts} đ`,
+            `COMBO x${comboRef.current}! +${formatScore10(earnedPts)} đ`,
             'Chính xác! Cổng ải đã mở!',
           );
         } else {
           triggerFeedbackToast(
             'correct',
-            `CHÍNH XÁC! +${earnedPts} đ`,
+            `CHÍNH XÁC! +${formatScore10(earnedPts)} đ`,
             'Cổng thành phía trước đã mở!',
           );
         }
@@ -1170,7 +1203,6 @@ export function SideScrollerLevel({
         questionId: ev.question.id,
         wrongAnswer: trimmed,
         shakeSeq: (prev?.shakeSeq ?? 0) + 1,
-        aiReply: null,
         loadingAi: false,
       }));
     },
@@ -1186,81 +1218,6 @@ export function SideScrollerLevel({
       triggerScorePulse,
     ],
   );
-
-  const handleAskTeacherAi = useCallback(async () => {
-    if (runStatusRef.current !== 'playing' || isExternalModalOpen) return;
-    const currentHint = hintBubbleRef.current;
-    if (!currentHint || currentHint.loadingAi || currentHint.isAi) return;
-    playClick();
-
-    aiAbortRef.current?.abort();
-    const controller = new AbortController();
-    aiAbortRef.current = controller;
-    const reqSeq = aiSeqRef.current + 1;
-    aiSeqRef.current = reqSeq;
-
-    setHintBubble((prev) =>
-      prev && prev.questionId === currentHint.questionId
-        ? { ...prev, loadingAi: true }
-        : prev,
-    );
-
-    try {
-      const res = await fetch('/api/ai/explain', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal: controller.signal,
-        body: JSON.stringify({
-          questionId: currentHint.questionId,
-          wrongAnswer: currentHint.wrongAnswer || '(Chưa đúng)',
-          playerToken: player.playerToken,
-        }),
-      });
-
-      const data = (await res.json().catch(() => ({}))) as Partial<
-        AiExplainResponse
-      > & { error?: string };
-
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        reqSeq !== aiSeqRef.current
-      ) {
-        return;
-      }
-
-      if (!res.ok || !data.reply) {
-        throw new Error(
-          data.error || 'Cô Giáo AI đang bận, em xem gợi ý nhanh ở trên nhé!',
-        );
-      }
-
-      setHintBubble((prev) =>
-        prev && prev.questionId === currentHint.questionId
-          ? {
-              ...prev,
-              tipText: data.reply!,
-              isAi: true,
-              loadingAi: false,
-            }
-          : prev,
-      );
-    } catch (err) {
-      if (
-        !mountedRef.current ||
-        controller.signal.aborted ||
-        reqSeq !== aiSeqRef.current ||
-        (err instanceof DOMException && err.name === 'AbortError')
-      ) {
-        return;
-      }
-      setHintBubble((prev) =>
-        prev && prev.questionId === currentHint.questionId
-          ? { ...prev, loadingAi: false }
-          : prev,
-      );
-    }
-  }, [isExternalModalOpen, player.playerToken]);
 
   // Route dialog shortcuts before gameplay controls.
   useEffect(() => {
@@ -1290,6 +1247,7 @@ export function SideScrollerLevel({
       e.key === 'Ư';
 
     const onKeyDown = (e: KeyboardEvent) => {
+      if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
       // CRITICAL: Synchronous typing isolation before ANY movement/hotkey or preventDefault()
       if (entranceLockedRef.current || isTypingActiveRef.current || isWrongModalPendingRef.current) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
@@ -1446,6 +1404,7 @@ export function SideScrollerLevel({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      if (isModalOpenRef.current || isTypingActiveRef.current || e.isComposing) return;
       if (isLeftKey(e)) {
         keyLeftRef.current = false;
       } else if (isRightKey(e)) {
@@ -1591,9 +1550,6 @@ export function SideScrollerLevel({
           }
 
           if (heartsRef.current > 0 && stepEvents.coinsCollectedDelta > 0) {
-            scoreRef.current += stepEvents.coinsCollectedDelta * 10;
-            setScore(scoreRef.current);
-            triggerScorePulse();
             if (!stepEvents.hazardDamageEvents?.length && !stepEvents.chestOpenedDelta) {
               triggerFeedbackToast('step', `+${stepEvents.coinsCollectedDelta} xu`, 'Nhặt được xu!');
             }
@@ -1610,16 +1566,19 @@ export function SideScrollerLevel({
                   comboRef.current,
                 );
               }
-              const basePts = ev.question.points || 100;
-              const comboBonus =
-                ev.firstTryCorrect && comboRef.current >= 2
-                  ? Math.min(comboRef.current - 1, 5) * 20
-                  : 0;
-              const earnedPts = basePts + comboBonus;
-              scoreRef.current += earnedPts;
+              const nextSolvedCount = answersMapRef.current.has(ev.question.id)
+                ? answersMapRef.current.size
+                : answersMapRef.current.size + 1;
+              const prevScore = scoreRef.current;
+              const nextScore = computeScore10(
+                nextSolvedCount,
+                questionsRef.current.length,
+              );
+              const earnedPts = roundScore10(Math.max(0, nextScore - prevScore));
+              scoreRef.current = nextScore;
 
               setCombo(comboRef.current);
-              setScore(scoreRef.current);
+              setScore(nextScore);
               triggerScorePulse();
               syncBayHud(world, activeBayIndexRef.current);
 
@@ -1628,13 +1587,13 @@ export function SideScrollerLevel({
                 playComboUp();
                 triggerFeedbackToast(
                   'combo',
-                  `COMBO x${comboRef.current}! +${earnedPts} đ`,
+                  `COMBO x${comboRef.current}! +${formatScore10(earnedPts)} đ`,
                   'Chính xác! Cổng ải đã mở!',
                 );
               } else {
                 triggerFeedbackToast(
                   'correct',
-                  `CHÍNH XÁC! +${earnedPts} đ`,
+                  `CHÍNH XÁC! +${formatScore10(earnedPts)} đ`,
                   'Cổng thành phía trước đã mở!',
                 );
               }
@@ -1694,7 +1653,6 @@ export function SideScrollerLevel({
                   questionId: ev.question.id,
                   wrongAnswer: ev.submittedAnswer || '(Chưa đúng)',
                   tipText: buildSafeWrongBlockHint(ev.question),
-                  isAi: false,
                   loadingAi: false,
                 });
               }, 260);
@@ -1716,11 +1674,8 @@ export function SideScrollerLevel({
           if (heartsRef.current > 0 && stepEvents.chestOpenedDelta && !chestOpenedRef.current) {
             chestOpenedRef.current = true;
             setChestOpened(true);
-            scoreRef.current += CHEST_BONUS;
-            setScore(scoreRef.current);
-            triggerScorePulse();
             playCoinSfx();
-            triggerFeedbackToast('chest', 'Rương Hoàng Gia! +150 điểm', 'Đã mở rương báu!');
+            triggerFeedbackToast('chest', 'Rương Hoàng Gia!', 'Đã mở rương báu!');
           }
           syncMissionProgress(world, stepEvents);
 
@@ -1962,7 +1917,7 @@ export function SideScrollerLevel({
               >
                 <span className="sr-only sm:not-sr-only sm:text-[13px] sm:leading-[1.4]">Điểm</span>
                 <span className="font-[family-name:var(--font-pixel)] text-xl leading-none tabular-nums sm:text-2xl sm:leading-none">
-                  {score}
+                  {formatScore10(score)}/10
                 </span>
               </span>
               <span
@@ -2024,8 +1979,8 @@ export function SideScrollerLevel({
               </button>
               <button
                 type="button"
-                aria-label="Thoát về bản đồ"
-                title="Thoát về bản đồ"
+                aria-label={exitLabel ?? 'Thoát về bản đồ'}
+                title={exitLabel ?? 'Thoát về bản đồ'}
                 disabled={runStatus === 'submitting_result' || retryingSync}
                 onClick={() => {
                   if (runStatusRef.current === 'dying') worldRef.current = null;
@@ -2148,7 +2103,7 @@ export function SideScrollerLevel({
         onClose={dismissHintBubble}
         size="md"
         variant="parchment"
-        title="Gợi ý từ Cố Vấn Hoàng Gia"
+        title="Cùng cô tìm manh mối"
         footer={
           <PixelButton variant="gold" size="md" className="w-full" onClick={dismissHintBubble}>
             Tiếp tục chinh phục
@@ -2160,30 +2115,30 @@ export function SideScrollerLevel({
             <div className="flex items-center gap-3">
               <MissionGuidePortrait name={npcName} src={npcAvatarUrl} />
               <div className="flex min-w-0 flex-wrap gap-1.5 wrap-anywhere">
-                <PixelBadge variant="royal" className="mastery-guide">
-                  {hintBubble.isAi ? 'CÔ GIÁO AI GIẢI THÍCH' : npcName}
-                </PixelBadge>
+                {!hintBubble.tutor && <PixelBadge variant="wood" className="text-sm! leading-relaxed!">
+                  {hintBadge.labelVi}
+                </PixelBadge>}
                 {hintBubble.wrongAnswer && (
                   <PixelBadge variant="crimson">Chưa khớp: {hintBubble.wrongAnswer}</PixelBadge>
                 )}
               </div>
             </div>
-            <p
-              aria-live="polite"
-              className="text-[15px] sm:text-base leading-[1.5] font-semibold whitespace-pre-wrap wrap-anywhere text-[#241307]"
-            >
-              {hintBubble.tipText}
-            </p>
-            {!hintBubble.isAi && (
+            {hintBubble.tutor ? <SocraticTutorCard key={hintBubble.questionId} data={hintBubble.tutor} /> : (
+              <p aria-live="polite" className="text-[15px] leading-relaxed font-semibold wrap-anywhere text-[#241307]">
+                {hintBubble.tipText}
+              </p>
+            )}
+            {hintBubble.aiError && <p role="alert" className="text-sm text-rose-900">{hintBubble.aiError}</p>}
+            {!hintBubble.tutor && (
               <PixelButton
                 silent
                 variant="royal"
-                size="sm"
+                type="button"
                 disabled={hintBubble.loadingAi}
                 onClick={handleAskTeacherAi}
               >
                 <Sparkles size={16} />
-                {hintBubble.loadingAi ? 'Cô Giáo AI đang giải thích...' : 'Hỏi Cô Giáo AI [H]'}
+                {hintBubble.loadingAi ? 'Cô đang tìm manh mối…' : 'Hỏi Cô Giáo AI [H]'}
               </PixelButton>
             )}
           </div>
@@ -2256,14 +2211,14 @@ export function SideScrollerLevel({
         variant="parchment"
         eyebrow="Lỗi kết nối ải"
         title="Chưa tải được màn chơi"
-        closeLabel="Về bản đồ"
+        closeLabel={exitLabel ?? 'Về bản đồ'}
         footer={
           <div className="grid grid-cols-2 gap-2">
             <PixelButton variant="gold" onClick={loadStageQuestions}>
               <PixelRetryIcon /> Thử lại
             </PixelButton>
             <PixelButton variant="wood" onClick={onExitToMap}>
-              <PixelMapSignIcon /> Bản Đồ
+              <PixelMapSignIcon /> {exitLabel ?? 'Bản Đồ'}
             </PixelButton>
           </div>
         }
@@ -2300,7 +2255,7 @@ export function SideScrollerLevel({
                 ? 'Vấp Ngã Ngay Chốt Chặn Đầu!'
                 : 'Gục Ngã Giữa Đường Công Thành!'
           }
-          closeLabel="Về bản đồ"
+          closeLabel={exitLabel ?? 'Về bản đồ'}
           footer={
             <div className="grid grid-cols-2 gap-2">
               <PixelButton silent variant="gold" disabled={retryingSync} onClick={handleRetryStage} className="px-2!">
@@ -2308,7 +2263,7 @@ export function SideScrollerLevel({
                 {!pendingSync && <kbd className="hidden text-xs sm:inline">[Enter]</kbd>}
               </PixelButton>
               <PixelButton variant="wood" disabled={retryingSync} onClick={onExitToMap} className="px-2!">
-                <PixelMapSignIcon /> Rút Về Bản Đồ
+                <PixelMapSignIcon /> {exitLabel ?? 'Rút Về Bản Đồ'}
               </PixelButton>
             </div>
           }
@@ -2404,7 +2359,7 @@ export function SideScrollerLevel({
               </span>
               <span className="text-[#b48a54]">·</span>
               <span className="text-[#065f46]">
-                {score.toLocaleString('vi-VN')} đ
+                {formatScore10(score)} / 10 điểm
               </span>
             </span>
           </div>
@@ -2421,7 +2376,7 @@ export function SideScrollerLevel({
           variant="parchment"
           eyebrow={stage.title}
           title="Chiến Thắng Vẻ Vang!"
-          closeLabel="Về bản đồ"
+          closeLabel={exitLabel ?? 'Về bản đồ'}
           footer={
             <div className="space-y-2.5">
               <PixelButton
@@ -2432,7 +2387,7 @@ export function SideScrollerLevel({
               >
                 <Play size={16} className="shrink-0" />
                 <span className="min-w-0 wrap-anywhere">
-                  {nextStageTitle ? `Ải Tiếp Theo: ${nextStageTitle}` : 'Về Bản Đồ Vương Quốc'}
+                  {nextStageTitle ? `Ải Tiếp Theo: ${nextStageTitle}` : (exitLabel ?? 'Về Bản Đồ Vương Quốc')}
                 </span>
                 {!pendingSync && <kbd className="hidden text-xs sm:inline">[Enter]</kbd>}
               </PixelButton>
@@ -2442,11 +2397,15 @@ export function SideScrollerLevel({
                 </PixelButton>
                 {nextStageTitle && (
                   <PixelButton variant="tile" size="sm" className="min-h-11 px-1!" disabled={retryingSync} onClick={onExitToMap}>
-                    <PixelMapSignIcon /> Bản Đồ
+                    <PixelMapSignIcon /> {exitLabel ?? 'Bản Đồ'}
                   </PixelButton>
                 )}
                 {retryingSync ? (
                   <PixelButton variant="royal" size="sm" className="min-h-11 px-1!" disabled>
+                    <Trophy size={16} className="shrink-0" /> Xếp Hạng
+                  </PixelButton>
+                ) : submitBattle ? (
+                  <PixelButton variant="royal" size="sm" className="min-h-11 px-1!" onClick={onExitToMap}>
                     <Trophy size={16} className="shrink-0" /> Xếp Hạng
                   </PixelButton>
                 ) : (
@@ -2474,7 +2433,7 @@ export function SideScrollerLevel({
             <div className="flex flex-wrap items-center justify-between gap-1.5">
               <h3 className="text-base leading-[1.4] font-extrabold">Nhiệm vụ 3 sao</h3>
               {chestOpened && (
-                <PixelBadge variant="gold" icon={<PixelCoinIcon />}>Rương Hoàng Gia +150 đ</PixelBadge>
+                <PixelBadge variant="gold" icon={<PixelCoinIcon />}>Rương Hoàng Gia</PixelBadge>
               )}
             </div>
             <MissionChecklist missions={finalResult.missions} />
@@ -2483,10 +2442,10 @@ export function SideScrollerLevel({
           <div className="mt-4 grid grid-cols-2 gap-2 text-left">
             <div className="border-2 border-[#1e0f07] bg-[#1e293b] p-2.5 text-[#fef3c7] shadow-[inset_2px_2px_0_#334155]">
               <p className="text-xs font-bold text-[#94a3b8]">
-                Điểm & Xu thưởng
+                Điểm đạt được
               </p>
               <p className="mt-0.5 text-lg font-extrabold text-[#34d399] tabular-nums">
-                {finalResult.runScore.toLocaleString('vi-VN')} đ
+                {formatScore10(finalResult.runScore)} / 10 điểm
               </p>
               <p className="inline-flex items-center gap-1 text-xs font-bold text-[#fbbf24] tabular-nums">
                 <PixelCoinIcon />
@@ -2517,7 +2476,7 @@ export function SideScrollerLevel({
                 </p>
               </div>
               <div className="text-right text-xs font-extrabold text-[#0369a1] tabular-nums">
-                <p>Tổng: {finalResult.totalScore.toLocaleString('vi-VN')} đ</p>
+                <p>Điểm TB: {formatScore10(finalResult.totalScore)} / 10</p>
                 <p className="text-xs text-[#78350f]">
                   Hạng #{finalResult.position}
                 </p>
