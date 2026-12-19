@@ -1,18 +1,21 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
-import Link from 'next/link';
-import { ArrowUpRight, Pencil, QrCode, RefreshCw, RotateCcw } from 'lucide-react';
 import type { LeaderboardResponse, TeacherSettingsPublic } from '@/types/kingdom';
-import { DEFAULT_SESSION_NAME, getAvatarSpriteUrl } from '@/lib/constants';
-import { parseApiError, type ResetLeaderboardResponse } from '@/components/teacher/types';
-
-const QUICK_SESSION_PRESETS = [
-  'Lớp 6A1 · Tiết Tiếng Anh',
-  'Lớp 6A2 · Tiết Tiếng Anh',
-  'Lớp 6A3 · Tiết Tiếng Anh',
-  'Ôn tập Giữa kỳ Khối 6',
-];
+import { DEFAULT_SESSION_NAME } from '@/lib/constants';
+import { parseApiError } from './types';
+import { ActiveSessionCard } from './archive/ActiveSessionCard';
+import { ArchiveAndOpenClassCard } from './archive/ArchiveAndOpenClassCard';
+import { ArchiveConfirmDialogs } from './archive/ArchiveConfirmDialogs';
+import { ClassroomVaultSection, sessionListUrl } from './archive/ClassroomVaultSection';
+import { HistoricalClassInspector } from './archive/HistoricalClassInspector';
+import { downloadBlob, fetchGradebookExport } from './archive/csv-export';
+import {
+  sessionPath, type ArchiveAction, type ClassroomCohortInput, type ClassroomProfile, type ClassroomSessionDetailResponse,
+  type ClassroomSessionListQuery, type ClassroomSessionListResponse, type ClassroomSessionSummary,
+  type ExportFormat, type ReactivateSessionRequest, type ReactivateSessionResponse,
+  type ResetOrArchiveSessionRequest, type ResetOrArchiveSessionResponse,
+} from './archive/types';
 
 interface SessionResetTabProps {
   leaderboard: LeaderboardResponse | null;
@@ -22,469 +25,250 @@ interface SessionResetTabProps {
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
+async function readVault(url: string, signal?: AbortSignal): Promise<ClassroomSessionListResponse> {
+  const response = await fetch(url, { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error(await parseApiError(response, 'Không thể tải kho lưu trữ.'));
+  const data: ClassroomSessionListResponse = await response.json();
+  if (!Array.isArray(data?.items) || !Array.isArray(data.filterOptions?.schoolYears) ||
+      !Array.isArray(data.filterOptions.gradeLabels) || !(data.pageSize > 0)) {
+    throw new Error('Dữ liệu kho lưu trữ không hợp lệ.');
+  }
+  return data;
+}
+
+async function readDetail(url: string, signal: AbortSignal): Promise<ClassroomSessionDetailResponse> {
+  const response = await fetch(url, { signal, cache: 'no-store' });
+  if (!response.ok) throw new Error(await parseApiError(response, 'Không thể tải sổ điểm.'));
+  const data: ClassroomSessionDetailResponse = await response.json();
+  if (!data?.session || sessionPath(data.session.id) !== url || !Array.isArray(data.students) ||
+      !Array.isArray(data.stagesCatalog) || !Array.isArray(data.auditLogs)) {
+    throw new Error('Dữ liệu sổ điểm không hợp lệ.');
+  }
+  return data;
+}
+
+function useArchiveResource<T>(url: string | null, read: (url: string, signal: AbortSignal) => Promise<T>) {
+  const [version, setVersion] = useState(0);
+  const [result, setResult] = useState<{
+    url: string; version: number; data: T | null; error: string | null;
+  } | null>(null);
+
+  useEffect(() => {
+    if (!url) {
+      setResult(null);
+      return;
+    }
+    const controller = new AbortController();
+    const { signal } = controller;
+    read(url, signal).then(data => {
+      if (!signal.aborted) setResult({ url, version, data, error: null });
+    }).catch(error => {
+      if (!signal.aborted) setResult({ url, version, data: null, error: errorMessage(error) });
+    });
+    return () => controller.abort();
+  }, [url, read, version]);
+
+  const loading = !!url && (result?.url !== url || result.version !== version);
+  return {
+    data: result?.data ?? null,
+    loading,
+    error: loading ? null : result?.error ?? null,
+    reload: () => setVersion(previous => previous + 1),
+  };
+}
+
+function errorMessage(error: unknown) {
+  return error instanceof Error && !(error instanceof TypeError)
+    ? error.message : 'Không thể kết nối máy chủ. Vui lòng thử lại.';
+}
+
+function writeJson(url: string, method: 'PATCH' | 'POST', body: object) {
+  return fetch(url, { method, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+}
+
+export function resolveActiveClassroom(
+  active: ClassroomSessionSummary | null | undefined,
+  leaderboard: LeaderboardResponse | null,
+  settings: Pick<TeacherSettingsPublic, 'sessionId' | 'sessionName'> | null,
+) {
+  const activeId = active?.id || leaderboard?.sessionId || settings?.sessionId;
+  const activeName = active?.name || leaderboard?.sessionName || settings?.sessionName || DEFAULT_SESSION_NAME;
+  const activePlayers = leaderboard && leaderboard.sessionId === activeId ? leaderboard.entries : [];
+  return { activeId, activeName, activePlayers };
+}
+
+export async function saveClassroomProfile(id: string | undefined, profile: ClassroomProfile, unloadedActive: boolean) {
+  const payload: ClassroomCohortInput = { name: profile.name.trim() };
+  for (const field of ['schoolYear', 'semester', 'gradeLabel', 'notes'] as const) {
+    const value = profile[field]?.trim() || null;
+    // Only a loaded profile can distinguish an intentional clear from an unknown value.
+    if (!unloadedActive || value) payload[field] = value;
+  }
+  const response = id ? await writeJson(sessionPath(id), 'PATCH', payload) : null;
+  if (unloadedActive && (!response || response.status === 404)) {
+    const fallback = await writeJson('/api/teacher/settings', 'PATCH', { sessionName: payload.name });
+    if (!fallback.ok) throw new Error(await parseApiError(fallback, 'Không thể cập nhật tên lớp.'));
+    return null;
+  }
+  if (!response) throw new Error('Không xác định được lớp cần cập nhật.');
+  if (!response.ok) throw new Error(await parseApiError(response, 'Không thể cập nhật hồ sơ lớp.'));
+  const data: ClassroomSessionSummary | { session: ClassroomSessionSummary } = await response.json();
+  const updated = 'session' in data ? data.session : data;
+  if (updated?.id !== id) throw new Error('Phản hồi cập nhật hồ sơ không khớp với lớp đã chọn.');
+  return updated;
+}
+
+interface PendingArchive {
+  action: ArchiveAction;
+  activeId: string;
+  activeName: string;
+  playerCount: number;
+}
+
+export async function confirmArchive(pending: PendingArchive, reason: string | null) {
+  // Legacy clear_current deletes players. Verify the vault API and the class shown at confirmation first.
+  const vault = await readVault(sessionListUrl({ status: 'active' }));
+  const current = vault.activeSession ?? vault.items.find(item => item.id === vault.activeSessionId);
+  if (!current?.isActive || current.status !== 'active' || current.id !== vault.activeSessionId ||
+      current.id !== pending.activeId || current.name !== pending.activeName ||
+      (pending.action.mode === 'reactivate_session' && current.id === pending.action.target.id)) {
+    throw new Error('Lớp đang mở đã thay đổi. Hãy cập nhật bảng điểm và xác nhận lại.');
+  }
+  const { action } = pending;
+  const note = reason?.trim() || null;
+  if (action.mode === 'reactivate_session') {
+    const input: ReactivateSessionRequest = { reason: note };
+    const response = await writeJson(`${sessionPath(action.target.id)}/activate`, 'POST', input);
+    if (!response.ok) throw new Error(await parseApiError(response, 'Không thể kích hoạt lại lớp học.'));
+    const result: ReactivateSessionResponse = await response.json();
+    return result.session.name;
+  }
+  const { schoolYear, semester, gradeLabel, notes } = current;
+  const input: ResetOrArchiveSessionRequest = action.mode === 'replay_from_zero'
+    ? { mode: 'clear_current', schoolYear, semester, gradeLabel, notes, reason: note }
+    : {
+        mode: 'new_session', ...action.profile, name: action.profile.name.trim(),
+        newSessionName: action.profile.name.trim(), reason: note,
+      };
+  const response = await writeJson('/api/teacher/reset-leaderboard', 'POST', input);
+  if (!response.ok) throw new Error(await parseApiError(response, 'Không thể lưu trữ và mở lớp.'));
+  const result: ResetOrArchiveSessionResponse = await response.json();
+  return result.sessionName;
+}
+
 export function SessionResetTab({
-  leaderboard,
-  settings,
-  isLoadingLeaderboard,
-  onRefreshAll,
-  onNotify,
+  leaderboard, settings, isLoadingLeaderboard, onRefreshAll, onNotify,
 }: SessionResetTabProps) {
-  const activeSessionName =
-    leaderboard?.sessionName || settings?.sessionName || DEFAULT_SESSION_NAME;
-  const activePlayers = leaderboard?.entries ?? [];
+  const [query, setQuery] = useState<ClassroomSessionListQuery>({});
+  const [inspectedId, setInspectedId] = useState<string | null>(null);
+  const [pending, setPending] = useState<PendingArchive | null>(null);
+  const [working, setWorking] = useState(false);
+  const [formVersion, setFormVersion] = useState(0);
+  const vault = useArchiveResource(sessionListUrl(query), readVault);
+  const inspector = useArchiveResource(inspectedId ? sessionPath(inspectedId) : null, readDetail);
+  const detail = inspector.data?.session.id === inspectedId ? inspector.data : null;
+  const active = vault.data?.activeSession ?? vault.data?.items.find(session => session.isActive);
+  const { activeId, activeName, activePlayers } = resolveActiveClassroom(active, leaderboard, settings);
+  const playerCount = active?.kpis.playerCount ?? activePlayers.length;
+  const busy = working || isLoadingLeaderboard;
 
-  const [isEditingName, setIsEditingName] = useState<boolean>(false);
-  const [renameInput, setRenameInput] = useState<string>(activeSessionName);
-  const [newSessionInput, setNewSessionInput] = useState<string>('');
-  const [isRenaming, setIsRenaming] = useState<boolean>(false);
-  const [isCreatingSession, setIsCreatingSession] = useState<boolean>(false);
-  const [pendingNewSessionName, setPendingNewSessionName] = useState<string | null>(null);
-  const [showResetConfirm, setShowResetConfirm] = useState<boolean>(false);
-  const [isResetting, setIsResetting] = useState<boolean>(false);
-
-  useEffect(() => {
-    setRenameInput(activeSessionName);
-  }, [activeSessionName]);
-
-  useEffect(() => {
-    if (!showResetConfirm && !pendingNewSessionName) return;
-    function handleKeyDown(event: KeyboardEvent) {
-      if (event.key === 'Escape' && !isResetting && !isCreatingSession) {
-        setShowResetConfirm(false);
-        setPendingNewSessionName(null);
-      }
-    }
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [showResetConfirm, pendingNewSessionName, isResetting, isCreatingSession]);
-
-  const handleCancelRename = () => {
-    setRenameInput(activeSessionName);
-    setIsEditingName(false);
-  };
-
-  const handleRenameCurrentSession = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = renameInput.trim();
-    if (!trimmed) {
-      onNotify('error', 'Vui lòng nhập tên hiển thị của lớp.');
-      return;
-    }
-
-    if (trimmed === activeSessionName) {
-      setIsEditingName(false);
-      return;
-    }
-
-    setIsRenaming(true);
-    try {
-      const res = await fetch('/api/teacher/settings', {
-        method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ sessionName: trimmed }),
-      });
-
-      if (!res.ok) {
-        const msg = await parseApiError(res, 'Không thể cập nhật tên lớp hiện tại.');
-        onNotify('error', msg);
+  async function refresh(includeDashboard: boolean, successMessage?: string) {
+    vault.reload();
+    if (inspectedId) inspector.reload();
+    if (includeDashboard) {
+      try {
+        await onRefreshAll();
+      } catch {
+        const warning = 'Chưa tải lại được bảng điểm. Vui lòng cập nhật lại.';
+        onNotify('error', successMessage ? `${successMessage} ${warning}` : warning);
         return;
       }
-
-      setIsEditingName(false);
-      await onRefreshAll();
-      onNotify('success', `Đã đổi tên thành “${trimmed}”.`);
-    } catch {
-      onNotify('error', 'Lỗi kết nối khi đổi tên lớp.');
-    } finally {
-      setIsRenaming(false);
     }
-  };
+    if (successMessage) onNotify('success', successMessage);
+  }
 
-  const executeCreateNewSession = async (targetName: string) => {
-    setIsCreatingSession(true);
+  async function saveProfile(profile: ClassroomProfile, target?: ClassroomSessionSummary) {
+    if (working) return false;
+    setWorking(true);
     try {
-      const res = await fetch('/api/teacher/reset-leaderboard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          newSessionName: targetName,
-          mode: 'new_session',
-        }),
-      });
-
-      if (!res.ok) {
-        const msg = await parseApiError(res, 'Không thể mở lớp mới lúc này.');
-        onNotify('error', msg);
-        return;
-      }
-
-      const result = (await res.json()) as ResetLeaderboardResponse;
-      setNewSessionInput('');
-      setPendingNewSessionName(null);
-      setShowResetConfirm(false);
-      await onRefreshAll();
-      onNotify('success', `Đã chuyển sang “${result.sessionName}” với bảng điểm mới.`);
-    } catch {
-      onNotify('error', 'Lỗi kết nối khi chuyển sang lớp mới.');
+      const updated = await saveClassroomProfile(target?.id ?? activeId, profile, !target && !active);
+      await refresh(!target || updated?.status === 'active', updated
+        ? 'Đã cập nhật thông tin hồ sơ lớp.'
+        : 'Đã lưu tên lớp. Máy chủ chỉ hỗ trợ cập nhật tên.');
+      return true;
+    } catch (error) {
+      onNotify('error', errorMessage(error));
+      return false;
     } finally {
-      setIsCreatingSession(false);
+      setWorking(false);
     }
-  };
+  }
 
-  const handleSubmitNewSession = async (event: React.FormEvent) => {
-    event.preventDefault();
-    const trimmed = newSessionInput.trim();
-    if (!trimmed) {
-      onNotify('error', 'Vui lòng nhập hoặc chọn tên lớp kế tiếp.');
+  function requestArchive(action: ArchiveAction) {
+    if (!activeId) {
+      onNotify('error', 'Chưa xác định được lớp đang mở. Hãy cập nhật bảng điểm.');
       return;
     }
+    setPending({ action, activeId, activeName, playerCount: Math.max(playerCount, activePlayers.length) });
+  }
 
-    if (activePlayers.length > 0) {
-      setPendingNewSessionName(trimmed);
-      return;
-    }
-
-    await executeCreateNewSession(trimmed);
-  };
-
-  const handleConfirmResetZero = async () => {
-    setIsResetting(true);
+  async function submitArchive(reason: string | null) {
+    if (!pending || working) return;
+    setWorking(true);
     try {
-      const res = await fetch('/api/teacher/reset-leaderboard', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          mode: 'clear_current',
-          newSessionName: activeSessionName,
-        }),
-      });
-
-      if (!res.ok) {
-        const msg = await parseApiError(res, 'Không thể xóa điểm lúc này.');
-        setShowResetConfirm(false);
-        onNotify('error', msg);
-        return;
-      }
-
-      setShowResetConfirm(false);
-      await onRefreshAll();
-      onNotify('success', `Đã xóa điểm để “${activeSessionName}” thi đấu lại từ đầu.`);
-    } catch {
-      setShowResetConfirm(false);
-      onNotify('error', 'Lỗi kết nối khi đặt lại điểm số.');
+      const name = await confirmArchive(pending, reason);
+      setPending(null);
+      if (pending.action.mode === 'switch_and_archive') setFormVersion(previous => previous + 1);
+      await refresh(true, `Đã lưu trữ “${pending.activeName}” và mở “${name}”.`);
+    } catch (error) {
+      onNotify('error', errorMessage(error));
     } finally {
-      setIsResetting(false);
+      setWorking(false);
     }
-  };
+  }
 
-  const busy = isCreatingSession || isRenaming || isResetting || isLoadingLeaderboard;
+  async function exportGradebook(session: ClassroomSessionSummary, format: ExportFormat) {
+    if (working) return;
+    setWorking(true);
+    try {
+      const file = await fetchGradebookExport(session, format, detail);
+      downloadBlob(file.blob, file.filename);
+      if (file.local) onNotify('success', 'Đã xuất CSV từ sổ điểm đang xem do máy chủ chưa thể xuất tệp.');
+      else if (inspectedId) inspector.reload();
+    } catch (error) {
+      onNotify('error', errorMessage(error));
+    } finally {
+      setWorking(false);
+    }
+  }
 
   return (
-    <div className="mx-auto max-w-2xl space-y-5">
-      <section className="space-y-5 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-xs font-medium text-emerald-900">
-            <span className="size-1.5 rounded-full bg-emerald-500" />
-            Đang mở cho học sinh
-          </span>
-          <button
-            type="button"
-            disabled={busy}
-            aria-label="Cập nhật bảng điểm mới nhất"
-            onClick={() => void onRefreshAll()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
-          >
-            <RefreshCw
-              size={13}
-              aria-hidden="true"
-              className={isLoadingLeaderboard ? 'animate-spin' : ''}
-            />
-            Cập nhật
-          </button>
-        </div>
-
-        {!isEditingName ? (
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <h2 className="wrap-anywhere text-xl font-semibold tracking-tight text-stone-900">
-              {activeSessionName}
-            </h2>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => {
-                setRenameInput(activeSessionName);
-                setIsEditingName(true);
-              }}
-              className="inline-flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:bg-stone-100 hover:text-stone-900 disabled:opacity-50"
-            >
-              <Pencil size={13} aria-hidden="true" />
-              Đổi tên
-            </button>
-          </div>
-        ) : (
-          <form onSubmit={handleRenameCurrentSession} className="space-y-2 rounded-xl border border-stone-200 bg-stone-50/70 p-3.5">
-            <label htmlFor="rename-session-input" className="block text-xs font-medium text-stone-700">
-              Tên hiển thị của lớp đang dạy
-            </label>
-            <div className="flex flex-wrap gap-2">
-              <input
-                id="rename-session-input"
-                autoFocus
-                value={renameInput}
-                onChange={(e) => setRenameInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Escape' && !isRenaming) {
-                    e.preventDefault();
-                    handleCancelRename();
-                  }
-                }}
-                className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm text-stone-900 focus:border-stone-900 focus:outline-none"
-              />
-              <button
-                type="submit"
-                disabled={busy || !renameInput.trim()}
-                className="shrink-0 cursor-pointer rounded-xl bg-stone-900 px-3.5 py-2 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                {isRenaming ? 'Đang lưu…' : 'Lưu'}
-              </button>
-              <button
-                type="button"
-                disabled={isRenaming}
-                onClick={handleCancelRename}
-                className="shrink-0 cursor-pointer rounded-xl border border-stone-200 bg-white px-3 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
-              >
-                Hủy
-              </button>
-            </div>
-            <p className="text-xs text-stone-500">
-              Chỉ đổi tên hiển thị, điểm hiện tại của học sinh được giữ nguyên.
-            </p>
-          </form>
-        )}
-
-        <Link
-          href="/leaderboard"
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-stone-900 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-stone-800"
-        >
-          <QrCode size={17} aria-hidden="true" />
-          Chiếu Mã QR &amp; Bảng xếp hạng
-          <ArrowUpRight size={16} aria-hidden="true" />
-        </Link>
-
-        <div className="space-y-2.5">
-          <div className="flex items-center justify-between gap-2 text-xs">
-            <h3 className="font-semibold text-stone-700">Bảng điểm hiện tại</h3>
-            <span className="text-stone-500">
-              {activePlayers.length > 0
-                ? `${activePlayers.length} học sinh đã tham gia`
-                : 'Chưa có học sinh'}
-            </span>
-          </div>
-
-          {activePlayers.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-stone-200 bg-stone-50/60 px-4 py-5 text-center text-sm text-stone-500">
-              Bảng điểm đang trống. Bấm “Chiếu Mã QR &amp; Bảng xếp hạng” ở trên để học sinh quét mã
-              vào lớp.
-            </div>
-          ) : (
-            <div className="space-y-2">
-              <ol className="divide-y divide-stone-200/80 rounded-xl border border-stone-200 bg-stone-50/50">
-                {activePlayers.slice(0, 5).map((entry) => (
-                  <li key={entry.playerId} className="flex items-center gap-3 px-3.5 py-2.5 text-sm">
-                    <span className="w-6 shrink-0 text-xs font-semibold text-stone-500">
-                      #{entry.position}
-                    </span>
-                    <img
-                      src={entry.avatarUrl || getAvatarSpriteUrl(entry.avatarId)}
-                      alt=""
-                      className="size-8 shrink-0 object-contain [image-rendering:pixelated]"
-                    />
-                    <span className="min-w-0 flex-1 truncate font-medium text-stone-900">
-                      {entry.displayName}
-                    </span>
-                    <span className="shrink-0 font-semibold text-stone-900">
-                      {entry.totalScore.toLocaleString('vi-VN')} điểm
-                    </span>
-                  </li>
-                ))}
-              </ol>
-
-              {activePlayers.length > 5 && (
-                <div className="text-right">
-                  <Link
-                    href="/leaderboard"
-                    className="inline-flex items-center gap-1 text-xs font-medium text-stone-600 transition-colors hover:text-stone-900"
-                  >
-                    Xem đầy đủ cả {activePlayers.length} học sinh →
-                  </Link>
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-
-        {activePlayers.length > 0 && (
-          <div className="flex flex-col gap-3 border-t border-stone-100 pt-4 sm:flex-row sm:items-center sm:justify-between">
-            <p className="text-xs text-stone-500">Muốn cả lớp hiện tại thi đấu lại từ đầu?</p>
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setShowResetConfirm(true)}
-              className="inline-flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3 py-1.5 text-xs font-medium text-stone-600 transition-colors hover:border-red-200 hover:bg-red-50 hover:text-red-600 disabled:opacity-50"
-            >
-              <RotateCcw size={13} aria-hidden="true" />
-              Xóa điểm, chơi lại từ 0
-            </button>
-          </div>
-        )}
-      </section>
-
-      <section className="space-y-4 rounded-2xl border border-stone-200 bg-white p-5 shadow-xs sm:p-6">
-        <div className="space-y-1">
-          <h2 className="text-base font-semibold tracking-tight text-stone-900">
-            Chuyển sang lớp tiếp theo
-          </h2>
-          <p className="text-sm text-stone-500">
-            Dùng khi bắt đầu tiết dạy lớp khác: tạo bảng điểm mới trống cho lớp mới, giữ nguyên các
-            ải và bộ câu hỏi.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap gap-1.5">
-          {QUICK_SESSION_PRESETS.map((preset) => {
-            const selected = newSessionInput.trim() === preset;
-            return (
-              <button
-                key={preset}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setNewSessionInput(preset)}
-                className={`cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
-                  selected
-                    ? 'border-stone-900 bg-stone-900 text-white'
-                    : 'border-stone-200 bg-stone-50 text-stone-600 hover:bg-stone-100 hover:text-stone-900'
-                }`}
-              >
-                {preset}
-              </button>
-            );
-          })}
-        </div>
-
-        <form onSubmit={handleSubmitNewSession} className="space-y-2">
-          <label htmlFor="new-session-input" className="block text-xs font-medium text-stone-700">
-            Tên lớp hoặc tiết học mới
-          </label>
-          <div className="flex flex-col gap-2.5 sm:flex-row">
-            <input
-              id="new-session-input"
-              value={newSessionInput}
-              onChange={(e) => setNewSessionInput(e.target.value)}
-              placeholder="Ví dụ: Lớp 6A2 · Tiết 3 sáng thứ Hai"
-              className="min-w-0 flex-1 rounded-xl border border-stone-200 bg-white px-3.5 py-2.5 text-sm text-stone-900 placeholder:text-stone-400 focus:border-stone-900 focus:outline-none"
-            />
-            <button
-              type="submit"
-              disabled={busy || !newSessionInput.trim()}
-              className="shrink-0 cursor-pointer rounded-xl border border-stone-900 bg-white px-4 py-2.5 text-sm font-semibold text-stone-900 transition-colors hover:bg-stone-900 hover:text-white disabled:cursor-not-allowed disabled:opacity-40"
-            >
-              {isCreatingSession ? 'Đang mở lớp…' : 'Bắt đầu lớp mới'}
-            </button>
-          </div>
-        </form>
-      </section>
-
-      {pendingNewSessionName && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={(event) => {
-            if (event.target === event.currentTarget && !isCreatingSession) {
-              setPendingNewSessionName(null);
-            }
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="switch-class-confirm-title"
-            className="w-full max-w-md space-y-4 rounded-2xl border border-stone-200 bg-white p-6 text-stone-900 shadow-xl"
-          >
-            <div className="space-y-1.5">
-              <h2 id="switch-class-confirm-title" className="text-base font-semibold text-stone-900">
-                Chuyển sang lớp mới?
-              </h2>
-              <p className="wrap-anywhere text-sm leading-relaxed text-stone-600">
-                Bảng điểm hiện tại của {activePlayers.length} học sinh trong{' '}
-                <strong className="font-semibold text-stone-900">“{activeSessionName}”</strong> sẽ
-                khép lại để mở bảng điểm trống cho{' '}
-                <strong className="font-semibold text-stone-900">“{pendingNewSessionName}”</strong>.
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={isCreatingSession}
-                onClick={() => setPendingNewSessionName(null)}
-                className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void executeCreateNewSession(pendingNewSessionName)}
-                className="cursor-pointer rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:opacity-50"
-              >
-                {isCreatingSession ? 'Đang chuyển…' : 'Chuyển sang lớp mới'}
-              </button>
-            </div>
-          </div>
-        </div>
+    <div className="space-y-6">
+      <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-12">
+        <ActiveSessionCard key={activeId} profile={active ?? {
+          name: activeName, schoolYear: null, semester: null, gradeLabel: null, notes: null,
+        }} activePlayers={activePlayers} playerCount={playerCount}
+          busy={busy || (vault.loading && !active)} isLoadingLeaderboard={isLoadingLeaderboard}
+          onSave={profile => saveProfile(profile)} onRefresh={() => void refresh(true)}
+          onView={() => activeId && setInspectedId(activeId)}
+          onReplay={() => requestArchive({ mode: 'replay_from_zero' })} />
+        <ArchiveAndOpenClassCard key={formVersion} busy={busy}
+          onRequest={profile => requestArchive({ mode: 'switch_and_archive', profile })} />
+      </div>
+      <ClassroomVaultSection query={query} onQueryChange={setQuery} data={vault.data}
+        loading={vault.loading} error={vault.error} busy={working} onRetry={vault.reload}
+        onView={setInspectedId} onExport={session => void exportGradebook(session, 'csv')} />
+      {inspectedId && (
+        <HistoricalClassInspector key={inspectedId} isOpen detail={detail} busy={working} covered={!!pending}
+          error={inspector.error} onRetry={inspector.reload} onClose={() => setInspectedId(null)}
+          onSave={profile => detail ? saveProfile(profile, detail.session) : Promise.resolve(false)}
+          onExport={format => detail && void exportGradebook(detail.session, format)}
+          onReactivate={() => detail && requestArchive({ mode: 'reactivate_session', target: detail.session })} />
       )}
-
-      {showResetConfirm && (
-        <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4"
-          onClick={(event) => {
-            if (event.target === event.currentTarget && !isResetting) setShowResetConfirm(false);
-          }}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="reset-confirm-title"
-            className="w-full max-w-md space-y-4 rounded-2xl border border-stone-200 bg-white p-6 text-stone-900 shadow-xl"
-          >
-            <div className="space-y-1.5">
-              <h2 id="reset-confirm-title" className="text-base font-semibold text-stone-900">
-                Cho lớp hiện tại chơi lại từ 0?
-              </h2>
-              <p className="wrap-anywhere text-sm leading-relaxed text-stone-600">
-                Điểm của {activePlayers.length} học sinh trong{' '}
-                <strong className="font-semibold text-stone-900">“{activeSessionName}”</strong> sẽ
-                bị xóa để cả lớp thi đấu lại từ đầu. Bộ câu hỏi vẫn giữ nguyên.
-              </p>
-            </div>
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                disabled={isResetting}
-                onClick={() => setShowResetConfirm(false)}
-                className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
-              >
-                Hủy
-              </button>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => void handleConfirmResetZero()}
-                className="cursor-pointer rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-red-700 disabled:opacity-50"
-              >
-                {isResetting ? 'Đang xóa điểm…' : 'Xác nhận xóa điểm'}
-              </button>
-            </div>
-          </div>
-        </div>
+      {pending && (
+        <ArchiveConfirmDialogs action={pending.action} activeSessionName={pending.activeName}
+          activePlayerCount={pending.playerCount} busy={working} onClose={() => setPending(null)}
+          onConfirm={reason => void submitArchive(reason)} />
       )}
     </div>
   );

@@ -57,6 +57,7 @@ describe('SessionResetTab UX clarity', () => {
     expect(html).toContain('Chiếu Mã QR &amp; Bảng xếp hạng');
     expect(html).toContain('Chuyển sang lớp tiếp theo');
     expect(html).toContain('Bảng điểm đang trống');
+    expect(html).not.toContain('Lưu trữ &amp; mở lượt thi mới từ 0');
     expect(html).not.toContain('Làm mới điểm');
     expect(html).not.toContain('Xóa điểm, chơi lại từ 0');
     expect(html).not.toContain('Đặt lại bảng điểm về 0');
@@ -64,12 +65,12 @@ describe('SessionResetTab UX clarity', () => {
 
   it('formats scores with explicit "điểm" unit and exposes replay-from-zero when students exist', () => {
     const entries = [
-      makeEntry(1, 'Ngọc Huyền', 1230),
+      makeEntry(1, 'Ngọc Huyền', 9.5),
       makeEntry(2, 'hiển', 0),
       makeEntry(3, 'Hiệp Sĩ Nhí', 0),
-      makeEntry(4, 'Minh Anh', 450),
-      makeEntry(5, 'Gia Bảo', 300),
-      makeEntry(6, 'Thảo Nhi', 150),
+      makeEntry(4, 'Minh Anh', 8.25),
+      makeEntry(5, 'Gia Bảo', 7),
+      makeEntry(6, 'Thảo Nhi', 5.5),
     ];
 
     const html = renderToStaticMarkup(
@@ -83,11 +84,14 @@ describe('SessionResetTab UX clarity', () => {
     );
 
     expect(html).toContain('6 học sinh đã tham gia');
-    expect(html).toContain('1.230 điểm');
-    expect(html).toContain('0 điểm');
-    expect(html).not.toContain('1.230đ');
+    expect(html).toContain('Gia Bảo');
+    expect(html).not.toContain('Thảo Nhi');
+    expect(html).toContain('9,5 / 10 điểm');
+    expect(html).toContain('0 / 10 điểm');
+    expect(html).not.toContain('9,5đ');
     expect(html).not.toContain('>0đ<');
-    expect(html).toContain('Xóa điểm, chơi lại từ 0');
+    expect(html).toContain('Lưu trữ &amp; mở lượt thi mới từ 0');
+    expect(html).not.toContain('Xóa điểm, chơi lại từ 0');
     expect(html).toContain('Xem đầy đủ cả 6 học sinh');
   });
 
