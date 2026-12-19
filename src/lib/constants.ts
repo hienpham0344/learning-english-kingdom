@@ -103,14 +103,13 @@ export const MONSTER_SPRITE_LIST: MonsterSpriteOption[] = [
 
 export const MONSTER_SPRITE_OPTIONS = MONSTER_SPRITE_LIST;
 
+export function resolveMonsterSprite(raw: unknown, fallback: MonsterSpriteId = 'chalk-golem'): MonsterSpriteId {
+  const sprite = String(raw ?? '').trim();
+  return Object.hasOwn(MONSTER_SPRITES, sprite) ? sprite as MonsterSpriteId : fallback;
+}
+
 export function getMonsterSpriteUrl(monsterSprite?: string | null): string {
-  if (
-    monsterSprite &&
-    Object.prototype.hasOwnProperty.call(MONSTER_SPRITES, monsterSprite)
-  ) {
-    return MONSTER_SPRITES[monsterSprite as MonsterSpriteId];
-  }
-  return MONSTER_SPRITES['chalk-golem'];
+  return MONSTER_SPRITES[resolveMonsterSprite(monsterSprite)];
 }
 
 export const ROYAL_RANKS: Record<RoyalRankId, RoyalRankInfo> = {
@@ -144,7 +143,7 @@ export const ROYAL_RANKS: Record<RoyalRankId, RoyalRankInfo> = {
   knight: {
     id: 'knight',
     titleVi: 'Hiệp Sĩ Hoàng Gia',
-    subtitleVi: 'Đạt từ 1.200 điểm trở lên',
+    subtitleVi: 'Đạt từ 8,0 điểm trở lên (thang 10)',
     emoji: '🛡️',
     badgeBg: 'bg-sky-500/20',
     badgeBorder: 'border-sky-400',
@@ -153,7 +152,7 @@ export const ROYAL_RANKS: Record<RoyalRankId, RoyalRankInfo> = {
   scholar: {
     id: 'scholar',
     titleVi: 'Học Giả Tập Sự',
-    subtitleVi: 'Đạt từ 400 điểm trở lên',
+    subtitleVi: 'Đạt từ 5,0 điểm trở lên (thang 10)',
     emoji: '📖',
     badgeBg: 'bg-emerald-500/20',
     badgeBorder: 'border-emerald-400',
@@ -162,7 +161,7 @@ export const ROYAL_RANKS: Record<RoyalRankId, RoyalRankInfo> = {
   citizen: {
     id: 'citizen',
     titleVi: 'Dân Thường',
-    subtitleVi: 'Khởi đầu hành trình (< 400 điểm)',
+    subtitleVi: 'Khởi đầu hành trình (< 5,0 điểm)',
     emoji: '🌱',
     badgeBg: 'bg-slate-500/20',
     badgeBorder: 'border-slate-400',
@@ -194,10 +193,10 @@ export function resolveRoyalRank(
       return ROYAL_RANKS.general;
     }
   }
-  if (totalScore >= 1200) {
+  if (totalScore >= 8) {
     return ROYAL_RANKS.knight;
   }
-  if (totalScore >= 400) {
+  if (totalScore >= 5) {
     return ROYAL_RANKS.scholar;
   }
   return ROYAL_RANKS.citizen;

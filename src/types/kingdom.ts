@@ -1,3 +1,5 @@
+import type { AiProviderPreflight } from '@/types/ai-studio';
+
 export type QuestionType = 'multiple_choice' | 'fill_blank' | 'word_order' | 'typing';
 
 export type RoyalRankId =
@@ -170,6 +172,7 @@ export interface TeacherSettingsPublic {
   sessionName: string;
   aiProvider: AiProvider;
   hasAiKey: boolean;
+  preflight?: AiProviderPreflight;
   aiBaseUrl: string;
   aiModel: string;
 }

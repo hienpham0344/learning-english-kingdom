@@ -275,6 +275,39 @@ export function buildWordTokens(
   return shuffled;
 }
 
+export const MAX_SCORE_SCALE = 10 as const;
+
+export function roundScore10(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const clamped = Math.min(MAX_SCORE_SCALE, Math.max(0, value));
+  const rounded = Math.round(clamped * 100) / 100;
+  return rounded === 0 ? 0 : rounded;
+}
+
+export function computeScore10(correctCount: number, totalQuestions: number): number {
+  if (
+    !Number.isFinite(correctCount) ||
+    !Number.isFinite(totalQuestions) ||
+    correctCount <= 0 ||
+    totalQuestions <= 0
+  ) {
+    return 0;
+  }
+  const ratio = Math.min(correctCount, totalQuestions) / totalQuestions;
+  return roundScore10(ratio * MAX_SCORE_SCALE);
+}
+
+export function formatScore10(score: number): string {
+  const normalized = Number.isFinite(score)
+    ? Math.round(Math.max(0, score) * 100) / 100
+    : 0;
+  const safe = normalized === 0 ? 0 : normalized;
+  return safe.toLocaleString('vi-VN', {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  });
+}
+
 export interface ScoreBattleRunInput {
   correctPoints: number;
   correctCount: number;
@@ -290,7 +323,7 @@ export interface ScoreBattleRunResult {
 }
 
 export function scoreBattleRun(input: ScoreBattleRunInput): ScoreBattleRunResult {
-  const { correctPoints, correctCount, totalQuestions, heartsLeft, maxCombo } = input;
+  const { correctCount, totalQuestions, heartsLeft } = input;
 
   if (heartsLeft <= 0 || correctCount <= 0 || totalQuestions <= 0) {
     return {
@@ -300,10 +333,8 @@ export function scoreBattleRun(input: ScoreBattleRunInput): ScoreBattleRunResult
     };
   }
 
-  const clampedCombo = Math.min(Math.max(0, Math.floor(maxCombo)), 15);
   const clampedHearts = Math.min(Math.max(0, Math.floor(heartsLeft)), 5);
-  const runScore =
-    Math.max(0, Math.floor(correctPoints)) + clampedCombo * 25 + clampedHearts * 40;
+  const runScore = computeScore10(correctCount, totalQuestions);
 
   let stars = 1;
   if (correctCount === totalQuestions && clampedHearts >= 4) {
@@ -323,13 +354,20 @@ export function computeAntiFarmBestScore(
   previousBestScore: number,
   runScore: number,
 ): { bestScore: number; isNewRecord: boolean; scoreDelta: number } {
-  const prev = Math.max(0, Math.floor(previousBestScore));
-  const current = Math.max(0, Math.floor(runScore));
+  const prevRaw = Number.isFinite(previousBestScore)
+    ? Math.round(Math.max(0, previousBestScore) * 100) / 100
+    : 0;
+  const prev = prevRaw === 0 ? 0 : prevRaw;
+  const currRaw = Number.isFinite(runScore)
+    ? Math.round(Math.max(0, runScore) * 100) / 100
+    : 0;
+  const current = currRaw === 0 ? 0 : currRaw;
   const bestScore = Math.max(prev, current);
+  const deltaRaw = Math.round((bestScore - prev) * 100) / 100;
   return {
     bestScore,
     isNewRecord: current > prev,
-    scoreDelta: bestScore - prev,
+    scoreDelta: deltaRaw === 0 ? 0 : deltaRaw,
   };
 }
 

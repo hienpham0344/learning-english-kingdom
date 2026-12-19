@@ -1,6 +1,7 @@
 import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
+  serverExternalPackages: ['unpdf', 'mammoth'],
   images: { unoptimized: true },
   poweredByHeader: false,
   async headers() {
