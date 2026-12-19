@@ -6,6 +6,19 @@ export const metadata: Metadata = {
   description: 'Theo dõi điểm số và thứ hạng của học sinh trong ca học hiện tại.',
 };
 
-export default function LeaderboardPage() {
-  return <RoyalLeaderboard />;
+export interface LeaderboardPageProps {
+  searchParams?: Promise<{
+    sessionId?: string | string[];
+  }>;
+}
+
+// A server component cannot call the helper exported by a 'use client' module.
+function normalizeArchiveSessionId(value?: string | string[]) {
+  return (Array.isArray(value) ? value[0] : value)?.trim() || undefined;
+}
+
+export default async function LeaderboardPage({ searchParams }: LeaderboardPageProps) {
+  const resolved = searchParams ? await searchParams : undefined;
+  const archiveSessionId = normalizeArchiveSessionId(resolved?.sessionId);
+  return <RoyalLeaderboard archiveSessionId={archiveSessionId} />;
 }

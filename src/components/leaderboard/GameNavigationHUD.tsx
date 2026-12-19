@@ -18,11 +18,14 @@ export interface GameNavigationHUDProps {
   onGoTeacher: () => void;
   onToggleAutoUpdate: () => void;
   onManualRefresh: () => void;
+  hideLiveControls?: boolean;
+  hideQrButton?: boolean;
+  isArchivedView?: boolean;
 }
 
 /**
  * Compact metallic/stone RPG top HUD for Bảng Vàng Hoàng Gia.
- * Preserves all 6 core navigation & live-status controls with restrained hierarchy.
+ * Keeps navigation available while a session is loading or read-only.
  */
 export function GameNavigationHUD({
   sessionName,
@@ -36,11 +39,23 @@ export function GameNavigationHUD({
   onGoTeacher,
   onToggleAutoUpdate,
   onManualRefresh,
+  hideLiveControls = false,
+  hideQrButton = false,
+  isArchivedView = false,
 }: GameNavigationHUDProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuId = useId();
   const menuRef = useRef<HTMLDivElement>(null);
   const toggleRef = useRef<HTMLButtonElement>(null);
+  const showLiveControls = !hideLiveControls && !isArchivedView;
+  const liveStatusProps = {
+    autoUpdateEnabled,
+    isRefreshing,
+    pollError,
+    lastFetchedTime,
+    onToggleAutoUpdate,
+    onManualRefresh,
+  };
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -97,30 +112,27 @@ export function GameNavigationHUD({
 
         {/* Right: Primary QR + Compact Live Status + Restrained Secondary Navigation */}
         <div className="flex shrink-0 items-center gap-2">
-          <div className="hidden lg:block">
-            <LiveUpdateStatus
-              autoUpdateEnabled={autoUpdateEnabled}
-              isRefreshing={isRefreshing}
-              pollError={pollError}
-              lastFetchedTime={lastFetchedTime}
-              onToggleAutoUpdate={onToggleAutoUpdate}
-              onManualRefresh={onManualRefresh}
-            />
-          </div>
+          {showLiveControls && (
+            <div className="hidden lg:block">
+              <LiveUpdateStatus {...liveStatusProps} />
+            </div>
+          )}
 
-          <button
-            type="button"
-            onClick={() => {
-              playClick();
-              onOpenQr();
-            }}
-            aria-haspopup="dialog"
-            title="Mã QR Lớp"
-            className="royal-hud-btn-gold inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[2px] px-3 font-heading text-xs font-bold tracking-wide"
-          >
-            <QrCode className="size-4 shrink-0" aria-hidden="true" />
-            <span className="hidden min-[420px]:inline">Mã QR Lớp</span>
-          </button>
+          {!hideQrButton && !isArchivedView && (
+            <button
+              type="button"
+              onClick={() => {
+                playClick();
+                onOpenQr();
+              }}
+              aria-haspopup="dialog"
+              title="Mã QR Lớp"
+              className="royal-hud-btn-gold inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-[2px] px-3 font-heading text-xs font-bold tracking-wide"
+            >
+              <QrCode className="size-4 shrink-0" aria-hidden="true" />
+              <span className="hidden min-[420px]:inline">Mã QR Lớp</span>
+            </button>
+          )}
 
           <button
             type="button"
@@ -178,15 +190,7 @@ export function GameNavigationHUD({
                   Ca học: <span className="font-semibold text-[#F1ECE2]">{sessionName}</span>
                 </div>
                 <div className="flex flex-col gap-2">
-                  <LiveUpdateStatus
-                    compact
-                    autoUpdateEnabled={autoUpdateEnabled}
-                    isRefreshing={isRefreshing}
-                    pollError={pollError}
-                    lastFetchedTime={lastFetchedTime}
-                    onToggleAutoUpdate={onToggleAutoUpdate}
-                    onManualRefresh={onManualRefresh}
-                  />
+                  {showLiveControls && <LiveUpdateStatus compact {...liveStatusProps} />}
                   <button
                     type="button"
                     onClick={() => {

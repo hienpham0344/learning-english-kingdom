@@ -22,12 +22,14 @@ import {
   KingdomGate,
   PLAYER_TOKEN_STORAGE_KEY,
   clearStoredPlayer,
+  getStoredTokenForSession,
   persistPlayerLocally,
 } from '@/components/game/KingdomGate';
 import { StageSelectMap } from '@/components/platformer/StageSelectMap';
 import { SideScrollerLevel } from '@/components/platformer/SideScrollerLevel';
 import {
   TeacherNpcDialog,
+  TeacherStudyOpener,
   TeacherPortrait,
   hasSeenTutorial,
 } from '@/components/npc/TeacherNpcDialog';
@@ -41,7 +43,9 @@ export default function HomePage() {
 
   const [switchingKnight, setSwitchingKnight] = useState(false);
   const [activeStage, setActiveStage] = useState<StageSummary | null>(null);
-  const [tutorialOpen, setTutorialOpen] = useState(false);
+  const [tutorialTab, setTutorialTab] = useState<'guide' | 'study' | null>(null);
+  const tutorialOpen = tutorialTab !== null;
+  const openStudy = useCallback(() => setTutorialTab('study'), []);
 
   const fetchKingdomState = useCallback(async (overrideToken?: string | null) => {
     try {
@@ -61,12 +65,32 @@ export default function HomePage() {
         throw new Error('Không thể tải dữ liệu Tiểu Vương Quốc Phước Tân.');
       }
 
-      const data = (await res.json()) as KingdomStateResponse;
+      let data = (await res.json()) as KingdomStateResponse;
 
       if (data.player) {
         persistPlayerLocally(data.player);
-      } else if (token) {
-        clearStoredPlayer();
+      } else {
+        const savedForSession =
+          overrideToken === undefined ? getStoredTokenForSession(data.sessionId) : null;
+        if (savedForSession && savedForSession !== token) {
+          const retryRes = await fetch(
+            `/api/kingdom/state?playerToken=${encodeURIComponent(savedForSession)}`,
+            { cache: 'no-store' },
+          );
+          if (retryRes.ok) {
+            const retryData = (await retryRes.json()) as KingdomStateResponse;
+            if (retryData.player) {
+              persistPlayerLocally(retryData.player);
+              data = retryData;
+            } else if (token) {
+              clearStoredPlayer();
+            }
+          } else if (token) {
+            clearStoredPlayer();
+          }
+        } else if (token) {
+          clearStoredPlayer();
+        }
       }
 
       setKingdomState(data);
@@ -87,10 +111,20 @@ export default function HomePage() {
   useEffect(() => {
     fetchKingdomState().then((data) => {
       if (data?.player && !hasSeenTutorial()) {
-        setTutorialOpen(true);
+        setTutorialTab('guide');
       }
     });
   }, [fetchKingdomState]);
+
+  useEffect(() => {
+    const onVisibilityChange = () => {
+      if (document.visibilityState === 'visible' && !activeStage) {
+        void fetchKingdomState();
+      }
+    };
+    document.addEventListener('visibilitychange', onVisibilityChange);
+    return () => document.removeEventListener('visibilitychange', onVisibilityChange);
+  }, [activeStage, fetchKingdomState]);
 
   const handlePlayerJoined = async (joinedPlayer: PlayerProfile) => {
     setSwitchingKnight(false);
@@ -116,7 +150,7 @@ export default function HomePage() {
     }
 
     if (!hasSeenTutorial()) {
-      setTutorialOpen(true);
+      setTutorialTab('guide');
     }
   };
 
@@ -221,10 +255,14 @@ export default function HomePage() {
   const tutorial = (
     <TeacherNpcDialog
       open={tutorialOpen}
+      initialTab={tutorialTab ?? undefined}
       npcName={npcName}
       npcSpriteUrl={npcAvatarUrl}
       playerName={currentPlayer?.displayName}
-      onClose={() => setTutorialOpen(false)}
+      stages={orderedStages}
+      playerToken={currentPlayer?.playerToken}
+      inActiveBattle={Boolean(activeStage)}
+      onClose={() => setTutorialTab(null)}
     />
   );
 
@@ -277,7 +315,8 @@ export default function HomePage() {
           player={switchingKnight ? null : currentPlayer}
           theme={showGate ? 'royal' : 'default'}
           onReturnMap={handleReturnToMap}
-          onOpenRules={() => setTutorialOpen(true)}
+          onOpenRules={() => setTutorialTab('guide')}
+          onOpenStudy={openStudy}
           onSwitchKnight={handleSwitchKnight}
         />
       }
@@ -317,15 +356,17 @@ export default function HomePage() {
           </PixelButton>
         </PixelFrame>
       ) : showGate ? (
-        <KingdomGate
-          npcName={npcName}
-          npcGreeting={npcGreeting}
-          npcAvatarUrl={npcAvatarUrl}
-          existingToken={null}
-          previousPlayer={switchingKnight ? currentPlayer : null}
-          onCancelSwitch={switchingKnight ? () => setSwitchingKnight(false) : undefined}
-          onJoined={handlePlayerJoined}
-        />
+        <TeacherStudyOpener.Provider value={openStudy}>
+          <KingdomGate
+            npcName={npcName}
+            npcGreeting={npcGreeting}
+            npcAvatarUrl={npcAvatarUrl}
+            existingToken={null}
+            previousPlayer={switchingKnight ? currentPlayer : null}
+            onCancelSwitch={switchingKnight ? () => setSwitchingKnight(false) : undefined}
+            onJoined={handlePlayerJoined}
+          />
+        </TeacherStudyOpener.Provider>
       ) : (
         <StageSelectMap
           player={currentPlayer}
@@ -336,7 +377,8 @@ export default function HomePage() {
           npcAvatarUrl={npcAvatarUrl}
           isModalOpen={tutorialOpen}
           onSelectStage={setActiveStage}
-          onOpenRules={() => setTutorialOpen(true)}
+          onOpenRules={() => setTutorialTab('guide')}
+          onOpenStudy={openStudy}
         />
       )}
       {tutorial}

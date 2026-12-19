@@ -39,7 +39,8 @@ export function ScoreDisplay({
         <PixelCoinPip size={size === 'xl' || size === 'lg' ? 16 : 13} className="self-center" />
       )}
       <span>{formatScoreVi(score)}</span>
-      <span className="sr-only"> điểm</span>
+      <span className="text-[0.55em] font-sans font-bold opacity-75">/10</span>
+      <span className="sr-only"> điểm trên 10</span>
     </span>
   );
 }

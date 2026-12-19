@@ -21,7 +21,7 @@ export function KnightIdentityControl({
   const errorId = 'student-display-name-error';
 
   return (
-    <div className="w-full sm:w-[19rem] md:w-[21rem]">
+    <div className="w-full sm:col-start-1 sm:row-span-3 sm:grid sm:grid-rows-subgrid">
       <div className="mb-1 flex items-baseline justify-between gap-2 px-0.5">
         <label
           htmlFor="student-display-name"
@@ -56,15 +56,17 @@ export function KnightIdentityControl({
         }`}
       />
 
-      {error && (
-        <p
-          id={errorId}
-          role="alert"
-          className="mt-1.5 rounded-[2px] bg-[#141B2D]/90 px-2 py-1 text-xs font-semibold text-[#F4A6AE]"
-        >
-          {error}
-        </p>
-      )}
+      <div className={error ? 'mt-1.5 sm:mt-0 sm:pt-1.5' : 'hidden sm:block'}>
+        {error && (
+          <p
+            id={errorId}
+            role="alert"
+            className="rounded-[2px] bg-[#141B2D]/90 px-2 py-1 text-xs leading-4 font-semibold text-[#F4A6AE]"
+          >
+            {error}
+          </p>
+        )}
+      </div>
     </div>
   );
 }

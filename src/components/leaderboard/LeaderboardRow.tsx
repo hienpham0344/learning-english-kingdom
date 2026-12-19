@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { playClick } from '@/lib/audio/sound-8bit';
+import { formatScore10 } from '@/lib/ranking';
 import type { LeaderboardEntry } from '@/types/kingdom';
 import { CharacterSprite } from '@/components/leaderboard/CharacterSprite';
 import { PlayerTitle } from '@/components/leaderboard/PlayerTitle';
@@ -60,7 +61,7 @@ export function LeaderboardRow({
         }
       }}
       tabIndex={0}
-      aria-label={`Hạng ${entry.position}: ${entry.displayName}, ${entry.rank.titleVi}, vượt ${entry.stagesCleared} ải, ${entry.totalScore.toLocaleString('vi-VN')} điểm`}
+      aria-label={`Hạng ${entry.position}: ${entry.displayName}, ${entry.rank.titleVi}, vượt ${entry.stagesCleared} ải, ${formatScore10(entry.totalScore)}/10 điểm`}
       className={`${ROSTER_GRID_COLS} royal-focus-ring relative min-h-[3.625rem] cursor-pointer scroll-mt-20 py-2 transition-colors duration-150 ${
         isMe
           ? 'bg-[#303B52]/90 shadow-[inset_3px_0_0_#C5A36A]'

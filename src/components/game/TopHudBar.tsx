@@ -6,6 +6,7 @@ import {
   GraduationCap,
   HelpCircle,
   Menu,
+  MessagesSquare,
   Shield,
   Swords,
   Trophy,
@@ -17,6 +18,7 @@ import { RoyalAppHeader } from '@/components/layout/RoyalAppHeader';
 import { PixelCrownEmblem } from '@/components/leaderboard/RankInsignia';
 import { PixelBadge, PixelButton, PixelCoinIcon } from '@/components/pixel/PixelFrame';
 import { DEFAULT_SESSION_NAME, KINGDOM_TITLE, getAvatarSpriteUrl } from '@/lib/constants';
+import { formatScore10 } from '@/lib/ranking';
 import {
   SOUND_MUTE_EVENT,
   isSoundMuted,
@@ -32,6 +34,7 @@ interface TopHudBarProps {
   theme?: 'default' | 'royal';
   onReturnMap?: () => void;
   onOpenRules: () => void;
+  onOpenStudy?: () => void;
   onSwitchKnight: () => void;
 }
 
@@ -60,6 +63,7 @@ export function TopHudBar({
   inBattle = false,
   theme = 'default',
   onOpenRules,
+  onOpenStudy,
   onSwitchKnight,
 }: TopHudBarProps) {
   const [muted, setMuted] = useState(false);
@@ -119,6 +123,15 @@ export function TopHudBar({
     setMuted(toggleSoundMuted());
   };
 
+  const studyButton = onOpenStudy && (
+    <PixelButton type="button" variant="royal" size="sm" aria-haspopup="dialog"
+      title="Hỏi Bài Cô Giáo" aria-label="Hỏi Bài Cô Giáo" onClick={onOpenStudy}
+      className={`${menuStyle} text-sm! leading-relaxed!`}>
+      <MessagesSquare className="size-4" aria-hidden="true" />
+      <span className={theme === 'royal' ? 'hidden lg:inline' : 'md:max-xl:hidden'}>Hỏi Bài Cô Giáo</span>
+    </PixelButton>
+  );
+
   const soundLabel = muted ? 'Âm thanh: Tắt' : 'Âm thanh: Bật';
 
   if (theme === 'royal') {
@@ -142,6 +155,7 @@ export function TopHudBar({
 
           {/* Right: Consistent Royal HUD Actions */}
           <div className="flex shrink-0 items-center gap-2">
+            {studyButton}
             <Link
               href="/leaderboard"
               onClick={() => playClick()}
@@ -307,9 +321,9 @@ export function TopHudBar({
               size="sm"
               icon={<PixelCoinIcon className="size-3.5" />}
               className="shrink-0 text-[13px]! tabular-nums"
-              title="Tổng điểm"
+              title="Điểm trung bình (thang 10)"
             >
-              {player.totalScore.toLocaleString('vi-VN')}
+              {formatScore10(player.totalScore)}/10
             </PixelBadge>
           </div>
         )
@@ -326,6 +340,7 @@ export function TopHudBar({
       }
       overflowActions={
         <>
+          {studyButton}
           <PixelButton
             variant="wood"
             size="sm"

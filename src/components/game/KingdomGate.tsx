@@ -17,6 +17,20 @@ import type { PlayerProfile } from '@/types/kingdom';
 export const PLAYER_TOKEN_STORAGE_KEY = 'pt_player_token';
 export const PLAYER_ID_STORAGE_KEY = 'pt_player_id';
 export const PLAYER_PROFILE_STORAGE_KEY = 'pt_player_profile';
+export const PLAYER_TOKENS_BY_SESSION_KEY = 'pt_player_tokens_by_session';
+
+export function getStoredTokenForSession(sessionId: string): string | null {
+  if (typeof window === 'undefined' || !sessionId) return null;
+  try {
+    const raw = window.localStorage.getItem(PLAYER_TOKENS_BY_SESSION_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const token = parsed?.[sessionId];
+    return typeof token === 'string' && token.trim() ? token : null;
+  } catch {
+    return null;
+  }
+}
 
 export function persistPlayerLocally(player: PlayerProfile): void {
   if (typeof window === 'undefined') return;
@@ -27,6 +41,24 @@ export function persistPlayerLocally(player: PlayerProfile): void {
       PLAYER_PROFILE_STORAGE_KEY,
       JSON.stringify(player),
     );
+    if (player.sessionId) {
+      let map: Record<string, string> = {};
+      try {
+        const raw = window.localStorage.getItem(PLAYER_TOKENS_BY_SESSION_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw) as Record<string, unknown>;
+          if (parsed && typeof parsed === 'object') {
+            for (const [key, val] of Object.entries(parsed)) {
+              if (typeof val === 'string') map[key] = val;
+            }
+          }
+        }
+      } catch {
+        map = {};
+      }
+      map[player.sessionId] = player.playerToken;
+      window.localStorage.setItem(PLAYER_TOKENS_BY_SESSION_KEY, JSON.stringify(map));
+    }
   } catch {
     // Ignore storage issues
   }
@@ -170,7 +202,7 @@ export function KingdomGate({
       <KingdomEntranceScene reducedMotion={reducedMotion} entering={entering} />
 
       <div
-        className={`relative z-10 mx-auto flex w-full max-w-[78rem] min-w-0 flex-1 flex-col justify-between px-3 pt-3 pb-4 transition-opacity duration-300 sm:px-5 sm:pt-4 sm:pb-5 ${
+        className={`relative z-10 mx-auto flex w-full max-w-[78rem] min-w-0 flex-1 flex-col justify-between px-3 pt-3 pb-4 transition-opacity duration-300 sm:px-5 sm:pt-4 sm:pb-3 ${
           entering && !reducedMotion ? 'pointer-events-none opacity-0' : 'opacity-100'
         }`}
       >
@@ -235,7 +267,7 @@ export function KingdomGate({
         {/* Bottom Region: Compact Player Identity Input + Ceremonial Primary Action */}
         <form
           onSubmit={handleSubmit}
-          className="relative z-30 mx-auto flex w-full max-w-[38rem] flex-col items-stretch justify-center gap-3 pt-2 sm:flex-row sm:items-end sm:gap-3.5"
+          className="relative z-30 mx-auto flex w-full max-w-[38rem] flex-col items-stretch justify-center gap-3 pt-2 sm:grid sm:grid-cols-[minmax(0,19rem)_auto] sm:grid-rows-[auto_auto_minmax(1.875rem,auto)] sm:justify-center sm:gap-x-3.5 sm:gap-y-0 md:grid-cols-[minmax(0,21rem)_auto]"
         >
           <KnightIdentityControl
             value={displayName}

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { playClick, playComboUp } from '@/lib/audio/sound-8bit';
+import { formatScore10 } from '@/lib/ranking';
 import type { LeaderboardEntry } from '@/types/kingdom';
 import {
   CharacterSprite,
@@ -216,7 +217,7 @@ export function PodiumPlayer({
           onMouseLeave={() => setHovered(false)}
           onFocus={() => setHovered(true)}
           onBlur={() => setHovered(false)}
-          aria-label={`Hạng ${entry.position}: ${entry.displayName}, ${entry.totalScore.toLocaleString('vi-VN')} điểm. Nhấn để cổ vũ nhân vật.`}
+          aria-label={`Hạng ${entry.position}: ${entry.displayName}, ${formatScore10(entry.totalScore)}/10 điểm. Nhấn để cổ vũ nhân vật.`}
           className="royal-focus-ring relative flex cursor-pointer items-end justify-center rounded-[2px] bg-transparent p-0 focus:outline-none"
         >
           {/* Grounded contact shadow anchoring character boots onto the top stone surface */}

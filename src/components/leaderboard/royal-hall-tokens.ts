@@ -1,3 +1,4 @@
+import { formatScore10 } from '@/lib/ranking';
 import type { RoyalRankId } from '@/types/kingdom';
 
 export const ROYAL_HALL_COLORS = {
@@ -151,7 +152,7 @@ export const PODIUM_TIERS: Record<1 | 2 | 3, PodiumTierToken> = {
 };
 
 export function formatScoreVi(score: number): string {
-  return score.toLocaleString('vi-VN');
+  return formatScore10(score);
 }
 
 export function formatTimeVi(isoOrDate?: string | null): string {
