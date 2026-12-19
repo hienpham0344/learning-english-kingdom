@@ -9,8 +9,10 @@ import { listPublishedStages } from './repository';
 export async function getKingdomState(playerToken: string): Promise<KingdomStateResponse> {
   const settings = await getKingdomSettings();
   const player = await getPlayerProfileInSession(playerToken, settings.active_session_id);
-  const royalQuestionCount = await getPublishedRegularQuestionCount();
-  const stageRows = await listPublishedStages(player?.id);
+  const [royalQuestionCount, stageRows] = await Promise.all([
+    getPublishedRegularQuestionCount(settings.active_session_id),
+    listPublishedStages(player?.id, settings.active_session_id),
+  ]);
   const stages = stageRows.map((row) => mapStageSummaryRow(row, royalQuestionCount));
 
   return {

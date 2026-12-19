@@ -6,8 +6,8 @@ import { mapQuestionRow } from './mapper';
 import * as questions from './repository';
 import { UUID_REGEX } from './schema';
 
-export async function getPublishedRegularQuestionCount(): Promise<number> {
-  const [row] = await questions.countPublishedRegular();
+export async function getPublishedRegularQuestionCount(sessionId?: string): Promise<number> {
+  const [row] = await questions.countPublishedRegular(sessionId);
   return Math.min(12, Number(row?.cnt ?? 0));
 }
 

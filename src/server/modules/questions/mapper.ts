@@ -64,3 +64,9 @@ export function mapQuestionRow(
 
   return item;
 }
+
+// Gameplay grades aliases only for typing. Tutors also hide aliases on older non-typing rows.
+export function mapTutorQuestion(row: Record<string, unknown>): QuestionItem {
+  const question = mapQuestionRow(row);
+  return { ...question, acceptedAnswers: question.acceptedAnswers ?? parseAcceptedAnswersColumn(row.accepted_answers) };
+}

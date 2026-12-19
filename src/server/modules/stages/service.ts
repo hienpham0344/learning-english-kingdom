@@ -1,5 +1,5 @@
 import { ensureSchemaAndSeed } from '@/server/db/bootstrap';
-import { badRequest, notFound } from '@/server/http/errors';
+import { badRequest, conflict, notFound } from '@/server/http/errors';
 import { mapQuestionRow } from '@/server/modules/questions/mapper';
 import { listQuestions } from '@/server/modules/questions/repository';
 import {
@@ -8,6 +8,7 @@ import {
   saveQuestion,
 } from '@/server/modules/questions/service';
 import type { QuestionItem } from '@/types/kingdom';
+import { availableStageId, deleteStageWithActiveProgress, insertGeneratedStage } from './archive-safe-delete';
 import { mapStageSummaryRow, slugifyStageId } from './mapper';
 import * as stages from './repository';
 import { resolveMonsterSprite } from './schema';
@@ -48,9 +49,11 @@ async function saveStage(body: Record<string, unknown>) {
   const title = String(input.title ?? '').trim();
   if (!title) throw badRequest('Vui lòng nhập tên ải.');
 
-  const stageId = String(input.id ?? '').trim() || slugifyStageId(title, 'custom');
+  const explicitId = String(input.id ?? '').trim();
+  const stageId = explicitId || await availableStageId(slugifyStageId(title, 'custom'));
   const order = Number(input.sortOrder ?? NaN);
-  const [row] = await stages.upsertStage({
+  const save = explicitId ? stages.upsertStage : insertGeneratedStage;
+  const [row] = await save({
     stageId,
     title,
     slug: String(input.slug ?? '').trim() || stageId,
@@ -60,6 +63,7 @@ async function saveStage(body: Record<string, unknown>) {
     isPublished: typeof input.isPublished === 'boolean' ? input.isPublished : true,
     sortOrder: Number.isFinite(order) ? order : await stages.nextSortOrder(),
   });
+  if (!row) throw conflict('Mã ải hoặc đường dẫn đã được sử dụng. Vui lòng thử lại.');
   return { stage: mapStageSummaryRow(row) };
 }
 
@@ -89,6 +93,7 @@ export async function deleteStage(stageId: string) {
   if (row.is_royal_arena) {
     throw badRequest('Không thể xóa Đấu Trường Hoàng Gia mặc định của Vương Quốc!');
   }
-  await stages.deleteStageWithProgress(stageId);
+  const [deleted] = await deleteStageWithActiveProgress(stageId);
+  if (!deleted) throw notFound('Không tìm thấy ải cần xóa.');
   return { deleted: true, stageId };
 }

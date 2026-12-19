@@ -1,3 +1,4 @@
+import type { StageDraft } from '@/types/ai-studio';
 import { getSql } from '@/server/db/client';
 import type { NewStage, StageUpdate } from './schema';
 
@@ -16,12 +17,12 @@ export function listStages() {
   `;
 }
 
-export function findPublishedStage(stageId: string, playerId?: string) {
+export function findPublishedStage(stageId: string, playerId?: string, sessionId?: string) {
   if (playerId) {
     return getSql()`
       SELECT
         s.*,
-        COALESCE(sp.best_score, 0)::int AS best_score,
+        COALESCE(sp.best_score, 0)::float8 AS best_score,
         COALESCE(sp.stars, 0)::int AS stars,
         COALESCE(sp.cleared, FALSE) AS cleared
       FROM stages s
@@ -29,18 +30,40 @@ export function findPublishedStage(stageId: string, playerId?: string) {
         ON sp.stage_id = s.id AND sp.player_id = ${playerId}::uuid
       WHERE (s.id = ${stageId} OR s.slug = ${stageId})
         AND s.is_published = TRUE
+        AND (
+          ${sessionId ?? null}::uuid IS NULL
+          OR NOT COALESCE(
+            (SELECT cs.uses_custom_playlist FROM classroom_sessions cs WHERE cs.id = ${sessionId ?? null}::uuid),
+            FALSE
+          )
+          OR EXISTS (
+            SELECT 1 FROM classroom_session_stages css
+            WHERE css.session_id = ${sessionId ?? null}::uuid AND css.stage_id = s.id
+          )
+        )
       LIMIT 1
     `;
   }
   return getSql()`
     SELECT
       s.*,
-      0::int AS best_score,
+      0::float8 AS best_score,
       0::int AS stars,
       FALSE AS cleared
     FROM stages s
     WHERE (s.id = ${stageId} OR s.slug = ${stageId})
       AND s.is_published = TRUE
+      AND (
+        ${sessionId ?? null}::uuid IS NULL
+        OR NOT COALESCE(
+          (SELECT cs.uses_custom_playlist FROM classroom_sessions cs WHERE cs.id = ${sessionId ?? null}::uuid),
+          FALSE
+        )
+        OR EXISTS (
+          SELECT 1 FROM classroom_session_stages css
+          WHERE css.session_id = ${sessionId ?? null}::uuid AND css.stage_id = s.id
+        )
+      )
     LIMIT 1
   `;
 }
@@ -161,7 +184,7 @@ export async function deleteStageWithProgress(stageId: string) {
     UPDATE players p
     SET
       total_score = COALESCE(
-        (SELECT SUM(best_score)::int FROM stage_progress sp WHERE sp.player_id = p.id),
+        (SELECT ROUND(AVG(best_score)::numeric, 2) FROM stage_progress sp WHERE sp.player_id = p.id AND sp.cleared = TRUE),
         0
       ),
       stages_cleared = COALESCE(
@@ -169,4 +192,48 @@ export async function deleteStageWithProgress(stageId: string) {
         0
       )
   `;
+}
+
+export async function insertStageWithQuestions(stageId: string, slug: string, draft: StageDraft) {
+  const { title, bossName, bossSprite, description } = draft.metadata;
+  const payload = draft.questions.map((q) => ({
+    question_type: q.type, prompt: q.prompt, correct_answer: q.correctAnswer,
+    options: q.options.length ? q.options : undefined,
+    accepted_answers: q.type === 'typing' && q.acceptedAnswers?.length ? q.acceptedAnswers : undefined,
+    tts_text: q.ttsText?.trim() || null, explanation_vi: q.explanationVi, points: q.points ?? 100,
+  }));
+
+  // One parameterized statement is atomic on both the pg Pool and Neon HTTP runners.
+  const [row] = await getSql()`
+    WITH created_stage AS (
+      INSERT INTO stages (id, slug, title, monster_name, monster_sprite, description,
+                          is_royal_arena, is_published, sort_order)
+      SELECT ${stageId}, ${slug}, ${title}, ${bossName}, ${bossSprite}, ${description},
+             FALSE, TRUE, COALESCE(MAX(sort_order), 5) + 1
+      FROM stages WHERE is_royal_arena = FALSE
+      ON CONFLICT (id) DO NOTHING
+      RETURNING *
+    ), inserted_questions AS (
+      INSERT INTO questions (stage_id, question_type, prompt, tts_text, options, correct_answer,
+                             accepted_answers, explanation_vi, points, created_at)
+      SELECT s.id, item->>'question_type', item->>'prompt', item->>'tts_text', item->'options',
+             item->>'correct_answer', item->'accepted_answers', item->>'explanation_vi',
+             (item->>'points')::int, s.created_at + (idx - 1) * INTERVAL '1 millisecond'
+      FROM created_stage s
+      CROSS JOIN jsonb_array_elements(${JSON.stringify(payload)}::jsonb) WITH ORDINALITY AS q(item, idx)
+      RETURNING *
+    )
+    SELECT row_to_json(s) AS stage,
+           (SELECT json_agg(q ORDER BY q.created_at, q.id) FROM inserted_questions q) AS questions
+    FROM created_stage s
+  `;
+  if (row) return row;
+  // ON CONFLICT can observe a concurrent commit invisible to this statement's snapshot.
+  // A new statement sees the winner and its complete batch of questions.
+  const [existing] = await getSql()`
+    SELECT row_to_json(s) AS stage,
+           (SELECT json_agg(q ORDER BY q.created_at, q.id) FROM questions q WHERE q.stage_id = s.id) AS questions
+    FROM stages s WHERE s.id = ${stageId} AND s.slug = ${slug}
+  `;
+  return existing;
 }

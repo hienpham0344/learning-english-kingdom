@@ -19,12 +19,12 @@ export async function getStageQuestions(stageId: string, playerToken: string) {
 
   const settings = await getKingdomSettings();
   const player = await getPlayerProfileInSession(playerToken, settings.active_session_id);
-  const [row] = await findPublishedStage(cleanStageId, player?.id);
+  const [row] = await findPublishedStage(cleanStageId, player?.id, settings.active_session_id);
   if (!row?.is_published) throw notFound('Không tìm thấy ải quái vật yêu cầu.');
 
   const stage = mapStageSummaryRow(row, 0);
   const rows = stage.isRoyalArena
-    ? await sampleRoyalQuestions()
+    ? await sampleRoyalQuestions(settings.active_session_id)
     : await listStageQuestions(stage.id);
   const items = rows.map((item) => mapQuestionRow(item, true));
   stage.questionCount = items.length;

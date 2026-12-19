@@ -19,12 +19,63 @@ export function findQuestion(questionId: string) {
   `;
 }
 
-export function countPublishedRegular() {
+export function findPublishedTutorQuestion(questionId: string) {
+  return getSql()`
+    SELECT q.*
+    FROM questions q JOIN stages s ON s.id = q.stage_id
+    WHERE q.id = ${questionId}::uuid
+      AND (
+        s.is_published = TRUE
+        OR EXISTS (
+          SELECT 1
+          FROM stage_game_rooms r
+          WHERE r.stage_id = q.stage_id
+            AND r.status = 'open'
+        )
+      )
+    LIMIT 1
+  `;
+}
+
+// General study and Royal Arena share the published regular pool. Only sample prompts are needed.
+export function listStudyQuestions(stageId?: string) {
+  return getSql()`
+    SELECT q.question_type, q.correct_answer, q.accepted_answers,
+      CASE WHEN row_number() OVER (ORDER BY q.created_at, q.id) <= 12 THEN left(q.prompt, 500) END AS prompt
+    FROM questions q JOIN stages s ON s.id = q.stage_id
+    LEFT JOIN kingdom_settings k ON k.id = 1
+    LEFT JOIN classroom_sessions cs ON cs.id = k.active_session_id
+    WHERE s.is_published = TRUE AND s.is_royal_arena = FALSE
+      AND (${stageId ?? null}::text IS NULL OR s.id = ${stageId ?? null})
+      AND (
+        cs.id IS NULL
+        OR NOT cs.uses_custom_playlist
+        OR EXISTS (
+          SELECT 1 FROM classroom_session_stages css
+          WHERE css.session_id = cs.id AND css.stage_id = s.id
+        )
+      )
+    ORDER BY q.created_at, q.id
+  `;
+}
+
+export function countPublishedRegular(sessionId?: string) {
   return getSql()`
     SELECT COUNT(*)::int AS cnt
     FROM questions q
     JOIN stages s ON s.id = q.stage_id
     WHERE s.is_published = TRUE AND s.is_royal_arena = FALSE
+      AND (
+        ${sessionId ?? null}::uuid IS NULL
+        OR NOT COALESCE(
+          (SELECT cs.uses_custom_playlist FROM classroom_sessions cs WHERE cs.id = ${sessionId ?? null}::uuid),
+          FALSE
+        )
+        OR EXISTS (
+          SELECT 1 FROM classroom_session_stages css
+          WHERE css.session_id = ${sessionId ?? null}::uuid AND css.stage_id = s.id
+        )
+      )
   `;
 }
 
@@ -34,12 +85,23 @@ export function countForStage(stageId: string) {
   `;
 }
 
-export function sampleRoyalQuestions() {
+export function sampleRoyalQuestions(sessionId?: string) {
   return getSql()`
     SELECT q.*
     FROM questions q
     JOIN stages s ON s.id = q.stage_id
     WHERE s.is_published = TRUE AND s.is_royal_arena = FALSE
+      AND (
+        ${sessionId ?? null}::uuid IS NULL
+        OR NOT COALESCE(
+          (SELECT cs.uses_custom_playlist FROM classroom_sessions cs WHERE cs.id = ${sessionId ?? null}::uuid),
+          FALSE
+        )
+        OR EXISTS (
+          SELECT 1 FROM classroom_session_stages css
+          WHERE css.session_id = ${sessionId ?? null}::uuid AND css.stage_id = s.id
+        )
+      )
     ORDER BY RANDOM()
     LIMIT 12
   `;

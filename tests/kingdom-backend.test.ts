@@ -22,10 +22,13 @@ import {
   buildLetterTiles,
   buildWordTokens,
   computeAntiFarmBestScore,
+  computeScore10,
+  formatScore10,
   isAnswerCorrect,
   normalizeEnglishAnswer,
   normalizeTypingAnswer,
   resolveRoyalRank,
+  roundScore10,
   scoreBattleRun,
 } from '@/lib/ranking';
 import {
@@ -43,23 +46,23 @@ describe('6-Tier Royal Rank System', () => {
     expect(resolveRoyalRank(180, 4).id).toBe('general');
     expect(resolveRoyalRank(180, 6).id).toBe('general');
 
-    // Outside Top 6: threshold-based ranks
-    expect(resolveRoyalRank(1500, 7).id).toBe('knight');
-    expect(resolveRoyalRank(1200, 10).id).toBe('knight');
-    expect(resolveRoyalRank(850, 8).id).toBe('scholar');
-    expect(resolveRoyalRank(400, 12).id).toBe('scholar');
-    expect(resolveRoyalRank(399, 9).id).toBe('citizen');
+    // Outside Top 6: 10-point threshold-based ranks
+    expect(resolveRoyalRank(9.5, 7).id).toBe('knight');
+    expect(resolveRoyalRank(8, 10).id).toBe('knight');
+    expect(resolveRoyalRank(7.99, 8).id).toBe('scholar');
+    expect(resolveRoyalRank(5, 12).id).toBe('scholar');
+    expect(resolveRoyalRank(4.99, 9).id).toBe('citizen');
 
     const roster = assignLeaderboardRanks([
-      { name: 'A', totalScore: 2400 },
-      { name: 'B', totalScore: 2100 },
-      { name: 'C', totalScore: 1900 },
-      { name: 'D', totalScore: 1700 },
-      { name: 'E', totalScore: 1600 },
-      { name: 'F', totalScore: 1500 },
-      { name: 'G', totalScore: 1300 },
-      { name: 'H', totalScore: 600 },
-      { name: 'I', totalScore: 100 },
+      { name: 'A', totalScore: 10 },
+      { name: 'B', totalScore: 9.75 },
+      { name: 'C', totalScore: 9.5 },
+      { name: 'D', totalScore: 9.25 },
+      { name: 'E', totalScore: 9 },
+      { name: 'F', totalScore: 8.75 },
+      { name: 'G', totalScore: 8.5 },
+      { name: 'H', totalScore: 6.25 },
+      { name: 'I', totalScore: 3.5 },
     ]);
 
     expect(roster.map((r) => r.rank.id)).toEqual([
@@ -99,8 +102,8 @@ describe('Battle Scoring & Anti-Farm Best Score Logic', () => {
     ).toEqual({ cleared: false, runScore: 0, stars: 0 });
   });
 
-  it('calculates runScore, combo/heart bonuses, and 1-3 stars accurately', () => {
-    // Perfect 10/10 with 5 hearts and 10 combo -> 1000 + 10*25 + 5*40 = 1450, 3 stars
+  it('calculates pure 10-point accuracy runScore (2 decimals) and 1-3 stars accurately', () => {
+    // Perfect 10/10 with 5 hearts -> 10, 3 stars (ignores correctPoints/combo/hearts bonuses)
     expect(
       scoreBattleRun({
         correctPoints: 1000,
@@ -109,9 +112,9 @@ describe('Battle Scoring & Anti-Farm Best Score Logic', () => {
         heartsLeft: 5,
         maxCombo: 10,
       }),
-    ).toEqual({ cleared: true, runScore: 1450, stars: 3 });
+    ).toEqual({ cleared: true, runScore: 10, stars: 3 });
 
-    // 7/10 (>= 70%) with 2 hearts and 5 combo -> 700 + 125 + 80 = 905, 2 stars
+    // 7/10 (>= 70%) with 2 hearts -> 7, 2 stars
     expect(
       scoreBattleRun({
         correctPoints: 700,
@@ -120,9 +123,9 @@ describe('Battle Scoring & Anti-Farm Best Score Logic', () => {
         heartsLeft: 2,
         maxCombo: 5,
       }),
-    ).toEqual({ cleared: true, runScore: 905, stars: 2 });
+    ).toEqual({ cleared: true, runScore: 7, stars: 2 });
 
-    // 5/10 (< 70%) with 1 heart and 2 combo -> 500 + 50 + 40 = 590, 1 star
+    // 5/10 (< 70%) with 1 heart -> 5, 1 star
     expect(
       scoreBattleRun({
         correctPoints: 500,
@@ -131,32 +134,64 @@ describe('Battle Scoring & Anti-Farm Best Score Logic', () => {
         heartsLeft: 1,
         maxCombo: 2,
       }),
-    ).toEqual({ cleared: true, runScore: 590, stars: 1 });
+    ).toEqual({ cleared: true, runScore: 5, stars: 1 });
+
+    // 2-decimal rounding cases: 7/8 -> 8.75, 2/3 -> 6.67
+    expect(
+      scoreBattleRun({
+        correctPoints: 0,
+        correctCount: 7,
+        totalQuestions: 8,
+        heartsLeft: 4,
+        maxCombo: 0,
+      }),
+    ).toEqual({ cleared: true, runScore: 8.75, stars: 2 });
+
+    expect(
+      scoreBattleRun({
+        correctPoints: 0,
+        correctCount: 2,
+        totalQuestions: 3,
+        heartsLeft: 3,
+        maxCombo: 0,
+      }),
+    ).toEqual({ cleared: true, runScore: 6.67, stars: 1 });
   });
 
-  it('prevents infinite replay farming by keeping GREATEST bestScore', () => {
-    const firstClear = computeAntiFarmBestScore(0, 905);
+  it('prevents infinite replay farming while preserving 2-decimal bestScore values', () => {
+    const firstClear = computeAntiFarmBestScore(0, 7.5);
     expect(firstClear).toEqual({
-      bestScore: 905,
+      bestScore: 7.5,
       isNewRecord: true,
-      scoreDelta: 905,
+      scoreDelta: 7.5,
     });
 
-    // Replaying with equal or lower score adds 0 to totalScore
-    const lowerReplay = computeAntiFarmBestScore(firstClear.bestScore, 750);
+    // Replaying with equal or lower score adds 0
+    const lowerReplay = computeAntiFarmBestScore(firstClear.bestScore, 6.25);
     expect(lowerReplay).toEqual({
-      bestScore: 905,
+      bestScore: 7.5,
       isNewRecord: false,
       scoreDelta: 0,
     });
 
-    // Beating previous record adds only the positive delta
-    const recordReplay = computeAntiFarmBestScore(lowerReplay.bestScore, 1450);
+    // Beating previous record preserves exact 2-decimal delta
+    const recordReplay = computeAntiFarmBestScore(lowerReplay.bestScore, 8.75);
     expect(recordReplay).toEqual({
-      bestScore: 1450,
+      bestScore: 8.75,
       isNewRecord: true,
-      scoreDelta: 545,
+      scoreDelta: 1.25,
     });
+  });
+
+  it('rounds, computes, and formats 10-point scores cleanly in vi-VN locale', () => {
+    expect(roundScore10(12.345)).toBe(10);
+    expect(roundScore10(-0.5)).toBe(0);
+    expect(computeScore10(7, 8)).toBe(8.75);
+    expect(computeScore10(2, 3)).toBe(6.67);
+    expect(formatScore10(0)).toBe('0');
+    expect(formatScore10(8.5)).toBe('8,5');
+    expect(formatScore10(8.75)).toBe('8,75');
+    expect(formatScore10(10)).toBe('10');
   });
 });
 

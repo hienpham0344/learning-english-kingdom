@@ -1,7 +1,7 @@
 import { resolveRoyalRank } from '@/lib/constants';
 import { isAnswerCorrect, scoreBattleRun } from '@/lib/ranking';
 import { ensureSchemaAndSeed } from '@/server/db/bootstrap';
-import { badRequest, notFound } from '@/server/http/errors';
+import { archivedClassroom, badRequest, conflict, notFound } from '@/server/http/errors';
 import { getSessionLeaderboardEntries } from '@/server/modules/leaderboard/service';
 import { findPlayerByToken } from '@/server/modules/players/repository';
 import { mapQuestionRow } from '@/server/modules/questions/mapper';
@@ -20,10 +20,11 @@ export async function completeBattle(body: BattleCompleteRequest): Promise<Battl
 
   const [player] = await findPlayerByToken(playerToken);
   if (!player) throw notFound('Không tìm thấy hiệp sĩ trong phiên học hiện tại.');
+  if (player.is_current === false) throw archivedClassroom();
   const playerId = String(player.id);
   const sessionId = String(player.session_id);
 
-  const [stageRow] = await findPublishedStage(stageId);
+  const [stageRow] = await findPublishedStage(stageId, undefined, sessionId);
   if (!stageRow || stageRow.is_published === false) {
     throw notFound('Không tìm thấy ải quái vật.');
   }
@@ -46,11 +47,11 @@ export async function completeBattle(body: BattleCompleteRequest): Promise<Battl
   let totalQuestions = 0;
 
   if (isRoyalArena) {
-    const royalTargetCount = await getPublishedRegularQuestionCount();
+    const royalTargetCount = await getPublishedRegularQuestionCount(sessionId);
     const validIds = Array.from(answerByQuestionId.keys())
       .filter((id) => UUID_REGEX.test(id))
       .slice(0, 12);
-    if (validIds.length > 0) questionRows = await battle.loadRoyalQuestions(validIds);
+    if (validIds.length > 0) questionRows = await battle.loadRoyalQuestions(validIds, sessionId);
     totalQuestions = Math.max(royalTargetCount, questionRows.length);
   } else {
     questionRows = await listStageQuestions(resolvedStageId);
@@ -91,12 +92,21 @@ export async function completeBattle(body: BattleCompleteRequest): Promise<Battl
     maxCombo: effectiveCombo,
   });
 
-  const [previous] = await battle.getPreviousBest(playerId, resolvedStageId);
-  const isNewRecord = scored.cleared && scored.runScore > Number(previous?.best_score ?? 0);
-  const [progress] = await battle.saveProgress(playerId, resolvedStageId, scored);
-  const bestScore = Number(progress?.best_score ?? scored.runScore);
-  const [updated] = await battle.recalculatePlayerScore(playerId);
-  const totalScore = Number(updated?.total_score ?? bestScore);
+  let revision = String(player.score_rev ?? 0);
+  let result;
+  for (let attempt = 0; attempt < 3; attempt++) {
+    [result] = await battle.saveBattle(playerToken, resolvedStageId, revision, scored);
+    if (result) break;
+    const [latest] = await findPlayerByToken(playerToken);
+    if (!latest) throw notFound('Không tìm thấy hiệp sĩ trong phiên học hiện tại.');
+    if (!latest.is_current || latest.session_id !== sessionId) throw archivedClassroom();
+    if (String(latest.score_rev) === revision) throw notFound('Không tìm thấy ải quái vật.');
+    revision = String(latest.score_rev);
+  }
+  if (!result) throw conflict('Điểm vừa thay đổi. Vui lòng gửi lại kết quả.');
+  const bestScore = Number(result.best_score);
+  const isNewRecord = Boolean(result.is_record);
+  const totalScore = Number(result.total_score ?? bestScore);
 
   const leaderboard = await getSessionLeaderboardEntries(sessionId);
   const entry = leaderboard.find((item) => item.playerId === playerId);
