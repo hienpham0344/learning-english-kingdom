@@ -136,31 +136,51 @@ function buildCustomVocabQuestions(
   return generated;
 }
 
-function selectTopicBank(topicAndTitle: string): ParsedImportQuestion[] {
-  const lower = topicAndTitle.toLowerCase();
+const topicRules = [
+  ['comparatives', /so\s*sánh|comparative|tính\s*từ\s*ngắn|taller|bigger/i],
+  ['prepositions', /giới\s*từ|preposition|nơi\s*chốn|between|in\s*front\s*of/i],
+  ['neighbourhood', /unit\s*4|neighbourhood|neighborhood|chỉ\s*đường|địa\s*điểm|khu\s*phố/i],
+  ['natural_wonders', /unit\s*5|natural\s*wonder|kỳ\s*quan|thiên\s*nhiên|ha\s*long|must|\b(?:nature|travel)\b|du lịch/i],
+  ['tet_holiday', /unit\s*6|tet|lễ\s*tết|lucky\s*money|should|tết|lễ hội/i],
+  ['future', /tương\s*lai|future|will|robot|unit\s*10/i],
+  ['present_continuous', /tiếp\s*diễn|continuous|v-ing|right now|đang diễn ra/i],
+  ['present_simple', /hiện\s*tại\s*đơn|present\s*simple|\b(?:does|do you|do they|every day)\b/i],
+  ['school', /unit\s*1|school|trường\s*học|lớp học|trường\b/i],
+  ['house', /unit\s*2|house|ngôi\s*nhà|\b(?:home|rooms?)\b|phòng|nhà\b/i],
+  ['friends', /unit\s*3|friend|bạn\s*bè|tính\s*cách/i],
+] as const;
 
-  if (/so\s*sánh|comparative|tính\s*từ\s*ngắn|taller|bigger/.test(lower)) {
+export type FallbackTopic = typeof topicRules[number][0];
+
+export function classifyFallbackTopic(text: string): FallbackTopic | undefined {
+  return topicRules.find(([, pattern]) => pattern.test(text))?.[0];
+}
+
+function selectTopicBank(topicAndTitle: string): ParsedImportQuestion[] {
+  const topic = classifyFallbackTopic(topicAndTitle);
+
+  if (topic === 'comparatives') {
     return TOPIC_FALLBACK_BANKS.comparatives;
   }
-  if (/giới\s*từ|preposition|nơi\s*chốn|between|in\s*front\s*of/.test(lower)) {
+  if (topic === 'prepositions') {
     return TOPIC_FALLBACK_BANKS.prepositions;
   }
-  if (/unit\s*4|neighbourhood|neighborhood|chỉ\s*đường|địa\s*điểm|khu\s*phố/.test(lower)) {
+  if (topic === 'neighbourhood') {
     return TOPIC_FALLBACK_BANKS.neighbourhood;
   }
-  if (/unit\s*5|natural\s*wonder|kỳ\s*quan|thiên\s*nhiên|ha\s*long|must/.test(lower)) {
+  if (topic === 'natural_wonders') {
     return TOPIC_FALLBACK_BANKS.natural_wonders;
   }
-  if (/unit\s*6|tet|lễ\s*tết|lucky\s*money|should/.test(lower)) {
+  if (topic === 'tet_holiday') {
     return TOPIC_FALLBACK_BANKS.tet_holiday;
   }
-  if (/tương\s*lai|future|will|robot|unit\s*10/.test(lower)) {
+  if (topic === 'future') {
     return [
       ...TOPIC_FALLBACK_BANKS.future,
       ...TOPIC_FALLBACK_BANKS.comparatives.slice(0, 6),
     ];
   }
-  if (/tiếp\s*diễn|continuous|v-ing/.test(lower)) {
+  if (topic === 'present_continuous') {
     const stage = SEED_STAGES.find((s) => s.id === 'boss-present-continuous');
     return (
       stage?.questions.map((q) => ({
@@ -169,7 +189,7 @@ function selectTopicBank(topicAndTitle: string): ParsedImportQuestion[] {
       })) ?? TOPIC_FALLBACK_BANKS.neighbourhood
     );
   }
-  if (/hiện\s*tại\s*đơn|present\s*simple/.test(lower)) {
+  if (topic === 'present_simple') {
     const stage = SEED_STAGES.find((s) => s.id === 'boss-present-simple');
     return (
       stage?.questions.map((q) => ({
@@ -178,7 +198,7 @@ function selectTopicBank(topicAndTitle: string): ParsedImportQuestion[] {
       })) ?? TOPIC_FALLBACK_BANKS.neighbourhood
     );
   }
-  if (/unit\s*1|school|trường\s*học/.test(lower)) {
+  if (topic === 'school') {
     const stage = SEED_STAGES.find((s) => s.id === 'unit-1-my-new-school');
     return (
       stage?.questions.map((q) => ({
@@ -187,7 +207,7 @@ function selectTopicBank(topicAndTitle: string): ParsedImportQuestion[] {
       })) ?? TOPIC_FALLBACK_BANKS.neighbourhood
     );
   }
-  if (/unit\s*2|house|ngôi\s*nhà/.test(lower)) {
+  if (topic === 'house') {
     const stage = SEED_STAGES.find((s) => s.id === 'unit-2-my-house');
     return (
       stage?.questions.map((q) => ({
@@ -196,7 +216,7 @@ function selectTopicBank(topicAndTitle: string): ParsedImportQuestion[] {
       })) ?? TOPIC_FALLBACK_BANKS.prepositions
     );
   }
-  if (/unit\s*3|friend|bạn\s*bè|tính\s*cách/.test(lower)) {
+  if (topic === 'friends') {
     const stage = SEED_STAGES.find((s) => s.id === 'unit-3-my-friends');
     return (
       stage?.questions.map((q) => ({

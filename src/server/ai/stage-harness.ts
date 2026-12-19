@@ -3,6 +3,7 @@ import type { ParsedImportQuestion } from '@/lib/import-parser';
 import { isQuestionType, normalizeAcceptedAnswers } from '@/lib/question-validation';
 import { normalizeEnglishAnswer } from '@/lib/ranking';
 import * as aiConfig from './config';
+import { postOpenAi } from './providers/openai';
 import { generateFallbackQuestionsForTopic } from './fallback';
 import type { AiGenerateQuestionsRequest, QuestionType } from '@/types/kingdom';
 
@@ -125,21 +126,15 @@ async function requestQuestions(
     return parts.map((part) => part.text ?? '').join('');
   }
 
-  const post = (responseFormat: object) =>
-    fetchImpl(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: { ...headers, Authorization: `Bearer ${config.apiKey}` },
-      signal,
-      body: JSON.stringify({
-        model: config.model,
-        temperature,
-        response_format: responseFormat,
-        messages: [
-          { role: 'system', content: SYSTEM_INSTRUCTION },
-          { role: 'user', content: prompt },
-        ],
-      }),
-    });
+  const post = (responseFormat: object) => postOpenAi(config, {
+    model: config.model,
+    temperature,
+    response_format: responseFormat,
+    messages: [
+      { role: 'system', content: SYSTEM_INSTRUCTION },
+      { role: 'user', content: prompt },
+    ],
+  }, signal, fetchImpl);
 
   let response = await post({
     type: 'json_schema',
@@ -244,9 +239,17 @@ function normalizeQuestion(
   };
 }
 
-function validatedQuestions(raw: string, types: QuestionType[], count: number) {
+export function parseModelJson(raw: string): unknown {
   const json = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/\s*```$/, '');
-  const payload = payloadSchema.parse(JSON.parse(json));
+  try {
+    return JSON.parse(json);
+  } catch {
+    return null;
+  }
+}
+
+function validatedQuestions(raw: string, types: QuestionType[], count: number) {
+  const payload = payloadSchema.parse(parseModelJson(raw));
   const valid = new Map<string, ParsedImportQuestion>();
   let choicePosition = 1;
   for (const item of payload.questions) {
@@ -263,10 +266,17 @@ function validatedQuestions(raw: string, types: QuestionType[], count: number) {
   return valid;
 }
 
+export interface StageHarnessResult {
+  questions: ParsedImportQuestion[];
+  source: 'ai' | 'fallback';
+  partialFallbackCount?: number;
+  warnings?: string[];
+}
+
 export async function generateStageQuestionsHardened(
   req: AiGenerateQuestionsRequest,
   deps: StageHarnessDeps = {},
-): Promise<{ questions: ParsedImportQuestion[]; source: 'ai' | 'fallback' }> {
+): Promise<StageHarnessResult> {
   const count = Math.min(15, Math.max(3, Math.floor(req.questionCount || 6)));
   const requested = [...new Set(req.questionTypes?.filter(isQuestionType))];
   const types = requested.length ? requested : DEFAULT_TYPES;
@@ -284,6 +294,7 @@ export async function generateStageQuestionsHardened(
   if (!valid.size) {
     return { questions: generateFallbackQuestionsForTopic(req), source: 'fallback' };
   }
+  const aiCount = valid.size;
   function pad(bank: ParsedImportQuestion[]) {
     for (const question of bank) {
       const key = question.prompt.trim().toLowerCase();
@@ -296,6 +307,17 @@ export async function generateStageQuestionsHardened(
   if (valid.size < count) {
     // Repeated vocabulary pairs can exhaust the first bank before it has enough unique prompts.
     pad(generateFallbackQuestionsForTopic({ ...req, topic: '', questionTypes: types, questionCount: 15 }));
+  }
+  const partialFallbackCount = valid.size - aiCount;
+  if (partialFallbackCount > 0) {
+    return {
+      questions: [...valid.values()],
+      source: 'ai',
+      partialFallbackCount,
+      warnings: [
+        `Đã bù ${partialFallbackCount}/${valid.size} câu từ ngân hàng dự phòng do AI trả thiếu hoặc trùng câu.`,
+      ],
+    };
   }
   return { questions: [...valid.values()], source: 'ai' };
 }

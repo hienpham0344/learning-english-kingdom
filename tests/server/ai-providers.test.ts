@@ -124,6 +124,34 @@ describe('AI adapters', () => {
     });
   });
 
+  it('omits deprecated temperature and excludes thought parts on Gemini 3.5+ / 3.8 models', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      Response.json({
+        candidates: [{
+          content: {
+            parts: [
+              { text: 'internal reasoning...', thought: true },
+              { text: 'OK' },
+            ],
+          },
+        }],
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+
+    const result = await callLiveTextCompletion({
+      provider: 'gemini', model: 'gemini-3.8-flash', baseUrl: 'https://example.org/v1beta',
+      apiKey: 'secret', npcName: 'Teacher',
+    }, 'Reply with OK.', 'Ping', 15000, false);
+
+    expect(result).toBe('OK');
+    const [, init] = fetchMock.mock.calls[0];
+    expect(JSON.parse(init.body)).toEqual({
+      systemInstruction: { parts: [{ text: 'Reply with OK.' }] },
+      contents: [{ role: 'user', parts: [{ text: 'Ping' }] }],
+    });
+  });
+
   it('extracts fenced JSON and removes duplicate pairs without folding Vietnamese accents', () => {
     const questions = ['Quả táo', 'QUẢ   TÁO', 'Qua tao'].map((correctAnswer) => ({
       prompt: 'Fruit?', questionType: 'typing', correctAnswer,

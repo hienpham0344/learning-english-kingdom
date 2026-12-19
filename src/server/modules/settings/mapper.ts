@@ -1,3 +1,4 @@
+import { resolveAiPreflight } from '@/server/ai/config';
 import type { AiProvider, TeacherSettingsPublic } from '@/types/kingdom';
 import { getAiEnv } from '@/server/config/env';
 
@@ -44,6 +45,7 @@ export function toPublicSettings(settings: KingdomSettingsRow): TeacherSettingsP
     sessionName: settings.session_name,
     aiProvider: settings.ai_provider,
     hasAiKey: hasDbKey || hasEnvKey,
+    preflight: resolveAiPreflight(settings),
     aiBaseUrl: settings.ai_base_url ?? '',
     aiModel: settings.ai_model ?? '',
   };

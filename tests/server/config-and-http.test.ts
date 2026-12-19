@@ -176,27 +176,30 @@ describe('POST /api/teacher/reset-leaderboard', () => {
     expect(sql).not.toHaveBeenCalled();
   });
 
-  it('only clears players in the active session when explicitly requested', async () => {
-    const sql = mockTeacher();
-    const response = await reset(teacherRequest('{"mode":"clear_current"}'));
+  it.each([
+    ['clear_current', undefined, settings.session_name, 'session.archive_and_replay'],
+    ['new_session', ' Ca chiều ', 'Ca chiều', 'session.archive_and_create'],
+  ] as const)('archives and switches atomically for %s', async (mode, newSessionName, name, action) => {
+    const id = '22222222-2222-4222-8222-222222222222';
+    const now = new Date();
+    const sql = mockTeacher().mockResolvedValueOnce([{
+      id, name, status: 'active', is_active: true, created_at: now, updated_at: now,
+      archived_session_id: settings.active_session_id,
+    }]);
+    const response = await reset(teacherRequest(JSON.stringify({ mode, newSessionName })));
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({
-      sessionId: settings.active_session_id, sessionName: settings.session_name,
+    expect(await response.json()).toMatchObject({
+      sessionId: id, sessionName: name, archivedSessionId: settings.active_session_id,
+      session: { id, name, status: 'active', isActive: true, kpis: { playerCount: 0 } },
     });
     expect(sql).toHaveBeenCalledTimes(1);
-    const [strings, sessionId] = sql.mock.calls[0];
-    expect(strings.join('')).toMatch(/DELETE FROM players\s+WHERE session_id = /);
-    expect(sessionId).toBe(settings.active_session_id);
-  });
-
-  it('creates a new session without deleting previous players', async () => {
-    const sql = mockTeacher()
-      .mockResolvedValueOnce([])
-      .mockResolvedValueOnce([{ id: 'next', name: 'Ca chiều' }]);
-    const response = await reset(teacherRequest('{"mode":"new_session","newSessionName":" Ca chiều "}'));
-    expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ sessionId: 'next', sessionName: 'Ca chiều' });
-    expect(sql.mock.calls.map(([strings]) => strings.join('')).join(' ')).not.toContain('DELETE');
-    expect(sql.mock.calls[1][1]).toBe('Ca chiều');
+    const [strings, ...params] = sql.mock.calls[0];
+    const statement = strings.join('?');
+    expect(statement).not.toMatch(/\bDELETE\b/i);
+    expect(statement).toMatch(/FOR UPDATE[\s\S]+status = 'archived', is_active = FALSE[\s\S]+INSERT INTO classroom_sessions/);
+    expect(statement).toContain('session_epoch = session_epoch + 1');
+    expect(statement).toContain('INSERT INTO classroom_audit_logs');
+    expect(params).toContain(action);
+    expect(params[0]).toBe(newSessionName?.trim() ?? null);
   });
 });
