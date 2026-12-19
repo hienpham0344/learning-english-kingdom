@@ -645,6 +645,9 @@ export function QuestionEditorDrawer({
                           }}
                           className="w-full rounded-lg border border-stone-200 bg-white px-3 py-1.5 text-sm text-stone-900 transition focus:border-stone-900 focus:outline-none"
                         />
+                        <p className="mt-1 text-[11px] text-stone-500">
+                          Điểm bài làm tự động tính theo thang điểm 10 dựa trên số câu đúng.
+                        </p>
                       </div>
 
                       <div>

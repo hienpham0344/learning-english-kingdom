@@ -1,10 +1,12 @@
 'use client';
 
-import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowUp, Plus, Search, Trash2, X } from 'lucide-react';
+import React, { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowUp, Copy, Plus, Search, Trash2, X } from 'lucide-react';
 import { MONSTER_SPRITE_LIST } from '@/lib/constants';
 import { normalizeEnglishAnswer } from '@/lib/ranking';
+import type { ClassroomSessionSummary } from '@/types/archive';
 import type { MonsterSpriteId, QuestionItem, QuestionType, StageSummary } from '@/types/kingdom';
+import { duplicateTeacherStage } from '../rooms/room-helpers';
 import {
   SEEDED_CORE_STAGE_IDS,
   deleteQuestion,
@@ -21,6 +23,10 @@ interface ManagerProps extends QuestionBankActions {
   stages: TeacherStageWithQuestions[];
   selectedStage?: TeacherStageWithQuestions;
   isLoadingStages: boolean;
+  viewingPlaylist?: ClassroomSessionSummary | null;
+  playlistStageIds?: ReadonlySet<string>;
+  savingPlaylistStages?: boolean;
+  onToggleStageInPlaylist?: (stageId: string) => void;
   onSelectStage: (id: string) => void;
   onAddQuestion: (initialType?: QuestionType) => void;
   onEditQuestion: (question: QuestionItem) => void;
@@ -452,7 +458,13 @@ function StageEditorModal({
 function StageDetail({
   stage,
   busy,
+  duplicating,
+  inPlaylist,
+  viewingPlaylistName,
+  savingPlaylistStages,
+  onToggleInPlaylist,
   onEditStage,
+  onDuplicateStage,
   onAddQuestion,
   onEditQuestion,
   onImport,
@@ -460,7 +472,13 @@ function StageDetail({
 }: {
   stage: TeacherStageWithQuestions;
   busy: boolean;
+  duplicating: boolean;
+  inPlaylist?: boolean;
+  viewingPlaylistName?: string;
+  savingPlaylistStages?: boolean;
+  onToggleInPlaylist?: () => void;
   onEditStage: () => void;
+  onDuplicateStage: () => void;
   onDelete: (question: QuestionItem) => void;
 } & Pick<ManagerProps, 'onAddQuestion' | 'onEditQuestion' | 'onImport'>) {
   const [search, setSearch] = useState('');
@@ -481,33 +499,64 @@ function StageDetail({
 
   return (
     <div className="space-y-5">
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="min-w-0">
-          <h2 className="truncate text-lg font-semibold tracking-tight text-stone-900 sm:text-xl">
-            {stage.title}
-          </h2>
-          <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
-            <span>{totalCount} câu hỏi</span>
-            <span aria-hidden="true">·</span>
-            <span className="inline-flex items-center gap-1.5">
+      <div className="space-y-3">
+        <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
+          <div className="min-w-0">
+            <h2 className="text-lg font-semibold tracking-tight text-stone-900 sm:text-xl">
+              {stage.title}
+            </h2>
+            <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-stone-500">
+              <span>{totalCount} câu hỏi</span>
+              <span aria-hidden="true">·</span>
               <span
-                className={`size-2 rounded-full ${
-                  stage.isPublished ? 'bg-emerald-500' : 'bg-stone-300'
+                className={`inline-flex items-center gap-1.5 ${
+                  stage.isPublished ? 'text-stone-600' : 'text-amber-700'
                 }`}
-              />
-              {stage.isPublished ? 'Đang mở' : 'Đang ẩn'}
-            </span>
+              >
+                <span
+                  className={`size-1.5 rounded-full ${
+                    stage.isPublished ? 'bg-emerald-500' : 'bg-stone-300'
+                  }`}
+                />
+                {stage.isPublished ? 'Hiển thị' : 'Đang ẩn'}
+              </span>
+              {viewingPlaylistName && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className={inPlaylist ? 'font-medium text-emerald-700' : 'text-stone-400'}>
+                    {inPlaylist
+                      ? `Có trong “${viewingPlaylistName}”`
+                      : `Chưa có trong “${viewingPlaylistName}”`}
+                  </span>
+                </>
+              )}
+            </div>
           </div>
+
+          {onToggleInPlaylist && viewingPlaylistName && (
+            <button
+              type="button"
+              disabled={busy || savingPlaylistStages}
+              onClick={onToggleInPlaylist}
+              className={`shrink-0 cursor-pointer rounded-xl px-3 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50 ${
+                inPlaylist
+                  ? 'border border-emerald-200 bg-emerald-50 text-emerald-800 hover:bg-emerald-100'
+                  : 'border border-stone-200 bg-white text-stone-700 hover:bg-stone-50'
+              }`}
+            >
+              {inPlaylist ? '✓ Trong playlist' : '+ Thêm vào playlist'}
+            </button>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             disabled={busy}
-            onClick={onEditStage}
-            className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+            onClick={() => onAddQuestion()}
+            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:opacity-50"
           >
-            Sửa ải
+            <Plus size={16} /> Thêm câu hỏi
           </button>
           {!stage.isRoyalArena && (
             <button
@@ -522,11 +571,23 @@ function StageDetail({
           <button
             type="button"
             disabled={busy}
-            onClick={() => onAddQuestion()}
-            className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-stone-800 disabled:opacity-50"
+            onClick={onEditStage}
+            className="cursor-pointer rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
           >
-            <Plus size={16} /> Thêm câu hỏi
+            Sửa ải
           </button>
+          {!stage.isRoyalArena && (
+            <button
+              type="button"
+              disabled={busy}
+              onClick={onDuplicateStage}
+              title="Nhân bản bộ câu hỏi này thành một ải độc lập để chỉnh sửa hoặc tách đề"
+              className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-stone-200 bg-white px-3.5 py-2 text-sm font-medium text-stone-700 transition-colors hover:bg-stone-50 disabled:opacity-50"
+            >
+              <Copy size={14} aria-hidden="true" />
+              <span>{duplicating ? 'Đang nhân bản…' : 'Nhân bản ải'}</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -644,6 +705,10 @@ export function StageQuestionManager({
   stages,
   selectedStage,
   isLoadingStages,
+  viewingPlaylist,
+  playlistStageIds,
+  savingPlaylistStages = false,
+  onToggleStageInPlaylist,
   onSelectStage,
   onImport,
   onAddQuestion,
@@ -654,8 +719,10 @@ export function StageQuestionManager({
   const [editor, setEditor] = useState<{ stageId?: string } | null>(null);
   const [removal, setRemoval] = useState<Removal | null>(null);
   const [saving, setSaving] = useState(false);
+  const [duplicating, setDuplicating] = useState(false);
+  const [sidebarFilter, setSidebarFilter] = useState<'all' | 'playlist'>('all');
   const detailRef = useRef<HTMLDivElement>(null);
-  const busy = saving || isLoadingStages;
+  const busy = saving || duplicating || isLoadingStages;
 
   useEffect(() => {
     if (!removal) return;
@@ -717,6 +784,29 @@ export function StageQuestionManager({
     }, 'Đã cập nhật thứ tự ải.');
   }
 
+  async function duplicateStage(stage: TeacherStageWithQuestions) {
+    if (stage.isRoyalArena || busy) return;
+    setDuplicating(true);
+    try {
+      const result = await duplicateTeacherStage(stage.id);
+      await onRefreshStages();
+      onSelectStage(result.stage.id);
+      onNotify(
+        'success',
+        `Đã nhân bản “${result.stage.title}” (${result.copiedQuestionCount} câu hỏi).`,
+      );
+    } catch (error) {
+      onNotify(
+        'error',
+        error instanceof Error && !(error instanceof TypeError)
+          ? error.message
+          : 'Không thể kết nối để nhân bản phần câu hỏi.',
+      );
+    } finally {
+      setDuplicating(false);
+    }
+  }
+
   const editingStage = editor?.stageId
     ? stages.find((stage) => stage.id === editor.stageId)
     : undefined;
@@ -728,11 +818,19 @@ export function StageQuestionManager({
     editingStage && (editingStage.isRoyalArena || SEEDED_CORE_STAGE_IDS.has(editingStage.id)),
   );
 
+  const inPlaylistCount = playlistStageIds
+    ? stages.filter((stage) => playlistStageIds.has(stage.id)).length
+    : stages.length;
+  const visibleStages =
+    viewingPlaylist && sidebarFilter === 'playlist' && playlistStageIds
+      ? stages.filter((stage) => playlistStageIds.has(stage.id))
+      : stages;
+
   return (
-    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[260px_minmax(0,1fr)]">
+    <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[290px_minmax(0,1fr)]">
       <aside className="rounded-2xl border border-stone-200 bg-white p-4 shadow-xs">
         <div className="mb-3 flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-stone-900">Các ải ({stages.length})</h2>
+          <h2 className="text-sm font-semibold text-stone-900">Kho ải chung ({stages.length})</h2>
           <button
             type="button"
             disabled={busy}
@@ -743,17 +841,74 @@ export function StageQuestionManager({
           </button>
         </div>
 
-        {!stages.length ? (
+        {viewingPlaylist && (
+          <div
+            role="group"
+            aria-label="Lọc kho ải theo playlist"
+            className="mb-3 grid grid-cols-2 rounded-xl bg-stone-100 p-0.5 text-xs"
+          >
+            <button
+              type="button"
+              aria-pressed={sidebarFilter === 'all'}
+              onClick={() => setSidebarFilter('all')}
+              className={`cursor-pointer rounded-lg px-2 py-1 transition-colors ${
+                sidebarFilter === 'all'
+                  ? 'bg-white font-semibold text-stone-900 shadow-xs'
+                  : 'font-medium text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              Tất cả ({stages.length})
+            </button>
+            <button
+              type="button"
+              aria-pressed={sidebarFilter === 'playlist'}
+              onClick={() => setSidebarFilter('playlist')}
+              className={`cursor-pointer rounded-lg px-2 py-1 transition-colors ${
+                sidebarFilter === 'playlist'
+                  ? 'bg-white font-semibold text-stone-900 shadow-xs'
+                  : 'font-medium text-stone-600 hover:text-stone-900'
+              }`}
+            >
+              Trong playlist ({inPlaylistCount})
+            </button>
+          </div>
+        )}
+
+        {!visibleStages.length ? (
           <p role="status" className="py-4 text-center text-xs text-stone-500">
-            {isLoadingStages ? 'Đang tải danh sách ải…' : 'Chưa có ải nào.'}
+            {isLoadingStages
+              ? 'Đang tải danh sách ải…'
+              : sidebarFilter === 'playlist'
+                ? 'Playlist này chưa chọn ải nào.'
+                : 'Chưa có ải nào.'}
           </p>
         ) : (
           <ol className="space-y-1">
-            {stages.map((stage) => {
+            {visibleStages.map((stage) => {
               const selected = selectedStage?.id === stage.id;
               const count = stage.questions.length || stage.questionCount;
+              const inPlaylist = playlistStageIds ? playlistStageIds.has(stage.id) : stage.isPublished;
               return (
-                <li key={stage.id}>
+                <li
+                  key={stage.id}
+                  className={`flex items-center gap-1 rounded-xl transition-colors ${
+                    selected
+                      ? 'bg-stone-100 text-stone-900'
+                      : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'
+                  }`}
+                >
+                  {onToggleStageInPlaylist && (
+                    <label className="flex shrink-0 cursor-pointer items-center py-2.5 pl-2.5">
+                      <input
+                        type="checkbox"
+                        checked={inPlaylist}
+                        disabled={busy || savingPlaylistStages}
+                        onChange={() => onToggleStageInPlaylist(stage.id)}
+                        aria-label={`Chọn ải ${stage.title} vào playlist ${viewingPlaylist?.name ?? ''}`}
+                        className="size-4 cursor-pointer rounded accent-emerald-600 disabled:cursor-not-allowed"
+                      />
+                    </label>
+                  )}
                   <button
                     type="button"
                     aria-pressed={selected}
@@ -764,23 +919,17 @@ export function StageQuestionManager({
                         detail.scrollIntoView({ block: 'start' });
                       }
                     }}
-                    className={`flex w-full cursor-pointer items-center justify-between gap-2 rounded-xl px-3 py-2.5 text-left text-sm transition-colors ${
-                      selected
-                        ? 'bg-stone-100 font-semibold text-stone-900'
-                        : 'text-stone-600 hover:bg-stone-50 hover:text-stone-900'
-                    }`}
+                    className={`flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 py-2.5 pr-3 text-left text-sm ${
+                      onToggleStageInPlaylist ? 'pl-1.5' : 'pl-3'
+                    } ${selected ? 'font-semibold text-stone-900' : ''}`}
                   >
-                    <span className="flex min-w-0 flex-1 items-center gap-2">
-                      <span
-                        title={stage.isPublished ? 'Đang mở' : 'Đang ẩn'}
-                        className={`size-2 shrink-0 rounded-full ${
-                          stage.isPublished ? 'bg-emerald-500' : 'bg-stone-300'
-                        }`}
-                      />
-                      <span className="sr-only">
-                        {stage.isPublished ? 'Đang mở:' : 'Đang ẩn:'}
-                      </span>
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5">
                       <span className="truncate">{stage.title}</span>
+                      {!stage.isPublished && (
+                        <span className="shrink-0 rounded bg-stone-200/80 px-1.5 py-0.5 text-[10px] font-medium text-stone-600">
+                          Đang ẩn
+                        </span>
+                      )}
                     </span>
                     <span className="shrink-0 text-xs font-normal text-stone-400">
                       {count} câu
@@ -800,7 +949,19 @@ export function StageQuestionManager({
               key={selectedStage.id}
               stage={selectedStage}
               busy={busy}
+              duplicating={duplicating}
+              inPlaylist={
+                playlistStageIds ? playlistStageIds.has(selectedStage.id) : selectedStage.isPublished
+              }
+              viewingPlaylistName={viewingPlaylist?.name}
+              savingPlaylistStages={savingPlaylistStages}
+              onToggleInPlaylist={
+                onToggleStageInPlaylist
+                  ? () => onToggleStageInPlaylist(selectedStage.id)
+                  : undefined
+              }
               onEditStage={() => setEditor({ stageId: selectedStage.id })}
+              onDuplicateStage={() => void duplicateStage(selectedStage)}
               onAddQuestion={onAddQuestion}
               onEditQuestion={onEditQuestion}
               onImport={onImport}
