@@ -9,6 +9,7 @@ import { QuestionBankImportTab } from '@/components/teacher/QuestionBankImportTa
 import { NpcAiSettingsTab } from '@/components/teacher/NpcAiSettingsTab';
 import { SessionResetTab } from '@/components/teacher/SessionResetTab';
 import type { TeacherStageWithQuestions, TeacherStagesResponse } from '@/components/teacher/types';
+import { initialStudio, restoreStudio, STUDIO_STORAGE_KEY } from '@/lib/ai-studio/studio-state';
 
 const TABS = [
   { id: 'question-bank', label: 'Bộ câu hỏi' },
@@ -30,6 +31,14 @@ export function TeacherDashboard() {
   const [activeTab, setActiveTab] = useState<TeacherTabId>('question-bank');
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
   const [settings, setSettings] = useState<TeacherSettingsPublic | null>(null);
+  const [studio, setStudio] = useState(() => {
+    try {
+      return typeof window === 'undefined' ? initialStudio() : restoreStudio(sessionStorage.getItem(STUDIO_STORAGE_KEY));
+    } catch {
+      return initialStudio();
+    }
+  });
+  const [storageFailed, setStorageFailed] = useState(false);
   const [stages, setStages] = useState<TeacherStageWithQuestions[]>([]);
   const [leaderboard, setLeaderboard] = useState<LeaderboardResponse | null>(null);
 
@@ -40,6 +49,18 @@ export function TeacherDashboard() {
   const notify = useCallback((type: 'success' | 'error', message: string) => {
     setToast({ type, message });
   }, []);
+
+  useEffect(() => {
+    if (!authenticated) return;
+    try {
+      const serialized = JSON.stringify(studio);
+      if (serialized === JSON.stringify(initialStudio())) sessionStorage.removeItem(STUDIO_STORAGE_KEY);
+      else sessionStorage.setItem(STUDIO_STORAGE_KEY, serialized);
+      setStorageFailed(false);
+    } catch {
+      setStorageFailed(true);
+    }
+  }, [authenticated, studio]);
 
   useEffect(() => {
     if (!toast) return;
@@ -145,6 +166,8 @@ export function TeacherDashboard() {
       // Ignore disconnect errors
     } finally {
       setAuthenticated(false);
+      setStudio(initialStudio());
+      try { sessionStorage.removeItem(STUDIO_STORAGE_KEY); } catch { /* Storage disabled. */ }
       setToast(null);
     }
   };
@@ -232,7 +255,7 @@ export function TeacherDashboard() {
   );
 
   return (
-    <div className="min-h-dvh bg-[#f6f5f0] text-stone-900 selection:bg-stone-900/15 selection:text-stone-900">
+    <div className="min-h-dvh bg-[#f6f5f0] font-sans text-stone-900 selection:bg-stone-900/15 selection:text-stone-900 [&_h1]:font-sans [&_h2]:font-sans [&_h3]:font-sans [&_h4]:font-sans">
       <TeacherHeader onLogout={handleLogout} navigation={headerTabs} />
 
       <main className="@container/workspace mx-auto max-w-6xl px-4 py-6 sm:px-6">
@@ -250,16 +273,30 @@ export function TeacherDashboard() {
               onRefreshStages={loadStages}
               onNotify={notify}
               onRequestAiGenerate={() => setActiveTab('ai-generate')}
+              onSessionChanged={() => {
+                void loadLeaderboard();
+                void loadSettings();
+              }}
             />
           )}
 
-          {activeTab === 'ai-generate' && (
+          <div hidden={activeTab !== 'ai-generate'}>
+            {storageFailed && <p role="alert" className="mb-3 text-sm font-bold text-rose-900">
+              Trình duyệt không lưu được bản nháp. Đừng tải lại trang trước khi phát hành.
+            </p>}
             <AiStageGeneratorTab
+              studio={studio}
+              setStudio={setStudio}
+              settings={settings}
+              onOpenAiSettings={() => {
+                setActiveTab('npc-ai');
+                tabRefs.current[TABS.findIndex((tab) => tab.id === 'npc-ai')]?.focus();
+              }}
               onStageCreated={loadStages}
               onNotify={notify}
               onOpenStageLibrary={() => setActiveTab('question-bank')}
             />
-          )}
+          </div>
 
           {activeTab === 'session-reset' && (
             <SessionResetTab

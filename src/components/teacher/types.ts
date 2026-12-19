@@ -1,6 +1,15 @@
-import type { PixelBadgeVariant } from '@/components/pixel/PixelFrame';
+import type { AiConnectionTestRequest, AiProviderPreflight } from '@/types/ai-studio';
+import type { TeacherSettingsPublic } from '@/types/kingdom';
 import { MONSTER_SPRITES, NPC_TEACHER_SPRITE } from '@/lib/constants';
 import type { MonsterSpriteId, QuestionItem, QuestionType, StageSummary } from '@/types/kingdom';
+
+export type TeacherBadgeVariant =
+  | 'gold'
+  | 'emerald'
+  | 'crimson'
+  | 'royal'
+  | 'slate'
+  | 'muted';
 
 export type TeacherStageWithQuestions = StageSummary & {
   questions: QuestionItem[];
@@ -10,11 +19,30 @@ export interface TeacherStagesResponse {
   stages: TeacherStageWithQuestions[];
 }
 
-export interface AiGenerateStageResponse {
-  stage: StageSummary;
-  questions: QuestionItem[];
-  source: 'ai' | 'fallback' | 'cache';
+export const PREFLIGHT_LABELS = {
+  ready: { label: 'AI SẴN SÀNG', variant: 'emerald' },
+  missing_key: { label: 'CHƯA CÓ API KEY', variant: 'gold' },
+  invalid_config: { label: 'CẤU HÌNH LỖI', variant: 'crimson' },
+} as const satisfies Record<AiProviderPreflight['status'], { label: string; variant: TeacherBadgeVariant }>;
+
+type AiFields = Pick<TeacherSettingsPublic, 'aiProvider' | 'aiBaseUrl' | 'aiModel'>;
+
+export function getConnectionTestRequest(saved: AiFields, form: AiFields & { aiApiKey: string }): AiConnectionTestRequest {
+  const aiApiKey = form.aiApiKey.trim();
+  const aiBaseUrl = form.aiBaseUrl.trim();
+  const aiModel = form.aiModel.trim();
+  if (!aiApiKey && form.aiProvider === saved.aiProvider && aiBaseUrl === saved.aiBaseUrl &&
+      aiModel === saved.aiModel) return { target: 'saved' };
+  return {
+    target: 'draft',
+    overrides: { aiProvider: form.aiProvider, aiBaseUrl: aiBaseUrl || null, aiModel: aiModel || null,
+      ...(aiApiKey && { aiApiKey }) },
+  };
 }
+
+export const KEY_SOURCE_LABELS = {
+  db: 'Đã lưu trên Cổng Giáo Viên (DB)', env: 'Biến môi trường máy chủ (.env)', none: 'Chưa có khóa',
+} satisfies Record<AiProviderPreflight['keySource'], string>;
 
 export interface ImportQuestionsResponse {
   stageId: string;
@@ -63,7 +91,7 @@ export interface QuestionTypeMetadata {
   label: string;
   chooserTitle: string;
   badgeText: string;
-  badgeVariant: PixelBadgeVariant;
+  badgeVariant: TeacherBadgeVariant;
   tier: 'primary' | 'secondary';
   description: string;
   exampleHint: string;
@@ -157,7 +185,7 @@ export function getQuestionTypeLabelVi(type: QuestionType): string {
   return QUESTION_TYPE_META[type]?.label ?? type;
 }
 
-export function getQuestionTypeBadgeVariant(type: QuestionType): PixelBadgeVariant {
+export function getQuestionTypeBadgeVariant(type: QuestionType): TeacherBadgeVariant {
   switch (type) {
     case 'typing':
       return 'emerald';
